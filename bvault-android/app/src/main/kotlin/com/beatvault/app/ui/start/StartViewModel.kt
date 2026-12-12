@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,7 +28,11 @@ class StartViewModel @Inject constructor(
     /** `null` while the encrypted session is being read. */
     val start: StateFlow<StartDestination?> = _start.asStateFlow()
 
-    val sessionExpired: Flow<Unit> = sessions.expired
+    /**
+     * False once the user logs out or the server rejects the session. A state and not an
+     * event, which could come before anyone is listening: the server may well answer first.
+     */
+    val signedIn: Flow<Boolean> = sessions.session.map { it?.isAuthenticated == true }
 
     /** Text shared from another app that no screen has dealt with yet. */
     val sharedText: StateFlow<String?> = shared.pending

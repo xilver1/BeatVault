@@ -36,6 +36,7 @@ import com.beatvault.app.ui.start.StartDestination
 import com.beatvault.app.ui.start.StartViewModel
 import com.beatvault.app.ui.welcome.WelcomeRoute
 import com.beatvault.app.ui.youtube.YouTubeRoute
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 
 @Serializable data object WelcomeDestination
@@ -60,17 +61,19 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
     }
 
     val navController = rememberNavController()
-    LaunchedEffect(Unit) {
-        startViewModel.sessionExpired.collect { navController.resetTo(LoginDestination) }
+    val destination = navController.currentBackStackEntryAsState().value?.destination
+    val insideApp = destination != null &&
+        !destination.hasRoute<WelcomeDestination>() && !destination.hasRoute<LoginDestination>()
+    LaunchedEffect(insideApp) {
+        if (!insideApp) return@LaunchedEffect
+        startViewModel.signedIn.first { !it }
+        navController.resetTo(LoginDestination)
     }
 
     // Shared text goes to the Add tab, after logging in if that is what's on screen.
     val sharedText by startViewModel.sharedText.collectAsStateWithLifecycle()
-    val destination = navController.currentBackStackEntryAsState().value?.destination
     LaunchedEffect(sharedText, destination) {
-        val loggedIn = destination != null &&
-            !destination.hasRoute<WelcomeDestination>() && !destination.hasRoute<LoginDestination>()
-        if (sharedText != null && loggedIn && !destination.hasRoute<AddDestination>()) {
+        if (sharedText != null && insideApp && !destination.hasRoute<AddDestination>()) {
             // Back to it if it is only covered by another screen: switching tab would restore that screen too.
             if (!navController.popBackStack<AddDestination>(inclusive = false)) navController.selectTab(BvTab.Add)
         }

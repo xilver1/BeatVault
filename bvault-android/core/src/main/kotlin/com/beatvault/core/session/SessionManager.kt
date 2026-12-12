@@ -2,11 +2,8 @@ package com.beatvault.core.session
 
 import androidx.datastore.core.DataStore
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -24,11 +21,6 @@ class SessionManager(
 ) {
     private val _session = MutableStateFlow<StoredSession?>(null)
     val session: StateFlow<StoredSession?> = _session.asStateFlow()
-
-    private val _expired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-
-    /** Emits when the server rejects the current token (the UI goes to login). */
-    val expired: SharedFlow<Unit> = _expired.asSharedFlow()
 
     private val loadLock = Mutex()
     private var loaded = false
@@ -55,7 +47,6 @@ class SessionManager(
         if (current.token != rejectedToken) return
         val loggedOut = current.loggedOut()
         _session.value = loggedOut
-        _expired.tryEmit(Unit)
         scope.launch { store.updateData { loggedOut } }
     }
 }

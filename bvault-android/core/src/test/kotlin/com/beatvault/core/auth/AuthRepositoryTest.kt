@@ -9,11 +9,7 @@ import com.beatvault.core.session.SessionManager
 import com.beatvault.core.testScope
 import com.beatvault.core.InMemoryDataStore
 import com.beatvault.core.session.StoredSession
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -129,14 +125,12 @@ class AuthRepositoryTest {
         respond(200, sessionJson)
         auth.login(serverUrl, "dj", "secret123")
 
-        val expiry = async(start = CoroutineStart.UNDISPATCHED) { sessions.expired.first() }
         respond(401, """{"error":"unauthorized"}""")
         assertEquals(Outcome.Failure(AppError.Unauthorized), auth.checkServer(serverUrl))
 
-        withTimeout(2_000) { expiry.await() } // an expiry event is emitted …
         val after = sessions.session.value!!
-        assertNull(after.token) // … the token is gone …
-        assertEquals("dj", after.username) // … and server + username are kept for re-login.
+        assertNull(after.token) // The token is gone, which takes the UI to the login …
+        assertEquals("dj", after.username) // … and server + username are kept for it.
         assertEquals("https://beatvault.test", after.server)
     }
 
