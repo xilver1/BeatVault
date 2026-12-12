@@ -294,9 +294,9 @@ con `kotlinx.serialization` (son pocos y así se controla la nulabilidad). La sp
 | P0 | `GET /tracks/{hash}/raw` | Soporte de `Range`, `Content-Type` real y `Content-Length` | Seek en el streaming y descargas reanudables (§9) |
 | P0 | `POST/PUT/GET/DELETE /uploads…` | Nuevo (subida reanudable) | 2 GB desde el móvil (§8) |
 | P0 | `GET /ws` | Nuevo (WebSocket) | Progreso en tiempo real (§7) |
-| P0 | `POST /exports` | Acepta contenido explícito (`playlists` con hashes + `track_ids`) y devuelve `skipped`; `Staging` lleva `hash` (xxh3) | Exportación acumulativa con ids estables y diff fiable (§10) |
-| P0 | `POST /exports/inspect` | Nuevo: lee un `export.pdb` existente | Adoptar USB sin `state.json` (§10.3) |
-| P0 | `GET /exports/{id}/manifest`, `/files/*` | Renuevan el TTL al usarse | Reanudación (§10.7) |
+| ✅ M7 | `POST /exports` | Acepta contenido explícito (`playlists` con hashes + `track_ids`) y devuelve `skipped`; `Staging` lleva `hash` (xxh3) | Exportación acumulativa con ids estables y diff fiable (§10) |
+| ✅ M7 | `POST /exports/inspect` | Nuevo: lee un `export.pdb` existente | Adoptar USB sin `state.json` (§10.3) |
+| ✅ M7 | `GET /exports/{id}/manifest`, `/files/*` | Renuevan el TTL al usarse | Reanudación (§10.7) |
 | P1 | `POST /tracks/lookup` | Nuevo: metadatos de una lista de hashes | Mostrar qué hay en el USB (§10.3) |
 | ✅ M4 | `GET /playlists/{id}/tracks` | Nuevo: pistas de una playlist con metadatos | Evitar N+1 peticiones |
 | ✅ M4 | `PATCH /playlists/{id}` | Nuevo: renombrar y cambiar la descripción | No existía |
@@ -667,27 +667,28 @@ POST /exports { playlists: [{name, hashes, source_id}], track_ids: {hash: id} }
 
 ### 10.4 Cambios necesarios en el servidor
 
-1. **Hash en las entradas `Staging` del manifest.** Hoy solo las entradas `Raw` llevan hash. Se
+Hechos en M7 (2026-12-12).
+
+1. ✅ **Hash en las entradas `Staging` del manifest.** Antes solo las entradas `Raw` llevan hash. Se
    añade `Source::Staging { hash: Option<String> }`, con el xxh3-64 del fichero completo en hex
    (no la muestra de 1 MiB: son ficheros pequeños).
    - Es retrocompatible: el serde de la CLI ignora el campo si no lo conoce (el tag `kind` sigue
      igual).
-   - **Corrige un bug actual** de la CLI en escritorio (ver §19.1): hoy se salta un fichero
+   - **Corrige un bug** de la CLI en escritorio (ver §19.1): se saltaba un fichero
      `Staging` si tiene el mismo *tamaño*, y `export.pdb` y `exportLibrary.db` crecen en páginas
      de 4096 bytes, así que es habitual que un PDB nuevo mida lo mismo que el viejo y **no se
      escriba**.
-2. **`POST /exports` con contenido explícito.** Además de `playlist_ids` (que se mantiene para
+2. ✅ **`POST /exports` con contenido explícito.** Además de `playlist_ids` (que se mantiene para
    la CLI), acepta `playlists: [{name, hashes, source_id?}]` y `track_ids: {hash: id}`. Así el
    USB puede llevar instantáneas que ya no coinciden con el servidor, y los ids se conservan
    (§10.2.1). Responde con el manifest más `skipped: [{hash, reason}]`.
-3. **Ids de pista explícitos en el generador.** `build_export` usa los ids recibidos en vez de
+3. ✅ **Ids de pista explícitos en el generador.** `build_export` usa los ids recibidos en vez de
    `i + 1`; las pistas sin id recibido toman `max + 1…` en un orden determinista (por hash).
    Resuelve además que `resolve_hashes` no tenga `ORDER BY` (§19.3).
-4. **`POST /exports/inspect`.** Recibe un `export.pdb` y devuelve las playlists y las pistas
-   (id, ruta, título). Reutiliza y amplía el lector de páginas de `validate.rs`.
-5. **TTL por inactividad.** El sweeper borra un export 24 h después de **crearse**
-   (mtime del directorio). `get_manifest` y `serve_file` tocarán el mtime (`filetime::set_file_mtime`),
-   así que el TTL pasa a ser "24 h sin uso".
+4. ✅ **`POST /exports/inspect`.** Recibe un `export.pdb` y devuelve las playlists y las pistas
+   (id, ruta, título). El lector es `bvault-core/src/reader.rs`.
+5. ✅ **TTL por inactividad.** Leer el manifest o un fichero renueva la exportación: se toca la fecha del
+   fichero `owner` de su directorio, y el sweeper borra las que llevan 24 h sin uso.
 
 ### 10.5 Algoritmo de planificación (*plan*)
 
@@ -1155,8 +1156,9 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 
 ### Fase 2 — Exportación diferencial (el núcleo)
 
-- Servidor: hash en `Staging`, `POST /exports` con contenido explícito e ids, generador con
-  ids explícitos, `POST /exports/inspect`, TTL por inactividad, `POST /tracks/lookup`.
+- ✅ Servidor: hash en `Staging`, `POST /exports` con contenido explícito e ids, generador con
+  ids explícitos, `POST /exports/inspect` y TTL por inactividad.
+- Servidor: `POST /tracks/lookup`.
 - ✅ Motor en Kotlin (`:engine`): `state.json`, fusión (añadir / actualizar / mantener / quitar) y
   planificador.
 - App: detección del USB, vista previa, escritor SAF, worker de foreground y reanudación.
@@ -1188,17 +1190,14 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 Encontrados al preparar este documento. No dependen de la app Android, pero conviene
 arreglarlos.
 
-1. **Bug en el export de la CLI (escritorio): el PDB puede no actualizarse.** En
-   `bvault-transfer/src/reconcile.rs`, cualquier entrada cuyo fichero existe con el mismo tamaño
-   se salta, incluidas las `Staging`. `export.pdb` y `exportLibrary.db` crecen en páginas de
-   4096 bytes, así que tras cambiar una playlist es fácil que el fichero nuevo mida lo mismo:
-   la CLI no lo escribe y el CDJ ve la base de datos vieja con el audio nuevo. Se arregla con
-   el hash en `Staging` (§10.4.1), y entretanto **reescribiendo siempre las entradas `Staging`**.
-2. **La CLI borra el staging aunque la transferencia haya fallado.** `reconcile_export` llama a
-   `DELETE /exports/{id}` al final aunque haya habido errores por fichero, así que la
-   reanudación obliga a reconstruir. Hay que borrarlo solo si no hubo errores.
-3. **`resolve_hashes` sin `ORDER BY`.** Los ids de pista en el PDB (y las rutas ANLZ) no son
-   deterministas entre exports. Queda resuelto con los ids explícitos (§10.4.3).
+1. ✅ **La CLI de escritorio podía dejar el PDB sin actualizar.** Corregido en M7. Se saltaba cualquier
+   fichero que ya existiera con el mismo tamaño, y `export.pdb` crece en páginas de 4096 bytes: tras
+   cambiar una playlist es fácil que mida lo mismo, y el CDJ veía la lista vieja con el audio nuevo.
+2. ✅ **La CLI borraba la exportación aunque la transferencia hubiera fallado.** Corregido en M7: solo la
+   borra si todo se ha escrito, y si algo falla no toca `export.pdb`.
+3. ✅ **Los ids de pista cambiaban de una exportación a otra** porque `resolve_hashes` no tiene `ORDER BY`.
+   Corregido en M7 con los ids explícitos. Las pistas de una playlist salían además sin orden; ahora van
+   por fecha de añadido, como en la app.
 4. ✅ **Typo `cpcu` en el Deployment del gateway.** Corregido el 2026-12-12. Kubernetes lo rechazaba
    y ArgoCD no había podido sincronizar el gateway desde octubre. La reserva de CPU baja además de
    500m a 100m, porque ningún nodo tenía 500m sin reservar.
@@ -1272,3 +1271,15 @@ arreglarlos.
 25. **El beatgrid supone que el primer golpe de la canción es el 1 del compás**, y no marca nada antes.
     Si la canción empieza con una anacrusa, los compases salen corridos en el CDJ. Junto con el punto
     12, es el motivo principal para poder corregir la rejilla a mano (M20).
+26. ✅ **Una exportación grande habría tumbado el `export-builder`.** Corregido en M7. Cargaba a la vez
+    el análisis de todas las pistas: 206 MiB con 500 de cuatro minutos, y el pod tiene un límite de 100.
+    Ahora las procesa de una en una (5 MiB). Medido en un PC de escritorio, no en el clúster.
+27. **`validate_pdb` daba por inválido todo PDB con datos.** Corregido en M7. No contaba con las páginas que
+    rekordbox reserva más allá del final del fichero. Solo se usa en los tests.
+28. **`EXPORT_TTL_HOURS` no hacía nada**: el servicio lee `EXPORT_TTL_SECONDS`. Coincidía con el valor por
+    defecto (24 h). Corregido en los manifiestos.
+29. **Una exportación de más de unas 550 pistas superaría el minuto que espera el ingress.** Estimado el
+    2026-12-12 con dos medidas en el clúster: 2 pistas en 0,74 s y 14 en 2,03 s. `POST /exports` responde
+    cuando todo está generado. Opciones: generar varias pistas a la vez, preparar la exportación en
+    disco local en lugar del NAS, o contestar enseguida y que la app pregunte. Subir el tiempo del ingress
+    sirve como parche. Se decide en M8, midiendo antes dónde se va el tiempo.

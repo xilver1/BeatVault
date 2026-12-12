@@ -20,13 +20,13 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Buscar, pegar o compartir un enlace de YouTube y descargarlo | ✅ Contra el clúster, con YouTube real |
 | Reproducir música, con la pantalla apagada y desde los auriculares | ✅ Contra el clúster |
 | Ver los dispositivos con la sesión abierta y cerrarlos | ✅ Contra el clúster |
-| Exportar al USB | 🟡 El motor está hecho (M6); faltan el servidor, la escritura y la pantalla (M7–M9), que son lo siguiente |
+| Exportar al USB | 🟡 El motor (M6) y el servidor (M7) están hechos; faltan la escritura y la pantalla (M8 y M9), que son lo siguiente |
 | Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | 🟡 Hecho; falta probarlo con una cuenta real |
 | Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, después de M9 |
 | Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
 
-Última verificación completa: app, 214 tests de 214; backend, 80 de 81. El que falla es un ejemplo
+Última verificación completa: app, 214 tests de 214; backend, 117 de 118. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
@@ -69,7 +69,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M4 | 1 | Biblioteca y playlists (lectura + CRUD) con caché Room | M2 | 🟡 Automático y emulador hechos; falta tu biblioteca real |
 | M5 | 1 | Reproductor con forma de onda | M4 | 🟡 Hecho contra el clúster; falta en tu móvil |
 | M6 | 2 | Motor de exportación (Kotlin puro): `state.json`, fusión y planificador | M0 | ✅ Hecho |
-| M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | ⬜ |
+| M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | 🟡 Hecho y desplegado; falta abrir un USB en rekordbox |
 | M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | ⬜ |
 | M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | ⬜ |
 | **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | ⬜ |
@@ -86,7 +86,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M17 | 5 | Spotify: investigación | — | ⬜ |
 | M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
 
-**Orden recomendado** (tras M12b): M7 → M8 → M9 → M19 → M20 → M14 → M15 → M16, e intercalar el
+**Orden recomendado** (tras M7): M8 → M9 → M19 → M20 → M14 → M15 → M16, e intercalar el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
 
@@ -217,14 +217,30 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 
 ## M7 — Backend de exportación
 
-- `POST /exports` con `playlists` + `track_ids` (+ `skipped`), generador con ids explícitos,
-  `Source::Staging { hash }`, `POST /exports/inspect`, TTL por inactividad, la CLI deja de
-  borrar el staging si hubo errores y reescribe siempre las entradas `Staging` sin hash.
-- **Rust**: `build_export` con ids explícitos → las rutas ANLZ usan esos ids; con huecos →
-  `validate_pdb` OK; los hashes de `Staging` coinciden con los ficheros; `inspect(build(x))`
-  devuelve las playlists y los ids de `x` (ida y vuelta).
-- **Rust (Postgres)**: un hash ajeno → `skipped: not_in_library`; uno sin analizar →
-  `not_analyzed`.
+- ✅ `POST /exports` acepta el contenido exacto del USB (`playlists` + `track_ids`) y devuelve los ids
+  finales y `skipped`, con el motivo. Con `playlist_ids` sigue funcionando para la CLI.
+- ✅ Ids estables: una pista conserva el suyo y las nuevas van detrás de todos los conocidos.
+- ✅ Cada fichero generado lleva su resumen xxh3, para no reescribir los que ya están.
+- ✅ `POST /exports/inspect` lee el `export.pdb` de un USB sin registro, también los de rekordbox.
+- ✅ Una exportación caduca tras 24 h **sin uso**, no 24 h después de crearse.
+- ✅ El manifiesto va en el orden seguro de escritura, con `export.pdb` al final.
+- ✅ La memoria ya no crece con la biblioteca: 500 pistas pasan de 206 MiB a 5 MiB. Con el límite de
+  100 MiB del pod, el código anterior se habría caído a partir de unas 250 (técnico §19.26).
+- ✅ CLI: reescribe los ficheros que cambian aunque midan lo mismo, los verifica al llegar, no toca
+  `export.pdb` si ha fallado otro y conserva la exportación para reintentar.
+- **Decisión** — dos playlists con el mismo nombre, o sin nombre, se rechazan (400): en el reproductor no
+  se distinguirían. La app ya añade " (2)".
+- ✅ **Rust**: ids con huecos → `validate_pdb` sin avisos; añadir una playlist no cambia ningún ANLZ de
+  las pistas anteriores; los resúmenes y tamaños coinciden con los ficheros; lo que se lee de un PDB es
+  lo que se escribió; un PDB dañado en cualquier byte no tumba el servidor.
+- ✅ **Rust (Postgres)**: `not_in_library` y `not_analyzed`; nadie ve pistas ni exportaciones de otro; las
+  peticiones sin sentido no dejan restos.
+- ✅ **CLI contra un servidor de prueba**: los fallos del técnico §19.1 y §19.2 (el test del PDB del mismo
+  tamaño falla sin el arreglo).
+- ✅ **Contra el clúster** (2026-12-12): contenido explícito, ids con huecos, añadir playlists sin tocar los
+  ANLZ anteriores, pistas ajenas en `skipped`, e `inspect` devuelve las mismas playlists en el mismo
+  orden.
+- **Pendiente**: abrir en rekordbox un USB con huecos en los ids.
 
 ## M8 — Escritor SAF y worker
 
@@ -233,6 +249,10 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 - **Instr.**: con un `DocumentsProvider` falso — sin soporte de rename, fallo de E/S a mitad,
   desconexión; tras reanudar, el contenido final es idéntico al esperado; nunca hay un
   `export.pdb` nuevo sin todo su audio.
+- **Lo primero: las bibliotecas grandes.** En el clúster una exportación tarda unos 0,1 s por pista (14
+  pistas, 2 s), y el ingress corta a los 60 s: hacia las 550 pistas fallaría (técnico §19.29).
+- Borrar los `PIONEER/DeviceLibBackup/*.json` de exportaciones anteriores: su nombre depende del
+  contenido y se irían acumulando.
 - Antes de reescribir un ANLZ se compara con el hash que guardó `state.json`. Si ha cambiado fuera de
   BeatVault (un cue puesto en el CDJ), el plan lo avisa y no se pisa sin confirmar (técnico §11.1).
 - **JVM**: el pipeline descarga-escritura con un `UsbFileSystem` en memoria; un hash de audio
@@ -240,6 +260,7 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 
 ## M9 — Exportación de extremo a extremo
 
+- Backend: `POST /tracks/lookup`, para poner título a las pistas que figuran en `state.json`.
 - Pantallas: "Este USB", acciones por playlist, plan, transferencia y resultado.
 - **Robolectric**: el ViewModel recorre los estados (leyendo USB → plan → transfiriendo →
   listo / error).

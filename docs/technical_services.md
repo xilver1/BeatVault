@@ -27,6 +27,9 @@ The `bvault-app/services/` directory contains the deployable applications that f
 
 ## `export-builder`
 **Responsibility:** Constructs the final USB export directory structure and manifest.
+- `POST /exports` takes the server's playlists, or the exact content a client wants on its USB along with the track ids already there, and reports the tracks it had to leave out.
+- `POST /exports/inspect` reads the `export.pdb` of a USB and returns its playlists and tracks.
+- The manifest lists files in the order they are safe to write, each with a checksum, so clients copy only what changed. Exports are dropped after 24 hours without use.
 
 **Key Technical Details:**
 - Also an `axum` web service, usually internal-facing or exposed specifically for export requests.
