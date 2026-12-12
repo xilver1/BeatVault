@@ -47,7 +47,7 @@ graph TD
 ```
 
 ### Components
-1. **bvault CLI:** Your main tool for interacting with BeatVault. You can search, ingest, build playlists, and export to USB directly from your terminal. A native **Android app** is in development: it already covers the library, playlists and YouTube downloads, but not playback or USB export yet ([status](android/milestones.md), Spanish).
+1. **bvault CLI:** Your main tool for interacting with BeatVault. You can search, ingest, build playlists, and export to USB directly from your terminal. A native **Android app** is in development: it already covers the library, playlists, playback and YouTube downloads, but not USB export yet ([status](android/milestones.md), Spanish).
 2. **Gateway:** The brain of the operation. It handles your logins, saves your playlists, and orchestrates tasks.
 3. **PostgreSQL:** The database storing your user accounts, track metadata, and the queue of pending background jobs.
 4. **Music Store (PVC):** The persistent volume on your server where all your raw MP3/FLAC files and analyzed waveform data are saved.

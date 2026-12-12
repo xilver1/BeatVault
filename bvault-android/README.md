@@ -3,9 +3,8 @@
 Cliente Android nativo de BeatVault. Diseño: [`docs/android/technical-design.md`](../docs/android/technical-design.md).
 Hitos y criterios de aceptación: [`docs/android/milestones.md`](../docs/android/milestones.md).
 
-**Hoy funcionan** el inicio de sesión, la biblioteca, las playlists y las descargas de YouTube,
-probados en el emulador contra el clúster real por HTTPS. Faltan el reproductor y la exportación al
-USB: [estado actual](../docs/android/milestones.md#estado-actual-2026-12-12).
+**Hoy funcionan** la biblioteca, las playlists, el reproductor y las descargas de YouTube, probados en
+el emulador contra el clúster real por HTTPS. Falta la exportación al USB: [estado actual](../docs/android/milestones.md#estado-actual-2026-12-12).
 
 ## Módulos
 

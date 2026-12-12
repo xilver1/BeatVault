@@ -319,7 +319,7 @@ reconstruye el estado con los endpoints REST de siempre (`/batches/{id}`, `/jobs
 
 Así no se toca el analysis-worker:
 
-1. **Migración `0014_job_notify.sql`**: un trigger `AFTER INSERT OR UPDATE OF status ON jobs`
+1. **Migración `0015_job_notify.sql`**: un trigger `AFTER INSERT OR UPDATE OF status ON jobs`
    que llama a
    `pg_notify('bvault_jobs', json_build_object('id', NEW.id, 'kind', NEW.kind, 'status', NEW.status, 'dedup_key', NEW.dedup_key, 'user_id', NEW.payload->>'user_id', 'error', NEW.last_error)::text)`.
    Cualquier servicio que cambie un job (worker, gateway, yt-dlp a través del gateway) emite el
@@ -1075,8 +1075,8 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 - ✅ PKI: CA raíz offline, intermedia en SSM, cert-manager, `ClusterIssuer` y TLS en el ingress.
 - `ssl-redirect`, cuando la CLI y Connect usen HTTPS.
 - Bloquear `/internal/*` en el ingress. ACL de Tailscale con grupo (§4.4).
-- Sesiones: expiración deslizante, `device_name`, `/auth/me` y `/auth/sessions` (migración 0013).
-- `/health` con `api_version`.
+- ✅ Sesiones: expiración deslizante, `device_name`, `/auth/me` y `/auth/sessions` (migración 0013).
+- ✅ `/health` con `api_version`.
 - ✅ Vectores de hash (§16).
 - ✅ Corregir `cpcu` en el Deployment del gateway (§19.4).
 
@@ -1086,7 +1086,7 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 - ✅ Servidor + login + almacenamiento cifrado del token.
 - ✅ Biblioteca, playlists (+ `PATCH /playlists/{id}`, `GET /playlists/{id}/tracks`,
   `analysis_status`).
-- `Range` en `/tracks/{hash}/raw` → reproductor Media3 con caché.
+- ✅ `Range` en `/tracks/{hash}/raw` → reproductor Media3 con caché y forma de onda.
 - Descarga local.
 
 ### Fase 2 — Exportación diferencial (el núcleo)
@@ -1100,11 +1100,11 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 
 ### Fase 3 — Ingestión y tiempo real
 
-- WebSocket: trigger (0014), hub y `/ws`. Hook de progreso en yt-dlp.
+- WebSocket: trigger (0015), hub y `/ws`. Hook de progreso en yt-dlp.
 - Subida reanudable (`/uploads`). Ajustes del ingress para `/ws` y `/uploads`.
 - ✅ YouTube: búsqueda, URL, "Compartir" y lista de descargas.
-- YouTube: `/ytdlp/playlist`, `/ytdlp/my-playlists`.
-- Cookies: WebView mejorado, importar `cookies.txt`, borrar tras sincronizar y
+- ✅ YouTube: `/ytdlp/playlist`, `/ytdlp/my-playlists`, descarga por lotes.
+- ✅ Cookies: WebView mejorado, importar `cookies.txt`, borrar tras sincronizar y
   `/auth/youtube/status`. **Retirar `bvault-android-connect`.**
 - Pantalla de actividad.
 
@@ -1137,8 +1137,8 @@ arreglarlos.
    y ArgoCD no había podido sincronizar el gateway desde octubre. La reserva de CPU baja además de
    500m a 100m, porque ningún nodo tenía 500m sin reservar.
 5. **`/internal/*` accesible desde fuera** a través del ingress (§14).
-6. **`GET /auth/youtube/cookies`** devuelve las cookies descifradas a cualquier token del
-   usuario (§14).
+6. ✅ **`GET /auth/youtube/cookies`** devolvía las cookies descifradas a cualquier token del usuario.
+   Desde M12b solo responde a los servicios internos.
 7. **Subidas grandes:** el temporal va a la capa escribible del contenedor y después se copia
    entre volúmenes; el ingress guarda el cuerpo entero en disco (§8.1).
 8. **`GET /status`** devuelve los contadores globales de la cola a cualquier usuario autenticado
@@ -1181,3 +1181,15 @@ arreglarlos.
 19. **`external-secrets` sale como `Unknown` en ArgoCD** porque `bvault-project` no admite el namespace
     `external-secrets` como destino. Funciona, pero ArgoCD no lo gestiona. Antes de añadirlo, comparar
     lo desplegado con el chart: al sincronizar podría cambiarlo.
+20. ✅ **La forma de onda de las canciones largas salía mal, también en los CDJ.** Corregido el
+    2026-12-12 en `bvault-analysis`. Solo se miraban los primeros 12,5 M de muestras: 4:43 a 44,1 kHz
+    y 4:20 a 48 kHz, lo normal en YouTube. Las ondas generales estiraban esa parte, y la de detalle
+    empezaba con el silencio que faltaba al final, así que en el CDJ iba descuadrada. Ahora se
+    calculan con la canción entera; las cortas salen idénticas, byte a byte.
+21. **Pendiente: volver a analizar las canciones largas ya guardadas.** Decidido el 2026-12-12 no
+    hacerlo aún. Hasta entonces sus exports llevan la onda mala; en la app, el gateway la recoloca y
+    deja plano lo que falta. Cada análisis lleva ahora una revisión (`bvault_analysis::REVISION`):
+    basta con encolar un trabajo `analysis` por pista y el worker rehará solo las afectadas. Después
+    hay que volver a exportar los USB.
+22. ✅ **Las búsquedas esperaban a las descargas.** `yt-dlp-ingest` usaba los mismos dos hilos para
+    ambas. Desde M12b, buscar y leer playlists tienen los suyos.

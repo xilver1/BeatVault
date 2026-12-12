@@ -18,16 +18,18 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Iniciar sesión y ver la biblioteca y las playlists, también sin conexión | ✅ Contra el clúster |
 | Crear, renombrar y borrar playlists; añadir y quitar pistas | ✅ Contra el clúster |
 | Buscar, pegar o compartir un enlace de YouTube y descargarlo | ✅ Contra el clúster, con YouTube real |
-| Reproducir música | ⬜ M5, el siguiente |
-| Exportar al USB | 🟡 El motor está hecho (M6); faltan el servidor, la escritura y la pantalla (M7–M9) |
-| Playlists de YouTube y cookies desde la app | ⬜ M12b; hasta entonces, CLI y BeatVault Connect |
+| Reproducir música, con la pantalla apagada y desde los auriculares | ✅ Contra el clúster |
+| Ver los dispositivos con la sesión abierta y cerrarlos | ✅ Contra el clúster |
+| Exportar al USB | 🟡 El motor está hecho (M6); faltan el servidor, la escritura y la pantalla (M7–M9), que son lo siguiente |
+| Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
+| Conectar tu cuenta de YouTube y ver tus playlists privadas | 🟡 Hecho; falta probarlo con una cuenta real |
 | Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
 
-Última verificación completa: app, 169 tests de 169; backend, 63 de 64. El que falla es un ejemplo
+Última verificación completa: app, 214 tests de 214; backend, 80 de 81. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
-M4 y M12a. La PKI ya está montada (técnico §4.2) y la app lleva la raíz real.
+M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (técnico §4.2) y la app lleva la raíz real.
 
 ## Reglas
 
@@ -60,7 +62,7 @@ M4 y M12a. La PKI ya está montada (técnico §4.2) y la app lleva la raíz real
 | M2 | 1 | Cliente de API, servidor configurable y login con token cifrado | M1 | 🟡 Hecho contra el clúster por HTTPS; falta en tu móvil |
 | M3 | 0 | Backend: sesiones deslizantes, `/auth/me`, `/auth/sessions`, `/health` con versión | — | ⬜ |
 | M4 | 1 | Biblioteca y playlists (lectura + CRUD) con caché Room | M2 | 🟡 Automático y emulador hechos; falta tu biblioteca real |
-| M5 | 1 | Streaming con `Range` y reproductor Media3 | M4 | ⬜ |
+| M5 | 1 | Reproductor con forma de onda | M4 | 🟡 Hecho contra el clúster; falta en tu móvil |
 | M6 | 2 | Motor de exportación (Kotlin puro): `state.json`, fusión y planificador | M0 | ✅ Hecho |
 | M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | ⬜ |
 | M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | ⬜ |
@@ -68,7 +70,7 @@ M4 y M12a. La PKI ya está montada (técnico §4.2) y la app lleva la raíz real
 | M10 | 3 | Tiempo real (WebSocket) | M3 | ⬜ |
 | M11 | 3 | Subida reanudable de hasta 2 GB | M10 | ⬜ |
 | **M12a** | 3 | **YouTube**: buscar, pegar o compartir un enlace y descargar | M4 | 🟡 Automático y emulador hechos, con YouTube real y contra el clúster; falta en tu móvil |
-| **M12b** | 3 | **YouTube**: playlists y cookies (retira Connect) | M12a | ⬜ |
+| **M12b** | 3 | **YouTube**: playlists y cookies (retira Connect) | M12a | 🟡 Hecho; falta una cuenta real de YouTube |
 | M13 | 4 | Distribución: release firmado, actualizador | M1 | ⬜ |
 | M14 | 5 | Pistas buscadas: base común para las fuentes nuevas | M12a | ⬜ |
 | **M15** | 5 | **Soulseek**: conexión, elección manual y verificación | M14 | ⬜ |
@@ -76,7 +78,7 @@ M4 y M12a. La PKI ya está montada (técnico §4.2) y la app lleva la raíz real
 | M17 | 5 | Spotify: investigación | — | ⬜ |
 | M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
 
-**Orden recomendado** (tras M12a): M5 → M3 → M12b → M7 → M8 → M9 → M14 → M15 → M16, e intercalar el
+**Orden recomendado** (tras M12b): M7 → M8 → M9 → M14 → M15 → M16, e intercalar el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
 
@@ -127,15 +129,17 @@ se instala y abre en un dispositivo (manual).
 - **JVM**: deserialización de cada modelo con ejemplos sacados de `openapi.yaml`.
 - **Manual**: login contra el servidor real (por LAN; por Tailscale cuando exista TLS).
 
-## M3 — Backend de sesiones
+## M3 — Sesiones
 
-- Expiración deslizante en `bvault-meta::lookup_session` (+ `SESSION_TTL_SECONDS` en el
-  export-builder), `device_name`, `GET /auth/me`, `GET/DELETE /auth/sessions`, `/health` en
-  JSON con `api_version`, migración `0013`.
-- **Rust (Postgres)**: una sesión con más de la mitad del TTL no se reescribe; con menos de la
-  mitad se extiende; una caducada no se extiende; borrar la sesión de otro dispositivo; no se
-  puede borrar la sesión de otro usuario (404).
-- **Rust**: `/health` devuelve `api_version`.
+- ✅ La sesión se alarga sola mientras se usa la app, hasta un año después de iniciarla
+  (`bvault-meta::lookup_session`, compartida por el gateway y el export-builder; migración `0013`).
+- ✅ `GET /auth/me`, `GET/DELETE /auth/sessions`, `device_name` al iniciar sesión y `/health` en JSON
+  con `api_version`.
+- ✅ App: pantalla "Dispositivos", con cierre de sesión a distancia.
+- ✅ **Rust (Postgres)**: con más de la mitad del tiempo no se alarga, con menos sí, caducada no
+  revive y ninguna pasa del año; un móvil perdido se puede echar, pero no el de otro usuario.
+- ✅ **Robolectric**: con la sesión cerrada desde otro sitio, la app vuelve al inicio de sesión aunque
+  el servidor conteste antes de que haya pantalla (un fallo de M2 que salió al grabar el vídeo).
 - ✅ `cpcu` corregido en el Deployment del gateway (2026-12-12).
 
 ## M4 — Biblioteca y playlists
@@ -163,15 +167,23 @@ se instala y abre en un dispositivo (manual).
 - **Manual (pendiente)**: navegar tu biblioteca real de cientos de pistas. Requiere
   la PKI (§4.2 del técnico).
 
-## M5 — Streaming
+## M5 — Reproductor
 
-- Backend: `Range`/206/416, `Content-Type` real y `ETag` en `/tracks/{hash}/raw`.
-- App: `PlaybackService` (Media3 `MediaSessionService`), mini-player, caché `SimpleCache`.
-- **Rust**: `Range: bytes=0-99` → 206 con 100 bytes; un rango inválido → 416; sin `Range` →
-  200 con `Content-Length`.
-- **JVM**: la `DataSource` lleva `Authorization`; se construye el `MediaItem` con la URL
-  correcta, y si la pista está descargada usa el fichero local.
-- **Manual**: reproducir, saltar al minuto 3 al instante, pantalla bloqueada, auriculares.
+- ✅ Backend: rangos (206/416), `Content-Type` real y `ETag` en `/tracks/{hash}/raw`;
+  `GET /tracks/{hash}/waveform`, con 400 columnas.
+- ✅ App: `PlaybackService` (Media3), mini-reproductor en todas las pantallas, reproductor completo y
+  caché de 1 GB con lo ya escuchado.
+- **Decisión — un toque reproduce y mantener pulsado selecciona** (antes, un toque seleccionaba).
+- **Decisión — la forma de onda entra ya** (era P2): es la forma más rápida de encontrar el drop.
+- La cola guarda solo el hash de cada pista; la dirección del servidor se resuelve al leer.
+- ✅ **Rust**: fichero entero, rangos, 416 y 404 para quien no tiene la pista.
+- ✅ **JVM/Robolectric**: cada lectura lleva el token y pide solo lo que falta; lo ya escuchado suena
+  con el servidor apagado; al arrastrar se ve el tiempo y se salta al soltar, también con TalkBack.
+- ✅ **Emulador contra el clúster** (2026-12-12): saltar al 70 %, pantalla apagada, botón de los
+  auriculares, notificación, sin conexión y recuperación.
+- **Pendiente**: guardar pistas y playlists enteras en el móvil (técnico §9.3). Android no reproduce
+  AIFF: la app lo avisa.
+- **Manual (pendiente)**: en tu móvil, con Bluetooth y fuera de casa.
 
 ## M6 — Motor de exportación (lógica pura)
 
@@ -227,7 +239,7 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 
 ## M10 — Tiempo real
 
-- Migración 0014, hub con `PgListener`, `/ws`, cliente con reconexión y resync.
+- Migración 0015, hub con `PgListener`, `/ws`, cliente con reconexión y resync.
 - **Rust (Postgres)**: un cambio de estado de un job → evento al suscriptor correcto y no a
   otro usuario; `batch.progress` tras analizar una pista del batch.
 - **JVM (MockWebServer WebSocket)**: suscribir; reconexión con *backoff*; resuscribir; resync
@@ -268,11 +280,17 @@ Se divide en dos entregas, cada una útil por sí sola:
     aunque la app esté cerrada.
   - Un enlace se reduce siempre a su vídeo: uno copiado desde una playlist lleva `&list=` y haría
     que yt-dlp la descargara entera.
-- **M12b — Playlists y cookies:**
-  - `GET /ytdlp/playlist` y `GET /ytdlp/my-playlists`.
-  - Cookies (WebView + importar `cookies.txt` + borrar tras sincronizar), `/auth/youtube/status` y
-    aviso cuando caducan. `bvault-android-connect/` se retira **solo después** de comprobar que
-    la app lo hace igual de bien.
+- **M12b — Playlists y cookies** — **hecho**, a falta de probarlo con una cuenta real:
+  - Un enlace de playlist se abre con todo elegido; se quita lo que sobra y se descarga a una playlist
+    con el mismo nombre. Lo que ya tienes se añade sin bajarlo otra vez.
+  - **Decisión — la playlist se pide de una vez** (`POST /ingest/ytdlp/batch`): cerrar la app a mitad
+    no la deja a medias.
+  - "Tus playlists de YouTube": se inicia sesión en la página de Google dentro de la app, o se importa
+    un `cookies.txt`. Las cookies van cifradas al servidor y se borran del móvil. De un `cookies.txt`
+    solo se envían las de YouTube.
+  - `GET /auth/youtube/cookies` ya solo responde a los servicios internos (cierra técnico §19.6).
+  - **Limitación**: las pistas entran en la playlist según terminan, no en el orden de YouTube.
+  - `bvault-android-connect/` se retira cuando compruebes que la app conecta bien tu cuenta.
 
 Pruebas:
 
@@ -284,8 +302,10 @@ Pruebas:
 - ✅ **Emulador con YouTube real** (`dev/local_stack.py --youtube`, 2026-12-12): compartir un enlace
   sin haber iniciado sesión, cerrar la app a mitad de la descarga, varias descargas a una playlist
   nueva, un vídeo que no existe y sin conexión.
-- **JVM**: conversión a Netscape (`__Host-` como host-only, `secure=TRUE`); validación de un
-  `cookies.txt` importado.
+- ✅ **JVM**: conversión a Netscape (`__Host-` como host-only, `secure=TRUE`); validación de un
+  `cookies.txt` importado, sin enviar las cookies de otras webs.
+- ✅ **Rust (Postgres)**: un lote descarga solo lo que falta; las cookies entran pero no salen; las
+  anónimas no cuentan como cuenta conectada.
 - ✅ **Reintentos** (bucle real del servicio con una cola simulada, 2026-12-12): un vídeo no
   disponible para al tercer intento, también contra YouTube real (65 s en lugar de varios
   minutos); si el tercero funciona, se descarga; los demás errores conservan sus 11 intentos. Es

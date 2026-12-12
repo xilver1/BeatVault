@@ -16,7 +16,7 @@ BeatVault's core logic is split into a series of highly-focused Rust crates, ens
 **Key Technical Details:**
 - Uses `symphonia` for audio decoding (supporting MP3, FLAC, WAV, AAC, etc.) without relying on system-level FFmpeg binaries for extraction.
 - **Beat detection:** Identifies BPM and the first beat to generate a constant-tempo `BeatGrid`.
-- **Waveform generation:** Computes the three waveform granularities required by CDJs.
+- **Waveform generation:** Computes the three waveform granularities required by CDJs, as the track is decoded, so a long one needs no more memory than a short one. `REVISION` marks analyses worth redoing.
 - **Stateless:** It operates entirely on in-memory buffers or streams and returns a `TrackAnalysis` struct. It doesn't write to the database or know about playlists. Identity is strictly the content hash.
 
 ## `bvault-hash`
