@@ -1,0 +1,1175 @@
+# BeatVault Android — Documento técnico de diseño
+
+| | |
+|---|---|
+| **Estado** | En desarrollo. Qué está hecho y qué falta: [hitos](milestones.md#estado-actual-2026-12-12) |
+| **Actualizado** | 2026-12-12 |
+| **Alcance** | App Android nativa (Kotlin) + cambios necesarios en backend e infraestructura |
+| **Contrato de API** | [`bvault-app/api/openapi.yaml`](../../bvault-app/api/openapi.yaml) |
+| **Diseño visual** | [Plan de diseño visual](visual-design-plan.md) (documento aparte) |
+
+Este documento define cómo se construye la aplicación Android de BeatVault y qué hay que
+cambiar en el backend para soportarla. Cada sección termina en decisiones concretas; las pocas
+que siguen abiertas están en [§17](#17-decisiones-abiertas).
+
+---
+
+## Índice
+
+1. [Decisiones de partida](#1-decisiones-de-partida)
+2. [Objetivos y no-objetivos](#2-objetivos-y-no-objetivos)
+3. [Arquitectura general](#3-arquitectura-general)
+4. [Conectividad: Tailscale y TLS con CA propia](#4-conectividad-tailscale-y-tls-con-ca-propia)
+5. [Autenticación y sesiones](#5-autenticación-y-sesiones)
+6. [Contrato de API](#6-contrato-de-api)
+7. [Progreso en tiempo real (WebSocket)](#7-progreso-en-tiempo-real-websocket)
+8. [Subida de audio hasta 2 GB](#8-subida-de-audio-hasta-2-gb)
+9. [Streaming y descarga local](#9-streaming-y-descarga-local)
+10. [Exportación diferencial al USB](#10-exportación-diferencial-al-usb)
+11. [Análisis](#11-análisis)
+12. [Ingestión: YouTube, cookies y Google Drive](#12-ingestión-youtube-cookies-y-google-drive)
+13. [Arquitectura de la app](#13-arquitectura-de-la-app)
+14. [Seguridad](#14-seguridad)
+15. [Distribución y actualizaciones](#15-distribución-y-actualizaciones)
+16. [Testing](#16-testing)
+17. [Decisiones abiertas](#17-decisiones-abiertas)
+18. [Plan de implementación por fases](#18-plan-de-implementación-por-fases)
+19. [Hallazgos colaterales en el código actual](#19-hallazgos-colaterales-en-el-código-actual)
+
+---
+
+## 1. Decisiones de partida
+
+Tomadas por el propietario del proyecto; este documento no las reabre.
+
+| # | Decisión |
+|---|----------|
+| D1 | La app Android es el cliente principal y el que aporta el valor. La CLI se mantiene como herramienta útil, no se sustituye. |
+| D2 | La exportación al USB es **obligatoriamente diferencial**, y el usuario ve antes de confirmar qué hay en el USB y qué se va a añadir. Implementación en **Kotlin nativo**. |
+| D3 | La app funciona en la LAN y en remoto a través de **Tailscale**. TLS con **CA propia** (raíz + certificado leaf). Nada de certificados leaf autofirmados. |
+| D4 | Distribución **solo por APK**, a mano. No hay Play Store. |
+| D5 | Reproducción por **streaming**, con descarga local opcional. Subida desde el móvil hasta **2 GB** por fichero. Exportación y análisis incluidos. |
+| D6 | Progreso en tiempo real por **WebSocket**, sin reestructurar el backend. |
+| D7 | El token se guarda **cifrado** en el dispositivo. |
+
+---
+
+## 2. Objetivos y no-objetivos
+
+**Objetivos (v1)**
+
+- Biblioteca: listar, buscar y ver el estado de análisis de cada pista.
+- Playlists: crear, renombrar, añadir/quitar pistas y borrar.
+- Ingestión: buscar y descargar de YouTube (vídeo y playlist), subir ficheros del móvil
+  (incluidos los de Google Drive mediante el selector del sistema) y seguir el progreso en
+  tiempo real.
+- Reproducción por streaming con controles en segundo plano y en la pantalla de bloqueo, y
+  descarga local de pistas o playlists.
+- Exportación diferencial a un USB conectado por OTG, con vista previa del plan, progreso fiel,
+  reanudación tras cortes y limpieza opcional de huérfanos.
+- Sincronización de las cookies de YouTube (absorbe la app actual `bvault-android-connect`).
+
+**No-objetivos (v1)**
+
+- Edición de cue points, beat grids o hot cues.
+- Análisis de audio en el propio móvil: todo el análisis lo hace el servidor.
+- Modo totalmente offline más allá de reproducir lo descargado y consultar la caché.
+- Tablets y Android TV (no se bloquean, pero no se optimizan).
+- Registro de cuentas desde la app (§17, decisión abierta A1).
+
+---
+
+## 3. Arquitectura general
+
+```mermaid
+graph LR
+    subgraph phone["Android"]
+        APP["BeatVault app"]
+        SAF["SAF / DocumentsProvider"]
+        USB[("USB OTG")]
+        APP --> SAF --> USB
+    end
+
+    subgraph tailnet["Tailscale (remoto) / LAN (casa)"]
+        TS(("subnet router<br/>bastion .191"))
+    end
+
+    subgraph cluster["Clúster (bvault-prod)"]
+        ING["ingress-nginx<br/>192.168.0.200 :443<br/>cert. CA propia"]
+        GW["gateway<br/>REST + WebSocket"]
+        EB["export-builder"]
+        PG[("Postgres<br/>LISTEN/NOTIFY")]
+        FS[["music-store"]]
+        YT["yt-dlp-ingest"]
+        AW["analysis-worker"]
+    end
+
+    APP -- "HTTPS / WSS" --> TS --> ING
+    ING -- "/exports" --> EB
+    ING -- "/*" --> GW
+    GW --> PG & FS
+    EB --> PG & FS
+    YT --> GW
+    AW --> PG & FS
+```
+
+Puntos clave:
+
+- La app habla con **una sola URL base** (por ejemplo `https://192.168.0.200.nip.io`). El
+  ingress ya envía `/exports` al export-builder y todo lo demás al gateway.
+- Desde fuera de casa el tráfico entra por el subnet router de Tailscale, que ya anuncia
+  `192.168.0.192/26` (incluye la VIP `.200` de MetalLB). No hace falta ninguna ruta nueva.
+- La exportación al USB sigue siendo un **reconcile en el cliente**: el servidor construye la
+  "cabeza" del export (PDB, ANLZ…) y la app descarga solo lo que falta.
+
+---
+
+## 4. Conectividad: Tailscale y TLS con CA propia
+
+### 4.1 Nombre de host
+
+Se mantiene **`192.168.0.200.nip.io`**. El DNS público lo resuelve a `192.168.0.200`, y esa IP
+es accesible tanto en la LAN como por la tailnet (ruta anunciada por el subnet router). No
+hace falta Split DNS ni un dominio propio.
+
+El certificado leaf incluirá además el SAN `IP:192.168.0.200`, como respaldo si nip.io no
+responde.
+
+### 4.2 PKI
+
+| Pieza | Decisión |
+|------|----------|
+| CA raíz | Clave EC P-256 generada **offline** (fuera del clúster). Validez de 10 años. La clave privada no entra en git: se guarda en SSM SecureString y una copia offline. |
+| CA intermedia | Firmada por la raíz y validez de 5 años. Vive en el clúster como Secret (vía External Secrets desde SSM) y la usa cert-manager. |
+| Emisor | `cert-manager` con un `ClusterIssuer` de tipo `ca:` que apunta a la intermedia. Todo como manifiestos en `bvault-manifests/networking/cert-manager/`. |
+| Leaf | `Certificate` para `192.168.0.200.nip.io` + `IP:192.168.0.200`. Validez de 90 días con renovación automática a los 60. |
+| Ingress | `tls:` con el Secret del leaf, `ssl-redirect: "true"` y HSTS. |
+
+> ¿Por qué no Let's Encrypt? Exigiría un dominio público propio y el reto DNS-01. Si en el
+> futuro hay dominio, el cambio es solo de `ClusterIssuer`: la app seguiría funcionando porque
+> confía en las CA del sistema **además de** la propia (§4.3).
+
+### 4.3 Confianza en la app (sin instalar nada en el móvil)
+
+Desde Android 7, las apps no confían en las CA que instala el usuario. En vez de pedir a cada
+usuario que instale la raíz, **la raíz se empaqueta en el APK**:
+
+```xml
+<!-- res/xml/network_security_config.xml -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/beatvault_root_ca" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+```
+
+- Esto se aplica a OkHttp, WebSocket y Media3 (todos usan el stack de red de la plataforma).
+- **No hay tráfico en claro**: `cleartextTrafficPermitted="false"` en todos los builds. En el
+  build `debug` se puede añadir un `domain-config` para un servidor de desarrollo local.
+- **Pinning:** no se fija el leaf, que rota cada 60 días. La confianza ya queda acotada a
+  "CA del sistema + nuestra raíz".
+- **Si un usuario usa otro servidor BeatVault** con otra CA: en v1 no está soportado. Si llega
+  a hacer falta, se añade la importación de una raíz adicional en Ajustes, guardada en
+  almacenamiento privado, con un `X509TrustManager` compuesto.
+
+### 4.4 Acceso de otras personas por Tailscale
+
+La política actual (`bvault-infra/tailscale/policy.hujson`) concede `autogroup:member → *`. Si
+otras personas se unen a la tailnet para usar BeatVault, **tendrían acceso a todo el
+laboratorio** (SSH, Proxmox…). Cambio necesario antes de invitar a nadie:
+
+```hujson
+"groups": {
+    "group:beatvault-users": ["amigo1@example.com", "amigo2@example.com"],
+},
+"grants": [
+    // el propietario: todo (regla actual, restringida a su usuario en vez de autogroup:member)
+    { "src": ["propietario@example.com"], "dst": ["*"], "ip": ["*"] },
+    // usuarios de BeatVault: solo HTTPS a la VIP del ingress
+    { "src": ["group:beatvault-users"], "dst": ["192.168.0.200/32"], "ip": ["tcp:443"] },
+    // CI: sin cambios
+]
+```
+
+Alternativa a valorar: compartir el nodo con usuarios externos (*node sharing*) en lugar de
+invitarlos como miembros. Ver §17, decisión A2.
+
+---
+
+## 5. Autenticación y sesiones
+
+### 5.1 Situación actual
+
+- `POST /auth/login` devuelve `{token, user_id, expires_at}`. El token es opaco (256 bits) y en
+  la base de datos solo se guarda su SHA-256.
+- El TTL es fijo (`SESSION_TTL_SECONDS`, 30 días por defecto) y **no existe renovación**: el día
+  31 la app tendría que volver a pedir la contraseña.
+- La app Connect actual guarda **usuario y contraseña en claro** en SharedPreferences.
+
+### 5.2 Diseño: expiración deslizante (*sliding expiration*)
+
+Es la opción más sencilla que resuelve el problema sin introducir refresh tokens:
+
+- Cada petición autenticada que llega con una sesión válida **a la que le queda menos de la
+  mitad del TTL** la extiende hasta `now() + TTL`. Mientras el usuario abra la app al menos una
+  vez cada 15 días, no vuelve a ver la pantalla de login.
+- Se implementa **en un único sitio**, `bvault-meta::lookup_session`, que ya comparten el
+  gateway y el export-builder:
+
+  ```sql
+  -- 1. validar (igual que hoy)
+  select user_id, expires_at from sessions
+   where token_hash = $1 and expires_at > now();
+
+  -- 2. solo si queda menos de la mitad del TTL: extender (no escribe en cada petición)
+  update sessions
+     set expires_at = now() + make_interval(secs => $2),
+         last_seen_at = now()
+   where token_hash = $1
+     and expires_at < now() + make_interval(secs => $2 / 2);
+  ```
+- El export-builder necesita la misma `SESSION_TTL_SECONDS` en su ConfigMap.
+- **Tope absoluto opcional** (`SESSION_MAX_AGE_SECONDS`, por defecto 365 días desde
+  `created_at`) para que un token robado no viva indefinidamente.
+
+### 5.3 Sesiones por dispositivo
+
+Migración `0013_sessions_device.sql`: columnas `device_name text`, `last_seen_at timestamptz`
+y `id uuid` (identificador público de la sesión, distinto del hash del token).
+
+Endpoints nuevos:
+
+| Endpoint | Uso |
+|----------|-----|
+| `GET /auth/me` | Validar la sesión al arrancar la app; devuelve usuario y `expires_at` actualizado. |
+| `GET /auth/sessions` | Listar los dispositivos con sesión abierta. |
+| `DELETE /auth/sessions/{id}` | Cerrar la sesión de un móvil perdido. |
+
+`POST /auth/login` acepta un campo opcional `device_name` (por ejemplo, "Pixel 8 de Fernando").
+
+### 5.4 Almacenamiento en el dispositivo
+
+- **Solo se guarda el token**, nunca la contraseña.
+- Se cifra con **Tink** (AEAD AES-256-GCM) con la clave envuelta en el **Android Keystore**, y
+  se persiste en **DataStore**. `EncryptedSharedPreferences` (`androidx.security:security-crypto`)
+  está deprecada, así que no se usa.
+- Backup desactivado para ese fichero (`dataExtractionRules` lo excluye): un token restaurado
+  en otro móvil no podría descifrarse de todas formas, porque la clave del Keystore no viaja.
+- **401 en cualquier llamada** → se borra el token y se navega al login, conservando la URL del
+  servidor y el usuario. Lo gestiona un `Authenticator`/interceptor de OkHttp centralizado.
+
+---
+
+## 6. Contrato de API
+
+La especificación formal está en **[`bvault-app/api/openapi.yaml`](../../bvault-app/api/openapi.yaml)**
+(OpenAPI 3.1). Cubre:
+
+- **Todo lo que existe hoy**, extraído del código del gateway y del export-builder.
+- **Lo que propone este documento**, marcado con `x-bvault-status: proposed`.
+
+La app se desarrolla contra la especificación objetivo. Los modelos Kotlin se escriben a mano
+con `kotlinx.serialization` (son pocos y así se controla la nulabilidad). La spec se usa para
+**tests de contrato** (§16).
+
+### 6.1 Convenciones
+
+- Errores: siempre `{"error": "<mensaje>"}` con el código HTTP correspondiente (400, 401, 404,
+  409, 413, 500). Los 404 se usan también para "no es tuyo", para no revelar si existe.
+- Fechas: RFC 3339 en UTC.
+- Identificador de pista: `hash`, 16 caracteres hex en minúscula (xxh3-64 de la muestra de
+  1 MiB + longitud; ver `bvault-hash`).
+- Paginación: `limit`/`offset` (ya existe en `/tracks`).
+
+### 6.2 Resumen de cambios de API
+
+| Prioridad | Endpoint | Cambio | Motivo |
+|-----------|----------|--------|--------|
+| P0 | `GET /auth/me`, `GET/DELETE /auth/sessions` | Nuevo | §5 |
+| P0 | `GET /tracks/{hash}/raw` | Soporte de `Range`, `Content-Type` real y `Content-Length` | Seek en el streaming y descargas reanudables (§9) |
+| P0 | `POST/PUT/GET/DELETE /uploads…` | Nuevo (subida reanudable) | 2 GB desde el móvil (§8) |
+| P0 | `GET /ws` | Nuevo (WebSocket) | Progreso en tiempo real (§7) |
+| P0 | `POST /exports` | Acepta contenido explícito (`playlists` con hashes + `track_ids`) y devuelve `skipped`; `Staging` lleva `hash` (xxh3) | Exportación acumulativa con ids estables y diff fiable (§10) |
+| P0 | `POST /exports/inspect` | Nuevo: lee un `export.pdb` existente | Adoptar USB sin `state.json` (§10.3) |
+| P0 | `GET /exports/{id}/manifest`, `/files/*` | Renuevan el TTL al usarse | Reanudación (§10.7) |
+| P1 | `POST /tracks/lookup` | Nuevo: metadatos de una lista de hashes | Mostrar qué hay en el USB (§10.3) |
+| ✅ M4 | `GET /playlists/{id}/tracks` | Nuevo: pistas de una playlist con metadatos | Evitar N+1 peticiones |
+| ✅ M4 | `PATCH /playlists/{id}` | Nuevo: renombrar y cambiar la descripción | No existía |
+| ✅ M4 | `TrackView` | Añade `analysis_status` y `format` (`artist`, pendiente: hoy no se distingue el artista real del canal de YouTube) | Estado de análisis en la UI (§11) |
+| P1 | `GET /ytdlp/playlist`, `GET /ytdlp/my-playlists` | Nuevo: expandir playlists con yt-dlp y cookies | Prescindir de Google OAuth en Android (§12) |
+| P1 | `GET /auth/youtube/status` | Nuevo: estado de las cookies | Avisar cuando caducan (§12) |
+| P2 | `PATCH /tracks/{hash}`, `DELETE /tracks/{hash}` | Nuevo | Editar el título y quitar de la biblioteca |
+| P2 | `GET /auth/youtube/cookies` | Restringir a clave interna | Hoy devuelve las cookies en claro a cualquier token del usuario (§14) |
+
+---
+
+## 7. Progreso en tiempo real (WebSocket)
+
+### 7.1 Principio: el WebSocket no añade estado nuevo
+
+Hoy el estado ya vive en Postgres (tabla `jobs`) y en el artifact store (pista analizada = su
+`analysis.json` existe). El WebSocket solo **notifica cambios**. Si la conexión se cae, la app
+reconstruye el estado con los endpoints REST de siempre (`/batches/{id}`, `/jobs/{id}`).
+
+### 7.2 Fuente de eventos: Postgres `LISTEN/NOTIFY`
+
+Así no se toca el analysis-worker:
+
+1. **Migración `0014_job_notify.sql`**: un trigger `AFTER INSERT OR UPDATE OF status ON jobs`
+   que llama a
+   `pg_notify('bvault_jobs', json_build_object('id', NEW.id, 'kind', NEW.kind, 'status', NEW.status, 'dedup_key', NEW.dedup_key, 'user_id', NEW.payload->>'user_id', 'error', NEW.last_error)::text)`.
+   Cualquier servicio que cambie un job (worker, gateway, yt-dlp a través del gateway) emite el
+   evento automáticamente.
+2. **Progreso intra-job** (porcentaje de descarga de yt-dlp, fase del análisis): no se guarda
+   en la tabla. Se emite `pg_notify('bvault_progress', …)` directamente:
+   - yt-dlp: nuevo `POST /internal/jobs/{id}/progress {percent, phase}` que llama el *progress
+     hook* de yt-dlp (con un máximo de 1 evento/s). El gateway hace el `NOTIFY`.
+   - analysis-worker (fase 2, opcional): `select pg_notify('bvault_progress', …)` en cada fase
+     (decodificando → tempo → waveform → escribiendo). Es una línea por fase y no cambia el
+     esquema.
+
+### 7.3 Hub en el gateway
+
+- Una tarea (`PgListener` de sqlx) escucha `bvault_jobs` y `bvault_progress` y reenvía a un
+  `tokio::sync::broadcast`.
+- `GET /ws` (axum `WebSocketUpgrade`), autenticado con `Authorization: Bearer` igual que REST
+  (OkHttp permite cabeceras en el handshake).
+- Cada conexión mantiene sus **suscripciones** y filtra:
+  - Jobs `yt_dlp_ingest` → por `payload.user_id`.
+  - Jobs `analysis` (no tienen usuario: son por contenido) → por hash, solo si el hash está en
+    `user_tracks` del usuario. Se resuelve al suscribirse y se cachea en la conexión.
+  - Batches → al suscribirse se cargan los hashes del batch. Cada evento `analysis` de uno de
+    esos hashes dispara un recálculo de `done/failed` (las mismas consultas que
+    `/batches/{id}`, acotadas a ese batch) y se envía `batch.progress`.
+- Ping cada 25 s (el `proxy-read-timeout` de nginx es de 60 s por defecto). Ingress con
+  `nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"` para la ruta `/ws`.
+
+**Limitación con varias réplicas:** con dos réplicas del gateway, cada réplica tiene su propio
+`LISTEN`, así que todas reciben todos los eventos. Funciona sin *sticky sessions*.
+
+### 7.4 Protocolo (JSON por mensaje)
+
+Cliente → servidor:
+
+```json
+{"op": "subscribe",   "topics": ["batch:6f1c…", "job:1234", "track:ab12cd34ef56ab78", "user"]}
+{"op": "unsubscribe", "topics": ["batch:6f1c…"]}
+```
+
+`user` = todos los jobs de ingestión del usuario y el estado de sus cookies.
+
+Servidor → cliente:
+
+```json
+{"type": "job.status",     "job_id": 1234, "kind": "yt_dlp_ingest", "status": "running"}
+{"type": "job.progress",   "job_id": 1234, "phase": "downloading", "percent": 42.5}
+{"type": "job.status",     "job_id": 1234, "kind": "yt_dlp_ingest", "status": "succeeded", "track_hash": "ab12…"}
+{"type": "track.analysis", "hash": "ab12…", "status": "running"}
+{"type": "batch.progress", "batch_id": "6f1c…", "total": 120, "done": 37, "failed": 1, "complete": false}
+{"type": "youtube.cookies","status": "expired"}
+{"type": "resync"}
+```
+
+- `resync` = el servidor perdió eventos (por ejemplo, reconexión del `PgListener`). El cliente
+  vuelve a consultar por REST todo lo que tenga suscrito.
+- `track_hash` en el éxito de un job de yt-dlp: ✅ hecho en M12a. La migración
+  `0012_ytdlp_downloads.sql` añade `result jsonb` a `jobs`, y el servicio Python reenvía en
+  `POST /internal/jobs/{id}` el hash que recibe de `/ingest/upload`:
+  `{"ok": true, "result": {"hash": "…"}}`.
+
+### 7.5 Cliente
+
+- Un único `WebSocket` de OkHttp por proceso, con un `StateFlow<ConnectionState>` y reconexión
+  con *backoff* exponencial (1 s → 30 s, con jitter).
+- Al reconectar se reenvían todas las suscripciones y se hace un **resync REST**.
+- Se mantiene vivo mientras haya pantallas observando o trabajo en primer plano (subida,
+  ingestión de una playlist). Sin observadores, se cierra a los 60 s.
+- **Sin WebSocket no hay push con la app cerrada.** Para "avísame cuando termine de analizarse
+  la playlist" se usa un `Worker` de WorkManager que sondea `/batches/{id}` cada 15 min (el
+  mínimo del sistema) y lanza una notificación local. No se usa FCM, por coherencia con D4 y
+  para no depender de Google.
+
+### 7.6 Qué hace "fiel" cada barra de progreso
+
+| Barra | Fuente | Granularidad |
+|-------|--------|--------------|
+| Subida de fichero | Bytes enviados (cliente) | Byte |
+| Descarga de yt-dlp | `job.progress` (hook de yt-dlp) | ~1 s |
+| Análisis de un lote | `batch.progress` | Pista (+ fase en la fase 2) |
+| Construcción del export | Indeterminada en v1 (`POST /exports` es síncrono) | — |
+| Transferencia al USB | Bytes escritos (cliente) | Byte |
+
+---
+
+## 8. Subida de audio hasta 2 GB
+
+### 8.1 Por qué el endpoint actual no sirve
+
+`POST /ingest/upload` es un multipart de una sola petición, con un límite de 200 MiB en el
+gateway y en el ingress. Además:
+
+- ingress-nginx **guarda en disco el cuerpo entero** antes de enviarlo al gateway
+  (`proxy-request-buffering` está activo por defecto), así que 2 GB acabarían en el disco del
+  pod del controller.
+- El gateway escribe el temporal en `std::env::temp_dir()`, es decir, en la capa escribible del
+  contenedor. Después lo *copia* al music-store, porque `rename` entre sistemas de ficheros
+  falla.
+- Un corte de red a mitad de 2 GB por datos móviles obliga a empezar de cero.
+
+### 8.2 Diseño: subida reanudable por trozos
+
+Protocolo propio, inspirado en *tus* pero mínimo:
+
+```
+POST   /uploads                      {filename, size, hash?, title?, artist?}
+       → 201 {upload_id, chunk_size, received: 0}
+       → 200 {status: "duplicate", track}         si hash ya está en tu biblioteca
+
+PUT    /uploads/{id}                 Content-Range: bytes 0-8388607/2147483648
+       cuerpo: el trozo (≤ chunk_size)
+       → 200 {received: 8388608}
+
+GET    /uploads/{id}                 → {received, size, expires_at}   (para reanudar)
+
+POST   /uploads/{id}/complete        → 200 IngestResult (hash, título…) + encola análisis
+DELETE /uploads/{id}                 → 204 (cancelar)
+```
+
+Reglas:
+
+- `chunk_size` = 8 MiB. Cada PUT es pequeño, así que **no hace falta subir los límites del
+  ingress**: basta con 16m en estas rutas, y `/ingest/upload` mantiene 200m para yt-dlp.
+- `Content-Range` debe empezar exactamente en `received`. Si no, el servidor responde `409`
+  con el `received` real (idempotente ante reintentos).
+- Los datos parciales se guardan en `music-store/.incoming/{upload_id}.part`, **en el mismo
+  volumen** que el raw store, así que la finalización es un `rename`, no una copia. Junto a
+  ellos va un `{upload_id}.json` con `{user_id, filename, size, received, hasher_state?}`.
+- El hash (xxh3 de los primeros 1 MiB + la longitud) **solo necesita el primer MiB y el
+  tamaño**, así que se calcula en `complete` leyendo 1 MiB. No hace falta mantener estado de
+  hashing entre trozos.
+- Tamaño máximo `MAX_UPLOAD_BYTES` = 2 GiB (configurable). `POST /uploads` rechaza con `413` si
+  se supera.
+- Expiración: las subidas sin actividad durante 24 h se barren (el mismo patrón que el sweeper
+  del export-builder).
+- **Deduplicación previa:** la app calcula el hash en local (lee 1 MiB) y lo manda en
+  `POST /uploads`. Si la pista ya está **en la biblioteca del usuario**, no se sube nada. Si
+  existe en el store pero es de otro usuario, se sube igual: no se enlaza por hash ajeno, para
+  no filtrar la existencia de ficheros de otros usuarios.
+- `/ingest/upload` se mantiene tal cual para yt-dlp-ingest y la CLI.
+
+### 8.3 Cliente
+
+- Selector: `ACTION_OPEN_DOCUMENT` con `audio/*` y multi-selección. Funciona con almacenamiento
+  local, tarjeta SD y **proveedores en la nube como Google Drive** (ver §12.4).
+- Por cada fichero se crea un `CoroutineWorker` de WorkManager (único por URI) con
+  `setForeground()` y tipo de foreground service `dataSync`. Restricción configurable: "solo por
+  Wi-Fi" (activada por defecto para ficheros de más de 100 MB).
+- El estado (`upload_id`, `received`) se persiste en Room. Si el proceso muere, al relanzarse
+  hace `GET /uploads/{id}` y continúa.
+- `takePersistableUriPermission` sobre cada URI para poder reanudar tras un reinicio.
+- La notificación muestra el progreso agregado (n de m ficheros, bytes).
+
+---
+
+## 9. Streaming y descarga local
+
+### 9.1 Cambios en el servidor (`GET /tracks/{hash}/raw`)
+
+Hoy devuelve el fichero completo como `application/octet-stream`, sin `Content-Length` ni
+`Range`. Para el streaming hace falta:
+
+- `Accept-Ranges: bytes` y respuestas `206 Partial Content` (con `tower_http::services::ServeFile`
+  se consigue casi sin código).
+- `Content-Type` real según la extensión (`audio/mpeg`, `audio/flac`, `audio/wav`,
+  `audio/aiff`, `audio/mp4`).
+- `ETag` = hash de la pista (el contenido es inmutable) y `Cache-Control: private, max-age=31536000, immutable`.
+
+### 9.2 Reproductor
+
+- **Media3** (`ExoPlayer` + `MediaSessionService`): controles en la notificación, la pantalla
+  de bloqueo, los auriculares y Android Auto (este último gratis, aunque no es objetivo).
+- `DefaultHttpDataSource.Factory` (sobre OkHttp, con `OkHttpDataSource`) que añade el
+  `Authorization` en cada petición.
+- **Caché de streaming:** `SimpleCache` de Media3 con un LRU de 1 GB (configurable), para no
+  volver a descargar la misma pista en una sesión de escucha.
+- Cola: una playlist entera o una selección. Aleatorio y repetición. Sin crossfade en v1.
+- Si la pista está descargada (§9.3), el `MediaItem` apunta al fichero local.
+- **Visualización:** se puede pintar la forma de onda a partir de `analysis.json` (ya contiene
+  la waveform). Requiere un endpoint `GET /tracks/{hash}/waveform` con una versión reducida
+  (por ejemplo, 1000 puntos). Es P2.
+
+### 9.3 Descarga local
+
+- Destino: **`MediaStore.Audio`**, en `Music/BeatVault/` (visible para otras apps y no se borra
+  al desinstalar). Alternativa por ajuste: almacenamiento privado de la app.
+- Nombre del fichero: `{título saneado} [{hash[0..8]}].{ext}`.
+- Con `Range`, las descargas son reanudables. Igual que las subidas, va por WorkManager con
+  `dataSync`.
+- Room guarda `hash → uri local`, y "Descargar playlist" descarga solo lo que falta.
+- Verificación: al terminar se calcula el xxh3 (1 MiB + longitud) y se compara con el hash.
+
+---
+
+## 10. Exportación diferencial al USB
+
+Es la funcionalidad central de la app. Esta sección define el modelo de datos, el algoritmo de
+diff, la vista previa, la escritura segura y la reanudación.
+
+### 10.1 La dicotomía que se descartó
+
+Había dos maneras de escribir en el USB desde Android:
+
+- **(a) Reutilizar la lógica Rust** de `bvault-transfer` compilándola como librería nativa
+  (`.so`) y llamándola desde Kotlin por JNI/UniFFI. Una sola implementación para la CLI y la
+  app, pero hay que compilar Rust para cada ABI de Android y pasar los `content://` de SAF a
+  través de JNI.
+- **(b) Kotlin nativo**: reimplementar en Kotlin el bucle de reconcile (≈200 líneas de lógica),
+  hablando directamente con SAF.
+
+**Se elige (b)** (D2). La lógica es pequeña, el protocolo es HTTP + JSON y SAF se usa mucho
+mejor desde Kotlin. La parte compleja del formato (PDB/ANLZ) **se queda en el servidor** y no
+se reimplementa.
+
+### 10.2 Modelo del USB
+
+Un export de BeatVault deja en el USB:
+
+| Ruta | Tipo | Identidad |
+|------|------|-----------|
+| `Contents/{hash}.{ext}` | Audio | **Contenido**: el nombre *es* el hash, así que es estable entre exports |
+| `PIONEER/rekordbox/export.pdb` | Base de datos | Se regenera en cada export |
+| `PIONEER/rekordbox/exportLibrary.db` | Base de datos (Device Library Plus) | Se regenera en cada export |
+| `PIONEER/DeviceLibBackup/*.json` | Auxiliar | Se regenera en cada export |
+| `PIONEER/DEVSETTING.DAT`, `PIONEER/djprofile.nxs` | Auxiliar | Casi constante |
+| `PIONEER/USBANLZ/P{nnn}/{id:08X}/ANLZ0000.{DAT,EXT,2EX}` | Análisis | **Posicional**: depende del id de la pista dentro del export |
+| `BVAULT/state.json` | **Nuevo**: estado del USB | Lo escribe la app al terminar |
+
+**Semántica: exportar es acumulativo.** Exportar **nunca** hace desaparecer del USB una
+playlist que el usuario no ha quitado explícitamente. Si hoy exportas A y mañana B, el USB
+queda con A y B. Las operaciones posibles sobre un USB son:
+
+| Operación | Efecto |
+|-----------|--------|
+| **Añadir** playlist | Entra en el USB con su contenido actual en el servidor |
+| **Actualizar** playlist ya presente | Su contenido en el USB pasa a ser el actual del servidor (pistas añadidas y quitadas) |
+| **Mantener** (por defecto) | Se queda exactamente como estaba en el USB, aunque haya cambiado en el servidor |
+| **Quitar** playlist | Deja de aparecer en el CDJ; su audio solo se borra si se marcan los huérfanos |
+
+Una misma pista en varias playlists ocupa espacio **una sola vez** (`Contents/{hash}`).
+
+### 10.2.1 Por qué se regenera la base de datos en vez de editarla
+
+El resultado es el mismo que editar la base de datos del USB, pero se consigue
+**regenerándola entera a partir del estado fusionado** (lo que ya había + los cambios), no
+modificando el fichero existente:
+
+- `export.pdb` (lo que lee el CDJ) es un formato de páginas de 4096 bytes con montículos de
+  filas, cadenas con offsets e índices. Editarlo en su sitio implica reescribir páginas, índices
+  y punteros. Es un parser y un editor completos, con mucho riesgo de corromper el USB.
+- Ya tenemos un generador byte a byte verificado. Si se le pasa la descripción completa del USB
+  (todas las playlists, ids de pista incluidos), el resultado es determinista y correcto por
+  construcción.
+- `export.pdb` **no está cifrado**. `exportLibrary.db` sí (SQLCipher), pero con una **clave
+  universal y estática**: la misma que usa rekordbox para su `master.db`, no ligada al USB, al
+  dispositivo ni al usuario (ver `bvault-core/src/device_library.rs`). Solo cambiaría si una
+  versión futura de rekordbox la rotase, y en ese caso solo afectaría a la *generación* de ese
+  fichero, no a la lectura del estado del USB, que no depende de él (§10.3).
+- Lo único que hace falta es **saber con certeza qué hay en el USB**. Eso es `state.json`, con
+  la lectura del PDB como respaldo.
+
+**Ids de pista estables.** Para que añadir playlists no obligue a reescribir los ficheros de
+análisis ya presentes (sus rutas dependen del id), el export **conserva los ids que ya tienen
+las pistas en el USB** y asigna `max(id) + 1…` a las nuevas. El generador (`build.rs`) pasa de
+asignar `i + 1` a usar los ids que recibe. Al quitar pistas quedan huecos en la numeración; hay
+que **verificar en un CDJ real** que los huecos se aceptan (§16). Si no se aceptan, el respaldo
+es compactar los ids, lo que reescribe los ANLZ desde el primer hueco.
+
+### 10.3 `BVAULT/state.json`
+
+Es la fuente de verdad del contenido BeatVault del USB. Lo escribe la app **justo antes** de
+escribir `export.pdb` (un `state.json.pending` que pasa a `state.json` tras escribir el PDB), y
+así la próxima vez se sabe qué hay en el USB sin tener que parsear nada.
+
+```json
+{
+  "format": 1,
+  "server": "https://192.168.0.200.nip.io",
+  "user_id": "3c0e…",
+  "exported_at": "2026-12-11T18:30:00Z",
+  "app_version": "1.0.0",
+  "tracks": {
+    "ab12cd34ef56ab78": {"id": 1, "path": "Contents/ab12cd34ef56ab78.flac"},
+    "cd34ef56ab78ab12": {"id": 2, "path": "Contents/cd34ef56ab78ab12.mp3"}
+  },
+  "playlists": [
+    {
+      "source_id": "6f1c…",
+      "name": "Techno Peak",
+      "hashes": ["ab12cd34ef56ab78", "cd34ef56ab78ab12"],
+      "synced_at": "2026-12-11T18:30:00Z"
+    }
+  ],
+  "files": {
+    "PIONEER/rekordbox/export.pdb": {"size": 245760, "hash": "9f…"}
+  }
+}
+```
+
+- `playlists[].hashes` es la **instantánea** que hay en el USB. Comparándola con la playlist
+  actual del servidor (`source_id`), la app muestra "Techno Peak: +5 / −1 desde la última
+  sincronización".
+- **USB de otro usuario o servidor** (no coinciden `server`/`user_id`): aviso, con la opción
+  "Sustituir contenido BeatVault de este USB". No se mezclan bibliotecas de usuarios distintos.
+- **USB sin `state.json` pero con `export.pdb`** (exportado con la CLI o antes de esta versión):
+  la app sube el `export.pdb` (pocos cientos de KB) a `POST /exports/inspect`. El servidor lo
+  parsea en Rust (ampliando el lector que ya existe en `validate.rs`/`pdbdiff`) y devuelve las
+  playlists, las pistas, sus ids y sus rutas. Las pistas cuya ruta es `Contents/{hash}.{ext}`
+  con un hash de la biblioteca del usuario se adoptan, y la app reconstruye `state.json` en el
+  siguiente export. La parte que no se puede adoptar se trata como contenido ajeno (siguiente
+  punto).
+- **USB con contenido ajeno** (un export de rekordbox, o pistas que no están en la biblioteca
+  del usuario): en v1 **no se fusiona**. Se muestra qué hay y se ofrece "Sustituir" (con un
+  aviso explícito) o "Cancelar". Conservar contenido de rekordbox exigiría importar sus filas y
+  sus ANLZ tal cual; queda para una fase posterior (§17, A8).
+- **CDJ y la carpeta `BVAULT/`:** los reproductores Pioneer ignoran las carpetas desconocidas
+  en la raíz. Hay que verificarlo en un CDJ real en la fase de pruebas (§16).
+
+### 10.3.1 Fusión: cómo se calcula el contenido final
+
+La fusión ocurre **en la app**, que es la que conoce el USB. Después se pide al servidor que
+construya exactamente ese contenido:
+
+```
+estado = leer state.json (o /exports/inspect)
+para cada playlist del USB según la acción elegida:
+    mantener   → hashes = instantánea del USB
+    actualizar → hashes = GET /playlists/{source_id}/hashes
+    quitar     → se descarta
+para cada playlist añadida → hashes = GET /playlists/{id}/hashes
+ids  = ids existentes en estado.tracks; las pistas nuevas reciben max(id)+1…
+POST /exports { playlists: [{name, hashes, source_id}], track_ids: {hash: id} }
+```
+
+- El servidor **valida** que todos los hashes estén en la biblioteca del usuario y analizados.
+  Los que no (por ejemplo, una pista que se borró de la biblioteca pero sigue en la instantánea
+  de una playlist "mantenida") se devuelven en `skipped` con el motivo, y el plan lo muestra:
+  "2 pistas de 'Warm Up' ya no están en tu biblioteca y se quitarán del USB".
+- **Nombres duplicados** (una playlist nueva con el mismo nombre que una "mantenida" pero de
+  otro `source_id`): la app añade un sufijo " (2)" y lo avisa en el plan.
+- **Varios USB:** cada uno lleva su propio `state.json`, así que son independientes.
+
+### 10.4 Cambios necesarios en el servidor
+
+1. **Hash en las entradas `Staging` del manifest.** Hoy solo las entradas `Raw` llevan hash. Se
+   añade `Source::Staging { hash: Option<String> }`, con el xxh3-64 del fichero completo en hex
+   (no la muestra de 1 MiB: son ficheros pequeños).
+   - Es retrocompatible: el serde de la CLI ignora el campo si no lo conoce (el tag `kind` sigue
+     igual).
+   - **Corrige un bug actual** de la CLI en escritorio (ver §19.1): hoy se salta un fichero
+     `Staging` si tiene el mismo *tamaño*, y `export.pdb` y `exportLibrary.db` crecen en páginas
+     de 4096 bytes, así que es habitual que un PDB nuevo mida lo mismo que el viejo y **no se
+     escriba**.
+2. **`POST /exports` con contenido explícito.** Además de `playlist_ids` (que se mantiene para
+   la CLI), acepta `playlists: [{name, hashes, source_id?}]` y `track_ids: {hash: id}`. Así el
+   USB puede llevar instantáneas que ya no coinciden con el servidor, y los ids se conservan
+   (§10.2.1). Responde con el manifest más `skipped: [{hash, reason}]`.
+3. **Ids de pista explícitos en el generador.** `build_export` usa los ids recibidos en vez de
+   `i + 1`; las pistas sin id recibido toman `max + 1…` en un orden determinista (por hash).
+   Resuelve además que `resolve_hashes` no tenga `ORDER BY` (§19.3).
+4. **`POST /exports/inspect`.** Recibe un `export.pdb` y devuelve las playlists y las pistas
+   (id, ruta, título). Reutiliza y amplía el lector de páginas de `validate.rs`.
+5. **TTL por inactividad.** El sweeper borra un export 24 h después de **crearse**
+   (mtime del directorio). `get_manifest` y `serve_file` tocarán el mtime (`filetime::set_file_mtime`),
+   así que el TTL pasa a ser "24 h sin uso".
+
+### 10.5 Algoritmo de planificación (*plan*)
+
+Entradas: el manifest (`M`) y el listado del USB (`U`: ruta → tamaño, obtenido con SAF).
+
+```
+para cada entrada e en M:
+    u = U[e.usb_path]
+    si e.source == raw:
+        si u existe y u.size == e.size:
+            si verificación profunda: SKIP si xxh3(primer MiB de u + size) == e.hash, si no REWRITE
+            si no:                    SKIP        # el nombre ya es el hash
+        si no: ADD (u no existe) | REWRITE (tamaño distinto)
+    si e.source == staging:
+        si u existe y u.size == e.size y e.hash != null y hash(u) == e.hash: SKIP
+        si no: ADD | REWRITE
+huérfanos = (U ∩ {Contents/*, PIONEER/USBANLZ/**}) − rutas(M)
+```
+
+- Hashear los ficheros `Staging` existentes cuesta leerlos (una exportación de 1000 pistas tiene
+  ~3000 ficheros ANLZ de pocos cientos de KB). Se paraleliza con 4 lectores y, si tarda
+  demasiado, se puede desactivar ("reescribir siempre los ficheros de análisis"). Como los ids
+  se conservan (§10.2.1), los ANLZ de las pistas que ya estaban coinciden y se saltan.
+- `state.json` permite **saltarse el hashing**: si el tamaño y el hash del manifest coinciden con
+  los registrados en `state.json` para esa ruta, y el `mtime` del fichero no es posterior a
+  `exported_at`, se considera igual sin leerlo.
+
+**Salida (el plan)** que ve el usuario **antes de confirmar**:
+
+| Grupo | Contenido |
+|-------|-----------|
+| Playlists | Cada playlist con su acción (nueva / actualizada +5 −1 / sin cambios / se quita) |
+| Ya en el USB | N pistas (X GB), agrupadas por playlist, con títulos |
+| Se añadirán | M pistas nuevas (Y GB), con títulos y la playlist a la que pertenecen |
+| Se actualizarán | Base de datos de rekordbox y análisis (Z MB) |
+| No se incluyen | Pistas sin analizar o que ya no están en la biblioteca (`skipped`), con el motivo |
+| Huérfanos (opcional) | K pistas que han dejado de estar en alguna playlist del USB por un "Quitar" o un "Actualizar" (W GB). Casilla "Eliminar", desmarcada por defecto |
+| Espacio | Libre ahora / necesario / libre al terminar. Error bloqueante si no cabe |
+
+El espacio libre se lee con `DocumentsContract.Root.COLUMN_AVAILABLE_BYTES` de la raíz del
+proveedor.
+
+### 10.6 Escritura con SAF
+
+**Acceso:**
+
+- `ACTION_OPEN_DOCUMENT_TREE` sobre la **raíz** del USB, con `takePersistableUriPermission`. La
+  app recuerda el árbol por `Root.COLUMN_UUID` y no vuelve a pedirlo al reconectar el mismo USB.
+- Detección de conexión y desconexión: `StorageManager.registerStorageVolumeCallback` (API 30+),
+  o el broadcast `ACTION_MEDIA_MOUNTED`/`UNMOUNTED` en API 26–29.
+
+**Listado eficiente:**
+
+- `Contents/` es plano: **una sola query** a `buildChildDocumentsUriUsingTree` con las columnas
+  `DOCUMENT_ID`, `DISPLAY_NAME`, `SIZE`, `LAST_MODIFIED` y `MIME_TYPE`.
+- `PIONEER/USBANLZ/` es un árbol de dos niveles: una query por directorio, en paralelo (4
+  concurrentes). Se cachea `ruta relativa → documentId` para no resolver dos veces.
+
+**Escritura segura por fichero** (SAF no tiene `rename` atómico garantizado):
+
+1. Crear `{nombre}.bvault-tmp` en el directorio destino (`DocumentsContract.createDocument`).
+2. `openFileDescriptor(uri, "w")` → `FileOutputStream` con buffer de 1 MiB. Mientras se escribe
+   se calcula el hash (raw: xxh3 de la muestra; staging: xxh3 del fichero completo).
+3. `fd.sync()` y cerrar.
+4. Hash correcto → borrar el destino viejo si existe → `DocumentsContract.renameDocument(tmp,
+   nombre)`. Si el proveedor no soporta `rename` (falta `FLAG_SUPPORTS_RENAME`): borrar el viejo
+   y escribir directamente con el nombre final. El hash ya está verificado en memoria, así que
+   solo se pierde la atomicidad.
+5. Hash incorrecto → borrar el tmp y reintentar el fichero (máximo 3 veces).
+
+**Orden de escritura** (para que un USB a medio escribir nunca quede incoherente para el CDJ):
+
+1. Audio (`Contents/`) — lo más pesado; un corte aquí deja el USB con el PDB *viejo* intacto, que
+   sigue siendo válido.
+2. ANLZ. Como los ids se conservan, las pistas nuevas van a rutas ANLZ **nuevas**: no se
+   sobrescribe ningún fichero que el PDB viejo esté usando.
+3. `exportLibrary.db`, `DeviceLibBackup`, `DEVSETTING.DAT` y `djprofile.nxs`.
+4. `BVAULT/state.json.pending`.
+5. **`export.pdb`, el último**: es el "commit". Hasta este punto, el CDJ ve el estado anterior,
+   completo y coherente.
+6. `state.json.pending` → `state.json`. Si la app encuentra un `.pending` al reanudar, compara su
+   hash del PDB con el PDB del USB para saber si el commit llegó a hacerse.
+7. Huérfanos (si se pidió).
+8. `DELETE /exports/{id}`, **solo si todo terminó bien**.
+
+**Rendimiento:** la escritura es secuencial (un fichero a la vez; los pendrives no ganan con
+escrituras paralelas) y la descarga va un fichero por delante (*pipeline* con un canal de
+capacidad 1), así que la red y el USB trabajan a la vez.
+
+**FAT32:** el límite de 4 GiB por fichero no afecta (2 GB es el máximo de subida). Los nombres
+`{hash}.{ext}` son ASCII de 8.3+ y válidos en FAT32 y exFAT.
+
+### 10.7 Ejecución en segundo plano y reanudación
+
+- La transferencia corre en un `CoroutineWorker` (WorkManager) con `setForeground()`, tipo
+  `dataSync` y una notificación con el progreso en bytes y botón de cancelar. En Android 15,
+  `dataSync` tiene un límite de 6 h cada 24 h, más que suficiente.
+- **Wake lock** de WorkManager, más `WifiLock` (`WIFI_MODE_FULL_HIGH_PERF`) mientras dure.
+- La reanudación **no necesita estado propio**, porque el diff es idempotente:
+  1. Room guarda `{export_id, tree_uri, cuerpo del POST /exports}` del export en curso (el
+     contenido fusionado del §10.3.1, no solo ids de playlist).
+  2. Al reanudar: `GET /exports/{id}/manifest`. Si da `404` (barrido o perdido), se vuelve a
+     hacer `POST /exports` con el mismo cuerpo.
+  3. Se vuelve a planificar contra el USB: lo ya escrito se salta y los `.bvault-tmp` huérfanos
+     se borran.
+- **USB desconectado a mitad:** el worker detecta el error de E/S o el callback de desmontaje,
+  marca "pausado — USB desconectado" y se reanuda solo cuando vuelve el mismo `COLUMN_UUID`.
+- **Red perdida:** el worker termina con `Result.retry()` y una restricción `NetworkType.CONNECTED`.
+
+### 10.8 Pantalla de exportación (flujo)
+
+1. Conectar el USB → la app lo detecta (o lo pide la primera vez) y lee `state.json` (o usa
+   `/exports/inspect`).
+2. "Este USB" — playlists que contiene, cada una con su estado respecto al servidor ("al día",
+   "+5 −1 en el servidor", "ya no existe en el servidor"), pistas y espacio libre.
+3. Acciones: **Añadir playlists**; por cada playlist del USB, **Actualizar** / **Mantener** (por
+   defecto) / **Quitar**; atajo "Actualizar todas".
+4. `POST /exports` con el contenido fusionado → *spinner* "Preparando base de datos…" (síncrono,
+   normalmente segundos).
+5. Plan (§10.5) → el usuario revisa y confirma.
+6. Transferencia con progreso por bytes, fichero actual y velocidad/ETA.
+7. Resultado: "Listo para el CDJ", con un resumen. Si hubo errores, lista con "Reintentar
+   fallidos".
+
+---
+
+## 11. Análisis
+
+- Las subidas y las ingestiones ya encolan el análisis automáticamente. `POST /analyze`
+  (re)lanza el análisis de las pistas no analizadas de unas playlists y devuelve un `batch_id`.
+- `TrackView` gana `analysis_status: "analyzed" | "pending" | "running" | "failed"`:
+  - `analyzed` si existe `analysis.json` (como hoy).
+  - Si no, el estado del último job `analysis` con `dedup_key = hash` (`dead` → `failed`).
+  - Un job `failed` se va a reintentar, así que se muestra como `pending`. Sin job, también.
+  - Se calcula con una segunda consulta para toda la página (`Queue::latest_statuses`), sin N+1 y
+    sin que `bvault-meta` tenga que conocer la tabla `jobs`.
+- La UI marca las pistas no analizadas, que **no se exportan** (el export-builder las filtra hoy
+  en silencio). El plan de exportación (§10.5) debe avisarlo: "3 pistas de 'Techno Peak' aún no
+  están analizadas y no se incluirán".
+- Reintento manual de fallidas: `POST /analyze` con las playlists. Fase 2: un
+  `POST /tracks/{hash}/analyze` para reintentar una pista concreta.
+
+---
+
+## 12. Ingestión: YouTube, cookies y Google Drive
+
+### 12.1 Buscar y descargar
+
+- `GET /search?q=&limit=` (ya existe) → resultados con miniatura (`thumbnail`, que la spec ya
+  prevé "para Android"). Se cargan con Coil.
+- `thumbnail` llega siempre vacío: la búsqueda rápida de yt-dlp no lo rellena. La app deduce la
+  imagen del `video_id` (`i.ytimg.com`) y la pide con un cliente HTTP propio, sin el token.
+- `POST /ingest/ytdlp {url, title, playlist_ids}` encola; `GET /ingest/ytdlp` devuelve las
+  descargas del usuario, cada una con su pista y el estado del análisis cuando termina. Hasta M10
+  se consulta cada 3 s mientras haya algo en marcha y la pantalla esté visible.
+- La app pide siempre `https://www.youtube.com/watch?v=<id>`, la misma forma que usa la CLI con las
+  playlists. El servidor reconoce las descargas repetidas por la URL exacta.
+- Para una playlist de YouTube, la app pide la lista al servidor (§12.2), descuenta las ya
+  completadas (`GET /ingest/ytdlp/completed`) y encola el resto. Es la misma lógica que la CLI.
+- Playlist de destino: se guarda con el trabajo (`job_playlists`) y la aplica el gateway cuando
+  `yt-dlp-ingest` informa del éxito. Así no depende de que la app siga abierta.
+
+### 12.2 Playlists de YouTube sin Google OAuth
+
+La CLI usa Google OAuth (`youtube.readonly`) con un *loopback* en el escritorio. En Android eso
+exigiría un cliente OAuth de tipo Android (package + SHA-1 de la firma). Además, `youtube.readonly`
+es un *scope* sensible: sin la verificación de Google, la app queda en modo *testing* (100
+usuarios y tokens de refresco que caducan a los 7 días).
+
+**Decisión:** la app no usa Google OAuth. El servidor ya tiene las cookies de YouTube del
+usuario, así que yt-dlp puede hacerlo:
+
+- `GET /ytdlp/playlist?url=` → yt-dlp con `extract_flat` y las cookies del usuario →
+  `[{title, url, duration_secs, thumbnail, video_id}]`. Funciona con playlists públicas, ocultas
+  y **privadas**.
+- `GET /ytdlp/my-playlists` → yt-dlp sobre `https://www.youtube.com/feed/playlists` con cookies
+  → la lista de playlists del usuario.
+
+Ambos se implementan en el servicio Python (como `/search`) y el gateway los expone con la
+misma autenticación interna.
+
+### 12.3 Cookies de YouTube (absorbe BeatVault Connect)
+
+Problemas de la implementación actual y cómo se resuelven:
+
+| Problema | Solución |
+|----------|----------|
+| Google bloquea a menudo el login en WebView ("este navegador no es seguro"). El truco de quitar `; wv` del User-Agent es frágil. | Se mantiene el WebView como vía principal (UA de Chrome móvil completo). Se añade una **vía alternativa: importar un `cookies.txt`** con el selector de ficheros (exportado desde un navegador de escritorio). La app valida el formato antes de subirlo. |
+| `CookieManager.getCookie()` solo da `nombre=valor`, sin dominio, expiración ni *host-only*. | Se mantiene la conversión a Netscape con estas correcciones: todas con `secure=TRUE` (YouTube es solo HTTPS); las `__Host-*` como *host-only* (`www.youtube.com`, `includeSubdomains=FALSE`); se leen tanto `https://www.youtube.com` como `https://youtube.com`. |
+| **El navegador sigue usando la sesión después de exportarla**, y Google rota las cookies (`__Secure-1PSIDTS`). La copia del servidor queda invalidada en horas o días. | Es la recomendación oficial de yt-dlp: **tras sincronizar, la app borra las cookies del WebView** (`CookieManager.removeAllCookies` y `WebStorage.deleteAllData`). La sesión "vive" solo en el servidor, y yt-dlp-ingest ya devuelve las cookies refrescadas tras cada descarga. |
+| La app guarda la contraseña de BeatVault en claro. | Usa la sesión de la app (§5). |
+| No se sabe cuándo han caducado. | `GET /auth/youtube/status` → `{status: "ok" \| "expired" \| "missing", checked_at}`. El servicio Python marca `expired` cuando yt-dlp falla con "Sign in to confirm you're not a bot" o un error de login, y se emite el evento WS `youtube.cookies`. La app muestra un aviso con "Volver a conectar YouTube". |
+
+### 12.4 Google Drive
+
+La CLI importa una carpeta de Drive desde el servidor (OAuth `drive.readonly`, un *scope*
+**restringido** que exige una auditoría de seguridad de Google para salir de *testing*).
+
+**Decisión para Android:** usar el **selector de ficheros del sistema**. Google Drive es un
+`DocumentsProvider`: el usuario elige ficheros de Drive con `ACTION_OPEN_DOCUMENT`
+(multi-selección) y la app los sube con el flujo del §8. No hay OAuth ni cliente de Google.
+
+- Pega: el móvil descarga y vuelve a subir (doble tráfico). Para importar carpetas grandes
+  sigue estando `bvault ingest gdrive` en la CLI.
+- Las carpetas de Drive no se pueden elegir con `OPEN_DOCUMENT_TREE`, porque el proveedor de
+  Drive no lo soporta. Se eligen ficheros (con "Seleccionar todo" dentro de la carpeta).
+
+### 12.5 Más fuentes: Soulseek y Spotify
+
+YouTube sigue descargándose como hoy, en el servidor. Soulseek (con un modelo de IA que elige el
+archivo) y Spotify (como origen de listas, no de audio) están planteados en los hitos
+[M14–M18](milestones.md#fase-5--más-fuentes-de-música). Se diseñarán aquí en detalle al llegar a
+ellos.
+
+---
+
+## 13. Arquitectura de la app
+
+### 13.1 Stack
+
+| Área | Elección | Notas |
+|------|----------|-------|
+| Lenguaje | Kotlin 2.x, JDK 17 | — |
+| SDK | `minSdk 26`, `targetSdk 35`, `compileSdk 36` | minSdk 26 cubre >97 % de dispositivos y permite `java.time` y foreground services modernos |
+| UI | Jetpack Compose + Material 3 | Capa de tema propia (ver el plan de diseño) |
+| Navegación | Navigation Compose (rutas tipadas) | — |
+| DI | Hilt | — |
+| Red | OkHttp 4 + Retrofit + `kotlinx.serialization` | Un `OkHttpClient` compartido (pool de conexiones, TLS y auth) |
+| Tiempo real | WebSocket de OkHttp | §7 |
+| Persistencia | Room (caché y estado de trabajos) + DataStore (ajustes y token cifrado) | — |
+| Cifrado | Tink + Android Keystore | §5.4 |
+| Trabajo en segundo plano | WorkManager (`CoroutineWorker`, `setForeground`) | Subidas, descargas y export |
+| Audio | Media3 (ExoPlayer, Session, OkHttp datasource, `SimpleCache`) | §9 |
+| Imágenes | Coil 3 | Miniaturas de YouTube |
+| Hash | xxh3-64 (`net.openhft:zero-allocation-hashing`, `LongHashFunction.xx3()`) | **Validar con vectores de `bvault-hash`** (§16) |
+| Logs | Timber; exportación de logs desde Ajustes para depurar | Sin analítica ni crash reporting de terceros |
+
+### 13.2 Módulos de Gradle
+
+Para un único desarrollador, pocos módulos y bien cortados:
+
+```
+bvault-android/
+├── app/      # UI (Compose), navegación, DI, servicios (Media3, WorkManager), escritor SAF
+├── core/     # red, auth, sesión cifrada, modelos API, Room, repositorios, WebSocket (Android library)
+└── engine/   # Kotlin puro (JVM): hash de contenido, state.json, fusión y planificador del export
+```
+
+`:engine` no depende de Android: la lógica que decide qué se escribe en el USB se prueba
+entera con tests JVM, sin emulador. El escritor SAF (que sí necesita Android) implementa la
+interfaz de verificación del planificador desde `:app`.
+
+### 13.3 Capas y flujo de datos
+
+- **UI** (Composables + `ViewModel` con `StateFlow<UiState>`), con flujo de datos unidireccional.
+- **Repositorios** (`LibraryRepository`, `PlaylistRepository`, `IngestRepository`,
+  `ExportRepository`, `PlaybackRepository`, `AuthRepository`): única fuente de verdad, Room
+  como caché y la red como origen.
+- **Estrategia de caché:** *stale-while-revalidate*. Las pantallas muestran Room al instante y
+  refrescan en segundo plano. Se guarda la biblioteca entera, no solo la página visible: así la
+  búsqueda y el orden por BPM son locales y funcionan sin conexión. La caché se vacía al cerrar
+  sesión y al iniciarla. Los eventos WS actualizan Room directamente.
+- **Errores:** un `sealed interface AppError` (`Network`, `Unauthorized`, `NotFound`,
+  `Server(msg)`, `Usb(…)`) mapeado a mensajes en español en un solo sitio.
+
+### 13.4 Inventario de pantallas (funcional)
+
+El diseño visual va aparte; este es el inventario funcional del que parte ese plan.
+
+1. **Bienvenida / servidor:** URL (precargada con `https://192.168.0.200.nip.io`), prueba de
+   conexión (`/health`) y diagnóstico ("¿Tailscale está activo?").
+2. **Login.**
+3. **Biblioteca:** lista paginada, búsqueda, orden (fecha, título, BPM), filtro "sin analizar",
+   selección múltiple → añadir a playlist / descargar.
+4. **Playlists:** lista, detalle (pistas, duración total, estado de análisis), crear, renombrar,
+   borrar, "Analizar", "Exportar", "Descargar".
+5. **Ingestar:** pestañas YouTube (búsqueda / URL / mis playlists) y Ficheros (selector local o
+   Drive).
+6. **Actividad:** cola de trabajos en curso y recientes (subidas, descargas de yt-dlp, análisis,
+   exportaciones), con progreso en vivo.
+7. **Reproductor:** mini-player persistente y pantalla completa.
+8. **USB / Exportar:** flujo del §10.8.
+9. **Ajustes:** servidor, cuenta, sesiones abiertas, conexión de YouTube, caché de streaming,
+   "solo Wi-Fi", ubicación de las descargas, actualizaciones, exportar logs, acerca de.
+
+### 13.5 Permisos (manifest)
+
+`INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`,
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS` (Android 13+, pedido en contexto),
+`WAKE_LOCK`, `REQUEST_INSTALL_PACKAGES` (actualizador, §15). **No** hacen falta permisos de
+almacenamiento: SAF y MediaStore cubren todo.
+
+---
+
+## 14. Seguridad
+
+| Tema | Medida |
+|------|--------|
+| Transporte | Solo TLS (§4); sin cleartext; HSTS en el ingress |
+| Credenciales en el móvil | Solo el token, cifrado con Tink y el Keystore; nunca la contraseña |
+| Sesiones | Expiración deslizante + tope absoluto + revocación por dispositivo (§5) |
+| Rutas internas expuestas | Hoy `/internal/*` es accesible por el ingress (regla `/`). Hay que **bloquearlo en el ingress** (un `Ingress` aparte con `nginx.ingress.kubernetes.io/server-snippet` que devuelva 404, o una regla de path explícita hacia un backend nulo). La suplantación con `X-Internal-Key` + `X-User-Id` solo debe ser posible dentro del clúster. |
+| Cookies de YouTube | `GET /auth/youtube/cookies` solo con la clave interna; la app nunca las vuelve a leer |
+| Acceso de terceros a la red | ACL de Tailscale por grupo: solo `tcp:443` a `.200` (§4.4) |
+| APK | Firmado con una clave de release propia (§15); `isMinifyEnabled = true` (R8) |
+| WebView | Solo para el login de Google; sin `addJavascriptInterface`; JavaScript activado solo ahí |
+| Logs | Nunca se registran tokens, cookies ni URLs con secretos (un interceptor redacta `Authorization`) |
+
+---
+
+## 15. Distribución y actualizaciones
+
+### 15.1 Repositorio y CI
+
+- **Nuevo submódulo `bvault-android`**, coherente con `bvault-app`, `bvault-infra` y
+  `bvault-manifests`. `bvault-android-connect/` se elimina cuando la app absorba la sincronización
+  de cookies (fase 3).
+- GitHub Actions: `assembleRelease` + tests en cada PR. En los tags `v*`, APK firmado + `sha256`.
+- Clave de firma: keystore en un secreto de GitHub (base64) y contraseña en otro secreto. **Copia
+  de seguridad offline obligatoria**: si se pierde la clave, los usuarios tienen que desinstalar
+  para actualizar y pierden las descargas privadas y la sesión.
+
+### 15.2 Versionado
+
+- `versionName` = SemVer (`1.4.2`).
+- `versionCode` = `major*10000 + minor*100 + patch`.
+
+### 15.3 Actualizador integrado
+
+Sin Play Store, hace falta un mecanismo propio:
+
+- Un fichero `latest.json` `{versionCode, versionName, url, sha256, notes, min_supported}` servido
+  desde **el propio servidor**, mediante un pequeño Deployment de nginx estático en
+  `bvault-prod` bajo `/app/android/`. Así no depende de terceros y los usuarios ya tienen acceso.
+  El pipeline de release lo publica.
+- La app lo consulta al arrancar (como mucho una vez al día) → aviso → descarga con
+  `DownloadManager` → verifica el `sha256` → `PackageInstaller`.
+- `min_supported`: permite forzar la actualización si cambia el contrato de la API.
+
+### 15.4 Compatibilidad de API
+
+- `GET /health` pasará a devolver `{"status": "ok", "api_version": N}`. La app declara el rango
+  de `api_version` que soporta y avisa si el servidor es más antiguo ("actualiza el servidor").
+- Los cambios del §6.2 son **aditivos**, así que la CLI actual sigue funcionando.
+
+---
+
+## 16. Testing
+
+| Nivel | Qué | Cómo |
+|-------|-----|------|
+| Vectores de hash | El xxh3 de Kotlin coincide **exactamente** con `bvault-hash` | Un test en Rust genera `hash_vectors.json` (tamaños 0, 1, 1 MiB−1, 1 MiB, 1 MiB+1, 50 MiB; contenido pseudoaleatorio con semilla). El test JVM de Android los recalcula. **Bloqueante para la fase 1.** |
+| Contrato | Las respuestas reales cumplen `openapi.yaml` | En el CI de `bvault-app`: un test de integración levanta el gateway con Postgres efímero y valida respuestas con un validador OpenAPI. En Android: los modelos `kotlinx.serialization` se prueban con ejemplos extraídos de la spec. |
+| Fusión | Contenido final del USB (§10.3.1) | Tests JVM puros: añadir B con A en el USB (A se conserva), actualizar A (+/−), mantener A cambiada en el servidor, quitar A, pista borrada de la biblioteca, nombres duplicados, ids conservados y nuevos en `max+1` |
+| Planificador | Diff y plan (§10.5) | Tests JVM puros: USB vacío, USB al día, añadir 1 pista, PDB del mismo tamaño y distinto hash (regresión §19.1), huérfanos, sin espacio |
+| Generador con ids | `build_export` con ids explícitos y con huecos | Tests Rust: PDB válido (`validate_pdb`), rutas ANLZ estables; `inspect` de un PDB generado devuelve lo mismo que se le pasó (ida y vuelta) |
+| Escritor SAF | Escritura, renombrado, cortes | Tests instrumentados con un `DocumentsProvider` falso (en el APK de test) que simula ausencia de rename, fallos de E/S y desconexión |
+| Reanudación | Matar el proceso a mitad del export y relanzar | Test instrumentado + prueba manual |
+| Extremo a extremo | Export real → **CDJ real** | Lista de comprobación manual por release: el USB monta, se ven las playlists, carga la forma de onda, beat grid correcto. También se verifica que `BVAULT/` no molesta al CDJ y que **un PDB con huecos en los ids de pista** (tras quitar pistas) carga bien. |
+| Red | Remoto por Tailscale con datos móviles | Prueba manual: subida de 1,5 GB con cambios Wi-Fi → 4G y modo avión a mitad |
+
+---
+
+## 17. Decisiones abiertas
+
+Cada una tiene un valor por defecto. Si no se dice lo contrario, se aplica ese.
+
+| # | Pregunta | Por defecto |
+|---|----------|-------------|
+| A1 | ¿Se puede crear una cuenta desde la app, o las crea el administrador? | **Solo el administrador** (la CLI `bvault register`, o un flag `ALLOW_REGISTRATION=false` en el gateway). Con el APK repartido a mano, el registro abierto expone el servidor a cualquiera de la tailnet. |
+| A2 | ¿Las otras personas entran como miembros de la tailnet o por *node sharing*? | **Node sharing** del nodo subnet router, más el grant restringido del §4.4. |
+| A3 | ¿Las playlists tienen orden? Hoy son un conjunto (`playlist_tracks` sin posición). | **Orden por fecha de añadido** en v1. Reordenar a mano (columna `position`) en la fase 4 si hace falta. |
+| A4 | ¿El USB guarda también una copia de las pistas fuera del `Contents/` gestionado? | **No**: BeatVault es dueño de `Contents/` y `PIONEER/`. El resto del USB no se toca. |
+| A5 | Tamaño de la caché de streaming por defecto | **1 GB** |
+| A6 | ¿Descargas visibles en la galería de música (MediaStore) o privadas? | **MediaStore** (`Music/BeatVault`) |
+| A7 | Idioma de la app | **Español** de base, con todos los textos en `strings.xml` (preparado para inglés) |
+| A8 | ¿Conservar en el USB contenido que no es de BeatVault (un export de rekordbox, pistas de otra persona)? | **No en v1**: se ofrece sustituir o cancelar. Fusionarlo requiere importar filas del PDB y sus ANLZ tal cual; se valorará después. |
+
+---
+
+## 18. Plan de implementación por fases
+
+Cada fase se puede usar por sí misma. Dentro de cada una, primero el backend y luego la app.
+Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](milestones.md).
+
+### Fase 0 — Cimientos (backend e infraestructura)
+
+- PKI: CA raíz offline, intermedia en SSM, cert-manager, `ClusterIssuer`, TLS en el ingress y
+  `ssl-redirect`.
+- Bloquear `/internal/*` en el ingress. ACL de Tailscale con grupo (§4.4).
+- Sesiones: expiración deslizante, `device_name`, `/auth/me` y `/auth/sessions` (migración 0013).
+- `/health` con `api_version`.
+- ✅ Vectores de hash (§16).
+- ✅ Corregir `cpcu` en el Deployment del gateway (§19.4).
+
+### Fase 1 — App: biblioteca, playlists y streaming
+
+- ✅ Proyecto `bvault-android` (módulos, Hilt, red con la CA empaquetada, tema base).
+- ✅ Servidor + login + almacenamiento cifrado del token.
+- ✅ Biblioteca, playlists (+ `PATCH /playlists/{id}`, `GET /playlists/{id}/tracks`,
+  `analysis_status`).
+- `Range` en `/tracks/{hash}/raw` → reproductor Media3 con caché.
+- Descarga local.
+
+### Fase 2 — Exportación diferencial (el núcleo)
+
+- Servidor: hash en `Staging`, `POST /exports` con contenido explícito e ids, generador con
+  ids explícitos, `POST /exports/inspect`, TTL por inactividad, `POST /tracks/lookup`.
+- ✅ Motor en Kotlin (`:engine`): `state.json`, fusión (añadir / actualizar / mantener / quitar) y
+  planificador.
+- App: detección del USB, vista previa, escritor SAF, worker de foreground y reanudación.
+- **Prueba en un CDJ real** antes de cerrar la fase, incluidos los huecos en los ids.
+
+### Fase 3 — Ingestión y tiempo real
+
+- WebSocket: trigger (0014), hub y `/ws`. Hook de progreso en yt-dlp.
+- Subida reanudable (`/uploads`). Ajustes del ingress para `/ws` y `/uploads`.
+- ✅ YouTube: búsqueda, URL, "Compartir" y lista de descargas.
+- YouTube: `/ytdlp/playlist`, `/ytdlp/my-playlists`.
+- Cookies: WebView mejorado, importar `cookies.txt`, borrar tras sincronizar y
+  `/auth/youtube/status`. **Retirar `bvault-android-connect`.**
+- Pantalla de actividad.
+
+### Fase 4 — Distribución y pulido
+
+- CI de release firmado, `latest.json` y actualizador integrado.
+- Diseño visual definitivo (ver el plan aparte).
+- Progreso por fase del analysis-worker, forma de onda en el reproductor y orden manual de
+  playlists (si A3 lo pide).
+
+---
+
+## 19. Hallazgos colaterales en el código actual
+
+Encontrados al preparar este documento. No dependen de la app Android, pero conviene
+arreglarlos.
+
+1. **Bug en el export de la CLI (escritorio): el PDB puede no actualizarse.** En
+   `bvault-transfer/src/reconcile.rs`, cualquier entrada cuyo fichero existe con el mismo tamaño
+   se salta, incluidas las `Staging`. `export.pdb` y `exportLibrary.db` crecen en páginas de
+   4096 bytes, así que tras cambiar una playlist es fácil que el fichero nuevo mida lo mismo:
+   la CLI no lo escribe y el CDJ ve la base de datos vieja con el audio nuevo. Se arregla con
+   el hash en `Staging` (§10.4.1), y entretanto **reescribiendo siempre las entradas `Staging`**.
+2. **La CLI borra el staging aunque la transferencia haya fallado.** `reconcile_export` llama a
+   `DELETE /exports/{id}` al final aunque haya habido errores por fichero, así que la
+   reanudación obliga a reconstruir. Hay que borrarlo solo si no hubo errores.
+3. **`resolve_hashes` sin `ORDER BY`.** Los ids de pista en el PDB (y las rutas ANLZ) no son
+   deterministas entre exports. Queda resuelto con los ids explícitos (§10.4.3).
+4. ✅ **Typo `cpcu` en el Deployment del gateway.** Corregido el 2026-12-12. Kubernetes lo rechazaba
+   y ArgoCD no había podido sincronizar el gateway desde octubre. La reserva de CPU baja además de
+   500m a 100m, porque ningún nodo tenía 500m sin reservar.
+5. **`/internal/*` accesible desde fuera** a través del ingress (§14).
+6. **`GET /auth/youtube/cookies`** devuelve las cookies descifradas a cualquier token del
+   usuario (§14).
+7. **Subidas grandes:** el temporal va a la capa escribible del contenedor y después se copia
+   entre volúmenes; el ingress guarda el cuerpo entero en disco (§8.1).
+8. **`GET /status`** devuelve los contadores globales de la cola a cualquier usuario autenticado
+   (fuga menor de información en un servidor multiusuario).
+9. **La CLI también sustituye el contenido del USB** en cada export (solo deja la playlist
+   pedida). Cuando el servidor soporte el contenido explícito, la CLI puede adoptar el mismo
+   `state.json` y la misma fusión; hasta entonces, conviene avisarlo en `bvault export`.
+10. ✅ **Los análisis fallidos no terminaban nunca.** Corregido en M4. `Queue::fail` asignaba texto
+    a una columna enum y Postgres rechazaba la sentencia siempre; el worker descartaba ese error.
+    Una pista dañada se reanalizaba cada 5 minutos sin fin y su batch nunca se completaba.
+    En producción había uno con 3.714 intentos; tras desplegar la corrección pasó a `dead` con su
+    motivo (el archivo no es audio reconocible).
+11. **El analizador guarda un bitrate equivocado** (`bvault-analysis/src/decode.rs`): el del audio
+    descomprimido, 1411 kbps para cualquier MP3 a 44,1 kHz. El gateway ya devuelve el real,
+    calculado con el tamaño y la duración, pero los **exports al USB siguen escribiendo el del
+    análisis**. Arreglarlo en origen no corrige los análisis ya guardados, que son inmutables.
+12. **Posible imprecisión en el BPM.** Con doce pistas sintéticas de tempo conocido, el error
+    medido va del 0,07 % al 1,27 % (124 → 122,43). Un 1 % desplaza el beat grid un pulso entero
+    en menos de un minuto. El audio de prueba es artificial y puede influir: hay que
+    contrastarlo con pistas reales analizadas en rekordbox antes de tocar nada.
+13. **Falla un doctest de `bvault-telemetry`** (`src/http.rs`, al ejemplo le falta importar
+    `Router`), así que `cargo test --workspace` no termina en verde.
+14. ✅ **Un vídeo que no existe tardaba varios minutos en fallar.** Corregido tras M12a en
+    `yt-dlp-ingest/app.py`. YouTube responde ahora "This video is unavailable", el código solo daba
+    por definitivo "Video unavailable" y agotaba los 11 intentos. Ahora se abandona al tercero
+    (`UNAVAILABLE_ATTEMPTS`), porque cada intento prueba otra combinación de clientes y alguno
+    puede salvarse. Queda sin comprobar si el aviso de cookies caducadas tiene el mismo problema.
+15. **`yt-dlp` se instala desde `master` sin fijar versión.** Cada build de la imagen puede traer
+    otra. Ayuda a seguir el ritmo de YouTube, pero impide reproducir un build que funcionaba.
+16. ✅ **Ninguna versión nueva del `export-builder` podía arrancar.** Corregido el 2026-12-12. El
+    Deployment declaraba el puerto 8080 y la sonda lo usaba, pero el servicio escucha en el 8081, así
+    que desde octubre seguía atendiendo el pod anterior. Comprobado con una exportación real.
+17. **Los nodos tienen la CPU reservada al 80–90 % y en uso al 8 %.** Las reservas impiden arrancar un
+    pod extra al actualizar, así que los workers se reemplazan de uno en uno (`maxSurge: 0`). Conviene
+    ajustar las reservas al consumo medido.

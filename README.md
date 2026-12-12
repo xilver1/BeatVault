@@ -27,8 +27,13 @@ BeatVault is composed of three submodules, each a project in its own right.
 | **[bvault-infra](https://github.com/xilver1/bvault-infra)** | Infrastructure-as-Code — Terraform + Ansible that turn bare metal into an HA kubeadm cluster, driven from GitHub Actions with OIDC and zero static credentials. |
 | **[bvault-manifests](https://github.com/xilver1/bvault-manifests)** | The GitOps desired state — ArgoCD app-of-apps, External Secrets, and every workload manifest. |
 
-Plus `bvault-android-connect/`, a small companion app that syncs YouTube auth cookies from a
-phone so mobile ingestion works.
+Two Android apps live in this repository:
+
+- **`bvault-android/`** — the native BeatVault client (Kotlin, Compose), in development. Library,
+  playlists and YouTube downloads work in the emulator against the real backend; playback and USB
+  export are next. See the [current status](docs/android/milestones.md) (Spanish).
+- **`bvault-android-connect/`** — a small companion that syncs YouTube auth cookies from a phone so
+  mobile ingestion works. The native client will replace it.
 
 ---
 
@@ -108,6 +113,7 @@ changes go through `bvault-infra`, and the tailnet's own access policy is manage
 
 - **[docs/](docs)** — architecture, workflows, and technical deep-dives.
   - [Architecture & workflow](docs/user_architecture.md) — how ingestion and export work, with diagrams.
+  - [Android app](docs/android/milestones.md) — status, milestones and design (Spanish).
   - [Crates](docs/technical_crates.md) · [Services](docs/technical_services.md) — internals.
 - Each submodule has its own README covering that layer in depth.
 
@@ -120,6 +126,7 @@ BeatVault/
 ├── bvault-app/            # Rust application + CLI            (submodule)
 ├── bvault-infra/          # Terraform + Ansible IaC           (submodule)
 ├── bvault-manifests/      # ArgoCD GitOps manifests           (submodule)
+├── bvault-android/        # Native Android client (in development)
 ├── bvault-android-connect/# Android cookie-sync companion
 ├── build_android.ps1      # cross-compile the CLI for Android
 └── docs/                  # architecture & technical docs

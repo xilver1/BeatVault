@@ -10,6 +10,8 @@ The `bvault-app/services/` directory contains the deployable applications that f
 - Handles all user authentication flows, interacting with `bvault-auth` and `bvault-meta`.
 - **Database Migrations:** The `gateway` is the authoritative owner of the database schema. It runs `sqlx` migrations on startup before binding the HTTP port.
 - **Job Enqueueing:** Accepts requests to analyze tracks or ingest media, creating entries in the `bvault-jobs` queue for worker processes to consume.
+- **YouTube downloads:** `GET /ingest/ytdlp` lists a user's downloads whichever client asked for them, each with the track it became. Destination playlists are stored with the job (`job_playlists`) and applied by the gateway on success, so no client has to stay connected.
+- The HTTP contract is described in [`bvault-app/api/openapi.yaml`](../bvault-app/api/openapi.yaml).
 - Exposes endpoints to create playlists, list tracks, and initiate USB exports (which are forwarded via a job or dedicated service).
 
 ## `analysis-worker`
@@ -37,4 +39,6 @@ The `bvault-app/services/` directory contains the deployable applications that f
 - **Why Python?** To leverage the official `yt-dlp` library directly, ensuring maximum compatibility and keeping up-to-date with frequent extractor patches.
 - Operates as a worker, pulling ingestion jobs from the `gateway` via an internal endpoint.
 - Downloads the media, extracts the audio to MP3 using `ffmpeg`, and uploads it back to the `gateway`'s standard upload endpoint.
+- Reports the outcome to the gateway, including the hash of the resulting track.
+- **Retries:** a failed download is retried with a random backoff, each time with another mix of YouTube player clients: up to 11 attempts (`MAX_RETRIES`, default 10, plus the first), but only 3 for a video YouTube reports as unavailable (`UNAVAILABLE_ATTEMPTS`). Private or age-restricted videos fail at once.
 - Uses advanced techniques (e.g., impersonation, PO tokens) to bypass bot-detection measures on streaming platforms. Limits concurrency internally to prevent memory/CPU starvation.

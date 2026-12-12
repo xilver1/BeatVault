@@ -23,6 +23,19 @@ For maintainers and contributors working on the application:
 - **[Services](technical_services.md)** — the deployable backend services
   (`gateway`, `analysis-worker`, `export-builder`, `yt-dlp-ingest`) that compose those crates.
 
+## Android app
+
+- **[Milestones and current status](android/milestones.md)** — what works today, what is left and
+  how each milestone is verified (Spanish). Start here.
+- **[Technical design](android/technical-design.md)** — architecture, backend changes and
+  phased plan for the native Android client (Spanish).
+- **[Visual design plan](android/visual-design-plan.md)** — how the visual design is defined
+  without blocking development (Spanish).
+- **[App README](../bvault-android/README.md)** — modules, build, and running it in the emulator
+  against a local backend (Spanish).
+- **[API contract](../bvault-app/api/openapi.yaml)** — OpenAPI 3.1 spec of the gateway and
+  export-builder, current and proposed endpoints.
+
 ## By layer
 
 Each repository carries its own README with depth on that layer:

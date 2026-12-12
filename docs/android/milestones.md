@@ -1,0 +1,417 @@
+# BeatVault Android — Hitos de desarrollo
+
+| | |
+|---|---|
+| **Actualizado** | 2026-12-12 |
+| **Relación** | Desglosa las fases del [documento técnico §18](technical-design.md#18-plan-de-implementación-por-fases) en hitos pequeños, cada uno con criterios de aceptación comprobables |
+
+## Estado actual (2026-12-12)
+
+**La app funciona de principio a fin en el emulador contra el backend real**, levantado en el PC con
+`bvault-android/dev/local_stack.py`. **El backend que necesita ya está desplegado en el clúster** y
+probado allí por su API (2026-12-12): buscar, descargar de YouTube, analizar y guardar en una
+playlist. La app todavía no se ha probado contra el clúster ni en un móvil, porque exige HTTPS y el
+clúster aún sirve HTTP.
+
+| Qué | Estado |
+|---|---|
+| Iniciar sesión y ver la biblioteca y las playlists, también sin conexión | ✅ En el emulador |
+| Crear, renombrar y borrar playlists; añadir y quitar pistas | ✅ En el emulador |
+| Buscar, pegar o compartir un enlace de YouTube y descargarlo | ✅ En el emulador, con YouTube real |
+| Reproducir música | ⬜ M5, el siguiente |
+| Exportar al USB | 🟡 El motor está hecho (M6); faltan el servidor, la escritura y la pantalla (M7–M9) |
+| Playlists de YouTube y cookies desde la app | ⬜ M12b; hasta entonces, CLI y BeatVault Connect |
+| Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
+
+Última verificación completa: app, 168 tests de 168; backend, 63 de 64. El que falla es un ejemplo
+de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
+
+**Para usarla con tu servidor falta:**
+
+1. Montar la PKI (técnico §4.2) y sustituir la CA provisional de la app por la raíz real.
+2. Hacer las comprobaciones manuales pendientes de M1, M2, M4 y M12a.
+
+## Reglas
+
+- Un hito está **terminado** solo cuando pasan todos sus tests automáticos y se ha hecho su
+  comprobación manual (si la tiene). Nada de "funciona en mi móvil".
+- Los tests de un hito se quedan para siempre en la suite: los hitos posteriores no pueden
+  romperlos.
+- Comando de verificación de la app (desde `bvault-android/`):
+
+  ```
+  ./gradlew verify
+  ```
+
+  (`verify` agrupa los tests de `:engine`, `:core` y `:app` —JVM y Robolectric—, el lint de
+  `:core` y `:app` y el APK de debug.)
+
+  Comando de verificación del backend (desde `bvault-app/`): `cargo test --workspace`. Los tests
+  que necesitan Postgres llevan `#[ignore]` y se ejecutan con `cargo test -- --ignored` y
+  `DATABASE_URL` apuntando a un Postgres efímero (Docker).
+- Tipos de test: **JVM** = test unitario en la JVM (rápido, sin emulador). **Robolectric** =
+  APIs de Android simuladas en la JVM. **Instr.** = test instrumentado en un emulador o
+  dispositivo. **Rust** = `cargo test`. **Manual** = lista de comprobación.
+
+## Resumen
+
+| Hito | Fase | Contenido | Depende de | Estado |
+|------|------|-----------|------------|--------|
+| M0 | 0 | Vectores de hash compartidos Rust ↔ Kotlin | — | ✅ Hecho |
+| M1 | 1 | Esqueleto de la app que compila, con tests, lint y CA empaquetada | — | 🟡 Automático hecho; falta la prueba manual en dispositivo |
+| M2 | 1 | Cliente de API, servidor configurable y login con token cifrado | M1 | 🟡 Automático hecho; falta login manual contra el servidor real |
+| M3 | 0 | Backend: sesiones deslizantes, `/auth/me`, `/auth/sessions`, `/health` con versión | — | ⬜ |
+| M4 | 1 | Biblioteca y playlists (lectura + CRUD) con caché Room | M2 | 🟡 Automático y emulador hechos; falta tu biblioteca real |
+| M5 | 1 | Streaming con `Range` y reproductor Media3 | M4 | ⬜ |
+| M6 | 2 | Motor de exportación (Kotlin puro): `state.json`, fusión y planificador | M0 | ✅ Hecho |
+| M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | ⬜ |
+| M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | ⬜ |
+| M9 | 2 | Pantalla de exportación de extremo a extremo + **CDJ real** | M8 | ⬜ |
+| M10 | 3 | Tiempo real (WebSocket) | M3 | ⬜ |
+| M11 | 3 | Subida reanudable de hasta 2 GB | M10 | ⬜ |
+| **M12a** | 3 | **YouTube**: buscar, pegar o compartir un enlace y descargar | M4 | 🟡 Automático y emulador hechos, con YouTube real, y backend en el clúster; falta la app contra el clúster |
+| **M12b** | 3 | **YouTube**: playlists y cookies (retira Connect) | M12a | ⬜ |
+| M13 | 4 | Distribución: release firmado, actualizador | M1 | ⬜ |
+| M14 | 5 | Pistas buscadas: base común para las fuentes nuevas | M12a | ⬜ |
+| **M15** | 5 | **Soulseek**: conexión, elección manual y verificación | M14 | ⬜ |
+| **M16** | 5 | **Soulseek**: elección con IA | M15 | ⬜ |
+| M17 | 5 | Spotify: investigación | — | ⬜ |
+| M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
+
+**Orden recomendado** (tras M12a): M5 → M3 → M12b → M7 → M8 → M9 → M14 → M15 → M16, e intercalar el
+resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
+5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
+
+---
+
+## M0 — Vectores de hash compartidos
+
+La identidad de una pista (`bvault-hash`: xxh3-64 sobre el primer MiB + la longitud en u64 LE)
+debe calcularse igual en el móvil.
+
+- **Rust**: un test en `bvault-hash` genera ficheros de prueba deterministas (tamaños 0, 1,
+  1 MiB − 1, 1 MiB, 1 MiB + 1 y 3 MiB + 17, con contenido de un PRNG con semilla fija) y
+  compara con `fixtures/hash_vectors.json`. Con `BVAULT_REGEN_VECTORS=1` lo regenera.
+- **JVM**: `ContentHashTest` regenera los mismos contenidos en Kotlin y comprueba los hashes
+  del mismo `hash_vectors.json` (copiado en los recursos de test de `:engine`). Incluye también
+  el xxh3 del fichero completo, que usarán las entradas `Staging` del manifest.
+- **JVM**: hash streaming = hash de un buffer completo, para todos los tamaños.
+
+**Hecho cuando:** los dos lados pasan con el mismo fichero de vectores.
+
+## M1 — Esqueleto de la app
+
+- Proyecto `bvault-android/` con módulos `:app`, `:core` y `:engine`; catálogo de versiones
+  `gradle/libs.versions.toml`; Hilt; Compose + Material 3; capa de tema `BvTheme`.
+- `network_security_config.xml`: sin tráfico en claro; confianza = CA del sistema + raíz
+  BeatVault (`res/raw/beatvault_root_ca.pem`, provisional hasta que exista la PKI).
+- **JVM**: `ServerUrlTest` (normalización y validación de la URL del servidor: esquema https
+  obligatorio, sin barra final, sin path ni query).
+- **Robolectric**: la app arranca y pinta la pantalla de bienvenida.
+- **Lint**: sin errores (los avisos se revisan, no bloquean).
+
+**Hecho cuando:** `./gradlew testDebugUnitTest lintDebug assembleDebug` pasa y el APK de debug
+se instala y abre en un dispositivo (manual).
+
+## M2 — Cliente de API y login
+
+- `ApiClient` (OkHttp + Retrofit + kotlinx.serialization) con el modelo de errores
+  `{"error": …}` → `AppError`.
+- `AuthInterceptor`: añade `Authorization`; ante un 401 borra la sesión y emite el evento
+  "sesión caducada".
+- `TokenStore` cifrado (Tink AEAD; en producción la clave va envuelta en el Android Keystore).
+- Pantallas: servidor (con prueba de conexión a `/health`) y login.
+- **JVM (MockWebServer)**: login OK guarda el token; 401 → `AppError.Unauthorized`; 500 con
+  cuerpo `{"error"}` → `AppError.Server(msg)`; sin red → `AppError.Network`; la cabecera
+  `Authorization` se envía; un 401 en otra llamada borra la sesión.
+- **JVM**: `TokenStore` cifra (el valor persistido no contiene el token en claro), descifra,
+  y un ciphertext manipulado → sesión inválida, no crash.
+- **JVM**: deserialización de cada modelo con ejemplos sacados de `openapi.yaml`.
+- **Manual**: login contra el servidor real (por LAN; por Tailscale cuando exista TLS).
+
+## M3 — Backend de sesiones
+
+- Expiración deslizante en `bvault-meta::lookup_session` (+ `SESSION_TTL_SECONDS` en el
+  export-builder), `device_name`, `GET /auth/me`, `GET/DELETE /auth/sessions`, `/health` en
+  JSON con `api_version`, migración `0013`.
+- **Rust (Postgres)**: una sesión con más de la mitad del TTL no se reescribe; con menos de la
+  mitad se extiende; una caducada no se extiende; borrar la sesión de otro dispositivo; no se
+  puede borrar la sesión de otro usuario (404).
+- **Rust**: `/health` devuelve `api_version`.
+- ✅ `cpcu` corregido en el Deployment del gateway (2026-12-12).
+
+## M4 — Biblioteca y playlists
+
+- Backend (migración `0011`): `analysis_status` y `format` en las pistas, `GET /playlists/{id}/tracks`
+  en el orden en que se añadieron, `PATCH /playlists/{id}`, `track_count` en las playlists y
+  paginación estable (antes, las pistas importadas a la vez podían repetirse o perderse entre
+  páginas).
+- App: repositorios con caché Room (*stale-while-revalidate*), pantallas de biblioteca
+  (búsqueda, orden, filtro "sin analizar", selección múltiple) y de playlists (crear, renombrar,
+  añadir/quitar, borrar).
+- **Decisión — la caché guarda la biblioteca entera**, que se descarga en páginas de 500, en
+  lugar de solo la página visible. Es lo que permite buscar sin conexión, ignorar los acentos y
+  ordenar por BPM (el servidor no puede: el BPM no está en su base de datos).
+- **JVM/Robolectric**: repositorio — un error de red mantiene la caché y emite el error; un
+  refresco cortado a mitad no borra nada; borrar una playlist la quita de la caché solo si el
+  servidor la borró; la respuesta de una sesión ya cerrada se descarta; cerrar sesión vacía la
+  caché.
+- **Robolectric**: DAO de Room (buscar, ordenar, filtrar, purgar miles de pistas) y pantallas.
+- **Rust (Postgres)**: `analysis_status` en todas las combinaciones de almacén y cola; un trabajo
+  se reintenta hasta agotar los intentos; `PATCH` con nombre duplicado → 409; nadie ve ni
+  cambia las playlists de otro.
+- **Emulador, contra el backend real** (`dev/local_stack.py`): hecho el 2026-12-12, incluido sin
+  conexión, letra al 200 % y cierre de sesión.
+- **Manual (pendiente)**: navegar tu biblioteca real de cientos de pistas. Requiere
+  la PKI (§4.2 del técnico).
+
+## M5 — Streaming
+
+- Backend: `Range`/206/416, `Content-Type` real y `ETag` en `/tracks/{hash}/raw`.
+- App: `PlaybackService` (Media3 `MediaSessionService`), mini-player, caché `SimpleCache`.
+- **Rust**: `Range: bytes=0-99` → 206 con 100 bytes; un rango inválido → 416; sin `Range` →
+  200 con `Content-Length`.
+- **JVM**: la `DataSource` lleva `Authorization`; se construye el `MediaItem` con la URL
+  correcta, y si la pista está descargada usa el fichero local.
+- **Manual**: reproducir, saltar al minuto 3 al instante, pantalla bloqueada, auriculares.
+
+## M6 — Motor de exportación (lógica pura)
+
+Todo en `:engine`, sin Android, testeado en la JVM.
+
+- `UsbState` (`state.json`): serialización ida y vuelta; versión de formato desconocida →
+  error explícito.
+- `UsbMerger` (§10.3.1): entrada = estado del USB + acciones por playlist + playlists añadidas
+  + hashes actuales del servidor; salida = cuerpo de `POST /exports` + diferencias por playlist.
+- `ExportPlanner` (§10.5): entrada = manifest + listado del USB (+ estado); salida = plan
+  (añadir, reescribir, saltar, huérfanos, espacio).
+- **JVM — fusión:** añadir B con A en el USB → A se conserva; actualizar A → coge los hashes del
+  servidor; mantener A modificada en el servidor → instantánea; quitar A; ids existentes
+  conservados y nuevas pistas en `max+1` (en orden de hash); nombres duplicados → sufijo
+  " (2)"; diferencias "+N −M" correctas; USB de otro usuario → error de propietario.
+- **JVM — plan:** USB vacío → todo ADD; USB al día → todo SKIP; audio del mismo tamaño → SKIP
+  (sin leerlo); `Staging` del mismo tamaño y distinto hash → REWRITE (**regresión del bug de
+  la CLI, §19.1**); `Staging` con el hash registrado en `state.json` → SKIP sin leer;
+  huérfanos = solo `Contents/` y `USBANLZ/` fuera del manifest; espacio insuficiente →
+  bloqueante; `.bvault-tmp` sobrantes → a borrar.
+
+**Hecho cuando:** todos los casos anteriores pasan.
+
+## M7 — Backend de exportación
+
+- `POST /exports` con `playlists` + `track_ids` (+ `skipped`), generador con ids explícitos,
+  `Source::Staging { hash }`, `POST /exports/inspect`, TTL por inactividad, la CLI deja de
+  borrar el staging si hubo errores y reescribe siempre las entradas `Staging` sin hash.
+- **Rust**: `build_export` con ids explícitos → las rutas ANLZ usan esos ids; con huecos →
+  `validate_pdb` OK; los hashes de `Staging` coinciden con los ficheros; `inspect(build(x))`
+  devuelve las playlists y los ids de `x` (ida y vuelta).
+- **Rust (Postgres)**: un hash ajeno → `skipped: not_in_library`; uno sin analizar →
+  `not_analyzed`.
+
+## M8 — Escritor SAF y worker
+
+- `SafUsbFileSystem` (listar, crear, escribir con tmp + sync + rename, borrar), `ExportWorker`
+  en primer plano, orden de escritura (§10.6) y reanudación (§10.7).
+- **Instr.**: con un `DocumentsProvider` falso — sin soporte de rename, fallo de E/S a mitad,
+  desconexión; tras reanudar, el contenido final es idéntico al esperado; nunca hay un
+  `export.pdb` nuevo sin todo su audio.
+- **JVM**: el pipeline descarga-escritura con un `UsbFileSystem` en memoria; un hash de audio
+  incorrecto se reintenta 3 veces y después se marca como error.
+
+## M9 — Exportación de extremo a extremo
+
+- Pantallas: "Este USB", acciones por playlist, plan, transferencia y resultado.
+- **Robolectric**: el ViewModel recorre los estados (leyendo USB → plan → transfiriendo →
+  listo / error).
+- **Manual (bloqueante):** en un CDJ real — export inicial; añadir una playlist (la anterior
+  sigue); actualizar una playlist con +/− pistas; quitar pistas (huecos en los ids); la carpeta
+  `BVAULT/` no molesta; formas de onda y beat grid correctos. Cortar el USB a mitad y reanudar.
+
+## M10 — Tiempo real
+
+- Migración 0014, hub con `PgListener`, `/ws`, cliente con reconexión y resync.
+- **Rust (Postgres)**: un cambio de estado de un job → evento al suscriptor correcto y no a
+  otro usuario; `batch.progress` tras analizar una pista del batch.
+- **JVM (MockWebServer WebSocket)**: suscribir; reconexión con *backoff*; resuscribir; resync
+  REST tras reconectar.
+
+## M11 — Subida reanudable
+
+- `/uploads` (crear, PUT por trozos, estado, completar, cancelar), barrido de subidas
+  abandonadas, ingress con `proxy-request-buffering: off`.
+- **Rust**: offset incorrecto → 409 con el `received` real; un trozo repetido es idempotente;
+  completar con hash que no coincide → 422; duplicado en la biblioteca → 200 `duplicate`.
+- **JVM (MockWebServer)**: el worker reanuda desde `received` tras un corte.
+- **Manual**: subir 1,5 GB por 4G cambiando a Wi-Fi a mitad.
+
+## M12 — YouTube
+
+**Lo que no cambia:** la descarga. La hace el servidor exactamente como ahora — `POST
+/ingest/ytdlp` encola un trabajo, `yt-dlp-ingest` lo descarga con las cookies del usuario y el
+PO token, lo convierte a MP3 320 y lo sube al gateway, que encola el análisis. La app es otro
+cliente de ese flujo, igual que la CLI; no descarga nada por su cuenta. El único ajuste es en los
+reintentos: un vídeo que YouTube da por no disponible se abandona al tercer intento, en vez de al
+undécimo. Los demás errores se reintentan como siempre.
+
+Se divide en dos entregas, cada una útil por sí sola:
+
+- **M12a — Buscar y descargar** (depende solo de M4) — **hecho**:
+  - Búsqueda (`GET /search`) con miniatura, canal y duración; pegar una URL; recibir un enlace con
+    "Compartir" desde la app de YouTube.
+  - Descargar uno o varios resultados, marcando los que ya tienes (`GET /ingest/ytdlp/completed`),
+    y elegir a qué playlist van.
+  - Lista de descargas con su estado, de "En cola" a "Lista" (ya analizada), o el motivo del fallo
+    y un botón para reintentar.
+  - **Decisión — la lista la da el servidor** (`GET /ingest/ytdlp`, migración `0012`) en lugar de
+    guardar los trabajos en el móvil y preguntar por cada uno. Con una sola consulta, la lista
+    sobrevive a cerrar la app o cambiar de teléfono e incluye lo que pidas desde la CLI. Se
+    consulta cada 3 s solo con la pantalla visible y algo en marcha. M10 sustituirá esa espera.
+  - **Decisión — la playlist de destino la aplica el servidor** al terminar, así que funciona
+    aunque la app esté cerrada.
+  - Un enlace se reduce siempre a su vídeo: uno copiado desde una playlist lleva `&list=` y haría
+    que yt-dlp la descargara entera.
+- **M12b — Playlists y cookies:**
+  - `GET /ytdlp/playlist` y `GET /ytdlp/my-playlists`.
+  - Cookies (WebView + importar `cookies.txt` + borrar tras sincronizar), `/auth/youtube/status` y
+    aviso cuando caducan. `bvault-android-connect/` se retira **solo después** de comprobar que
+    la app lo hace igual de bien.
+
+Pruebas:
+
+- ✅ **JVM**: el estado de una descarga recorre encolada → descargando → analizando → lista o
+  fallida con su motivo; una URL ya descargada no se puede volver a elegir; se deja de consultar
+  cuando no queda nada en marcha o la pantalla no se ve.
+- ✅ **Rust (Postgres)**: una descarga se sigue hasta ser una pista analizada; pedir dos veces la
+  misma URL la descarga una vez y sirve a las dos playlists; nadie ve ni usa lo de otro usuario.
+- ✅ **Emulador con YouTube real** (`dev/local_stack.py --youtube`, 2026-12-12): compartir un enlace
+  sin haber iniciado sesión, cerrar la app a mitad de la descarga, varias descargas a una playlist
+  nueva, un vídeo que no existe y sin conexión.
+- **JVM**: conversión a Netscape (`__Host-` como host-only, `secure=TRUE`); validación de un
+  `cookies.txt` importado.
+- ✅ **Reintentos** (bucle real del servicio con una cola simulada, 2026-12-12): un vídeo no
+  disponible para al tercer intento, también contra YouTube real (65 s en lugar de varios
+  minutos); si el tercero funciona, se descarga; los demás errores conservan sus 11 intentos. Es
+  una comprobación puntual: `yt-dlp-ingest` aún no tiene tests en el repositorio.
+- ✅ **Regresión**: un test fija las peticiones y respuestas que usa la CLI.
+- ✅ **Clúster real, por la API** (2026-12-12): una descarga analizada y en su playlist en 46 s; un
+  vídeo que no existe falla en 21 s.
+- **Manual (pendiente)**: lo mismo desde la app contra el clúster; ingestar una playlist privada desde el móvil (M12b).
+
+## M13 — Distribución
+
+- CI de release firmado, `latest.json`, actualizador con verificación de `sha256`.
+- **JVM**: comparación de versiones; `sha256` incorrecto → no se instala.
+- **Manual**: actualizar de v1.0.0 a v1.0.1 sin perder la sesión.
+
+---
+
+# Fase 5 — Más fuentes de música
+
+YouTube da un MP3 recodificado a partir de audio ya comprimido. Para pinchar interesa más el
+archivo original, y por eso Soulseek está llamado a ser la vía principal. Todas las fuentes
+comparten el mismo final: un archivo que entra por la ingesta actual, con su hash, su análisis y
+su playlist.
+
+## M14 — Pistas buscadas (base común)
+
+Hoy se pide *una URL*. Soulseek y Spotify necesitan pedir *una canción*, y que el servidor se
+encargue de encontrarla.
+
+- Nueva entidad **pista buscada**: artista, título, versión ("Extended Mix"), duración esperada e
+  ISRC si se conocen, calidad mínima y playlist de destino. Estados: `buscando` →
+  `necesita_revisión` → `descargando` → `lista` / `no_encontrada`.
+- Cada fuente es un servicio aparte que reclama trabajos de la cola, como `yt-dlp-ingest`: un
+  `job_kind` nuevo por fuente, sin tocar las existentes.
+- Pantalla "Buscadas" en la app: qué falta, qué necesita una decisión tuya y qué ha llegado.
+- **Rust (Postgres)**: transiciones de estado; pedir dos veces la misma canción no la duplica; una
+  pista buscada es privada de su usuario.
+
+## M15 — Soulseek: conexión y elección manual
+
+Primero que funcione con una persona eligiendo. Da valor enseguida y genera los datos con los que
+se medirá la IA en M16.
+
+- Servicio `soulseek-ingest` sobre un cliente Soulseek sin interfaz con API HTTP (candidato:
+  [slskd](https://github.com/slskd/slskd)), en el clúster, con sus credenciales en SSM y accesible
+  solo desde dentro.
+- Búsqueda → candidatos normalizados: usuario, ruta completa (la carpeta suele decir más que el
+  nombre), tamaño, formato, bitrate, duración, si tiene hueco libre, velocidad y cola. Son datos
+  que declara el otro usuario: pueden faltar o ser falsos.
+- La app muestra los candidatos y tú eliges. Si el usuario se desconecta o la cola no avanza, se
+  ofrece el siguiente.
+- **Verificación tras descargar, siempre y sin IA:** el archivo se decodifica entero, la duración
+  cuadra con la esperada y el espectro corresponde a la calidad que dice (un "320" o un FLAC
+  hecho desde 128 kbps se corta hacia los 16 kHz). Si no pasa, se descarta y se prueba otro.
+- Cada búsqueda guarda sus candidatos y cuál elegiste: es el **conjunto de evaluación** de M16.
+- **Pruebas**: normalización con respuestas reales grabadas; detección de falsos 320 y falsos FLAC
+  con archivos generados; un usuario que desaparece a mitad de la descarga.
+
+**Decisiones previas tuyas:** qué carpeta compartes (la red espera reciprocidad y hay usuarios
+que bloquean a quien no comparte), si el tráfico sale por VPN y qué material vas a descargar:
+tener una copia en la red no da derechos sobre ella.
+
+## M16 — Soulseek: elección con IA
+
+**El problema.** Los nombres no siguen ningún formato (`01 - trk.mp3`, `Artist_-_Title_(Ext)-GRP`,
+la información en la carpeta, idiomas mezclados), y un error no se nota hasta que suena la versión
+equivocada en la cabina. Unas reglas fijas no cubren esa variedad; interpretar texto ambiguo es
+justo lo que hace bien un modelo de lenguaje.
+
+**Reparto del trabajo.** La IA decide solo lo que exige interpretar. Lo que se puede calcular se
+calcula, porque sale más barato, es repetible y no se equivoca:
+
+| Paso | Quién | Qué hace |
+|------|-------|----------|
+| 1. Consultas | IA | Convierte la pista buscada en 2–4 búsquedas (sin "feat.", sin paréntesis, con transliteración…) y las reformula si no hay resultados |
+| 2. Filtro | Código | Descarta formatos no admitidos, calidad declarada por debajo del mínimo, duraciones imposibles y archivos bloqueados. De miles de resultados quedan unas decenas |
+| 3. Elección | **IA** | Para cada candidato: ¿es esta canción?, ¿es esta *versión*? Devuelve los candidatos ordenados, con confianza y motivo |
+| 4. Desempate | Código | Entre los equivalentes: calidad, hueco libre, velocidad y cola |
+| 5. Verificación | Código | La de M15, más la huella acústica (Chromaprint/AcoustID) cuando la pista sea conocida |
+
+**Condiciones de diseño:**
+
+- Con confianza baja **no descarga**: pasa a `necesita_revisión` con los mejores candidatos y el
+  motivo. Es preferible preguntar a meter una pista equivocada en un set.
+- Los nombres de archivo los escriben desconocidos: son datos, nunca instrucciones. El modelo no
+  tiene herramientas, solo puede devolver identificadores de la lista que recibió, y el código
+  rechaza cualquier otra respuesta.
+- El modelo está detrás de una interfaz. Con cuál empezar (en la nube o local en el clúster) se
+  decide **midiendo**, no de antemano. Límite de gasto mensual configurable; al alcanzarlo, o si
+  el modelo no responde, se vuelve a la elección manual de M15.
+- Cada decisión guarda candidatos, respuesta, modelo y versión de las instrucciones, para poder
+  explicarla y repetirla.
+
+**Hecho cuando**, sobre al menos 150 búsquedas reales etiquetadas en M15 (con remixes, directos,
+títulos no latinos y canciones que *no* están):
+
+- De las que descarga sola, **≥ 98 %** son la canción y la versión correctas.
+- Resuelve sola **≥ 80 %** de las que tienen un candidato válido.
+- Supera claramente a unas reglas sencillas (similitud de texto + duración) sobre las mismas
+  búsquedas. Si no lo hace, la IA no compensa y se replantea.
+- Coste y tiempo por pista, medidos y anotados aquí.
+- La evaluación se ejecuta con un comando, y se repite al cambiar el modelo o las instrucciones.
+
+Los porcentajes son una propuesta inicial: se ajustan con los datos de M15.
+
+## M17 — Spotify: investigación
+
+Investigación acotada (2–3 días) que termina en una decisión escrita, no en código de producción.
+
+**Punto de partida.** La API de Spotify da *metadatos* (playlists, artista, título, duración), no
+archivos de audio, y sus condiciones prohíben extraerlos. Las herramientas que "descargan de
+Spotify" suelen leer la lista y bajar el audio de otro sitio. Con M14 hecho, BeatVault puede hacer
+lo mismo: **Spotify dice qué quieres y Soulseek o YouTube lo consiguen.**
+
+Preguntas que debe responder:
+
+- ¿Qué acceso queda disponible? Desde febrero de 2026 el modo de desarrollo
+  [exige Premium y limita a cinco usuarios por aplicación](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security),
+  y ha recortado endpoints. ¿Se pueden leer tus playlists privadas? ¿Viene el ISRC?
+- Si no, ¿basta con importar un CSV exportado de la playlist?
+- ¿Con cuántas pistas de tres playlists tuyas acierta el flujo de M16? ¿Y con YouTube como
+  segunda opción?
+
+## M18 — Importar desde Spotify
+
+Solo si M17 lo aconseja, y con el alcance que decida: elegir una playlist, ver cuáles ya tienes,
+crear pistas buscadas para el resto y mantenerla sincronizada.

@@ -73,6 +73,7 @@ BeatVault's core logic is split into a series of highly-focused Rust crates, ens
 **Key Technical Details:**
 - Used to dispatch work from the `gateway` to the `analysis-worker` and `yt-dlp-ingest` services.
 - Employs a lease-based claim mechanism (`Queue::claim`) to prevent multiple workers from processing the same job. Includes heartbeat mechanics for long-running jobs.
+- A finished job can carry a JSON `result` (`Queue::complete_with`); YouTube downloads use it to record the track they produced.
 
 ## `bvault-auth`
 **Responsibility:** Pure security primitives for user authentication.
