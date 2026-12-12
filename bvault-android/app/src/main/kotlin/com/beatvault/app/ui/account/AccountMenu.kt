@@ -47,7 +47,7 @@ class AccountViewModel @Inject constructor(
 
 /** Who is signed in and where; the settings screen will take over from it. */
 @Composable
-fun AccountMenu(onLoggedOut: () -> Unit, viewModel: AccountViewModel = hiltViewModel()) {
+fun AccountMenu(onOpenDevices: () -> Unit, onOpenYouTube: () -> Unit, onLoggedOut: () -> Unit, viewModel: AccountViewModel = hiltViewModel()) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     Box {
@@ -62,6 +62,22 @@ fun AccountMenu(onLoggedOut: () -> Unit, viewModel: AccountViewModel = hiltViewM
                 )
             }
             HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.youtube_mine)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_queue_music), contentDescription = null) },
+                onClick = {
+                    open = false
+                    onOpenYouTube()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.devices_title)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_devices), contentDescription = null) },
+                onClick = {
+                    open = false
+                    onOpenDevices()
+                },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.account_logout)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_logout), contentDescription = null) },

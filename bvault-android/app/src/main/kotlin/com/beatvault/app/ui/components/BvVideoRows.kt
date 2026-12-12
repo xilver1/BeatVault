@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +73,7 @@ fun BvVideoRow(
 }
 
 @Composable
-fun BvDownloadRow(download: Download, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun BvDownloadRow(download: Download, onRetry: () -> Unit, onConnect: () -> Unit, modifier: Modifier = Modifier) {
     MediaRow(
         videoId = download.videoId,
         title = download.title,
@@ -81,12 +82,18 @@ fun BvDownloadRow(download: Download, onRetry: () -> Unit, modifier: Modifier = 
     ) {
         BvStatusChip(download.stage)
         if (download.stage == DownloadStage.Failed) {
+            val problem = DownloadProblem.of(download.error)
             Text(
-                stringResource(DownloadProblem.of(download.error).explanation()),
+                stringResource(problem.explanation()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+            FlowRow {
+                if (problem == DownloadProblem.SignInRequired) {
+                    TextButton(onClick = onConnect) { Text(stringResource(R.string.youtube_connect)) }
+                }
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+            }
         }
     }
 }
@@ -187,6 +194,7 @@ private fun VideoRowsPreview() {
                 BvDownloadRow(
                     Download(1, "", "a", "Solar Drift", DownloadStage.Failed, "Private video", null, listOf(Download.Target("p", "Warm up"))),
                     onRetry = {},
+                    onConnect = {},
                 )
             }
         }

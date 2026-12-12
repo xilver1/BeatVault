@@ -34,7 +34,8 @@ class YouTubeLinkTest {
 
     @Test
     fun aPlaylistOnItsOwnIsToldApart() {
-        assertEquals(YouTubeLink.Playlist, findYouTubeLink("https://www.youtube.com/playlist?list=PL123"))
+        val url = "https://www.youtube.com/playlist?list=PL123"
+        assertEquals(YouTubeLink.Playlist(url), findYouTubeLink("Mi set: $url"))
     }
 
     @Test

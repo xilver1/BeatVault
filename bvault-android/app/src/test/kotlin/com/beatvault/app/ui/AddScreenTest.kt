@@ -47,9 +47,15 @@ class AddScreenTest {
     fun aFailureExplainsItselfAndCanBeRetried() {
         val failed = download(a, DownloadStage.Failed, "Warm up").copy(error = "ERROR: Sign in to confirm you\u2019re not a bot")
         var retried = false
-        show(AddUiState(downloads = listOf(failed)), actions = AddActions(onRetry = { retried = it == failed }))
+        var connecting = false
+        show(
+            AddUiState(downloads = listOf(failed)),
+            actions = AddActions(onRetry = { retried = it == failed }, onOpenYouTube = { connecting = true }),
+        )
         shows("Fallida")
-        shows("Sincroniza de nuevo tus cookies")
+        shows("Conecta tu cuenta")
+        compose.onNodeWithText("Conectar con YouTube").performClick()
+        assertTrue(connecting)
         shows("Warm up")
         compose.onNodeWithText("Reintentar").performClick()
         assertTrue(retried)
@@ -105,8 +111,28 @@ class AddScreenTest {
     }
 
     @Test
-    fun aPlaylistLinkIsExplained() {
-        show(AddUiState(SearchState.PlaylistLink), query = "https://www.youtube.com/playlist?list=PL1")
-        shows("Ese enlace es una playlist")
+    fun aYouTubePlaylistKeepsItsName() {
+        var created = ""
+        var all = 0
+        show(
+            AddUiState(results.copy(playlist = "Verano"), selection = setOf(a), downloadedBefore = setOf(b)),
+            actions = AddActions(onDownloadToNew = { created = it }, onToggleAll = { all++ }),
+        )
+        shows("2 vídeos · 1 ya lo tienes")
+        compose.onNodeWithText("Quitar todos").performClick()
+        assertEquals(1, all)
+        compose.onNodeWithTag(AddTags.DOWNLOAD).performClick()
+        compose.onNodeWithText("Nueva playlist").performClick()
+        compose.onNodeWithText("Crear").performClick()
+        assertEquals("Verano", created)
+    }
+
+    @Test
+    fun aPrivatePlaylistLeadsToTheAccount() {
+        var opened = false
+        show(AddUiState(SearchState.Failed(AppError.YouTubeSignIn)), actions = AddActions(onOpenYouTube = { opened = true }))
+        shows("No se puede ver esa playlist")
+        compose.onNodeWithText("Ver mi cuenta de YouTube").performClick()
+        assertTrue(opened)
     }
 }

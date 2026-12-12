@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 data class CredentialsDto(
     val username: String,
     val password: String,
-    /** Proposed field (M3); servers that don't know it ignore it. */
+    /** What the user will recognise this phone by in their list of devices. */
     @SerialName("device_name") val deviceName: String? = null,
 )
 
@@ -73,6 +73,41 @@ data class DownloadRequestDto(
     val url: String,
     val title: String?,
     @SerialName("playlist_ids") val playlistIds: List<String>,
+)
+
+/** A whole YouTube playlist at once. */
+@Serializable
+data class BatchRequestDto(val videos: List<BatchVideoDto>, @SerialName("playlist_ids") val playlistIds: List<String>)
+
+@Serializable
+data class BatchVideoDto(val url: String, val title: String?)
+
+@Serializable
+data class BatchResultDto(val queued: Int, val reused: Int, val unknown: Int)
+
+@Serializable
+data class YouTubePlaylistDto(val title: String, val entries: List<SearchResultDto>)
+
+@Serializable
+data class YouTubePlaylistSummaryDto(
+    val title: String,
+    val url: String,
+    @SerialName("entry_count") val entryCount: Int? = null,
+)
+
+@Serializable
+data class YouTubeCookiesDto(@SerialName("cookies_txt") val cookiesTxt: String)
+
+/** `ok`, `expired` or `missing`. */
+@Serializable
+data class YouTubeStatusDto(val status: String)
+
+@Serializable
+data class DeviceDto(
+    val id: String,
+    @SerialName("device_name") val deviceName: String? = null,
+    @SerialName("last_seen_at") val lastSeenAt: String,
+    val current: Boolean,
 )
 
 @Serializable

@@ -8,6 +8,8 @@ import androidx.datastore.dataStoreFile
 import androidx.room.Room
 import com.beatvault.core.auth.AuthRepository
 import com.beatvault.core.auth.AuthService
+import com.beatvault.core.auth.Devices
+import com.beatvault.core.auth.ServerDevices
 import com.beatvault.core.library.CachedLibraryRepository
 import com.beatvault.core.library.CachedPlaylistRepository
 import com.beatvault.core.library.LibraryCache
@@ -21,7 +23,9 @@ import com.beatvault.core.player.Waveforms
 import com.beatvault.core.session.EncryptedSessionSerializer
 import com.beatvault.core.session.SessionManager
 import com.beatvault.core.session.StoredSession
+import com.beatvault.core.youtube.ServerYouTubeAccount
 import com.beatvault.core.youtube.ServerYouTubeRepository
+import com.beatvault.core.youtube.YouTubeAccount
 import com.beatvault.core.youtube.YouTubeRepository
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplates
@@ -105,6 +109,12 @@ object CoreModule {
 
     @Provides @Singleton
     fun youTubeRepository(api: SessionApi): YouTubeRepository = ServerYouTubeRepository(api)
+
+    @Provides @Singleton
+    fun youTubeAccount(api: SessionApi): YouTubeAccount = ServerYouTubeAccount(api)
+
+    @Provides @Singleton
+    fun devices(api: SessionApi): Devices = ServerDevices(api)
 
     @Provides @Singleton
     fun waveforms(api: SessionApi): Waveforms = ServerWaveforms(api)

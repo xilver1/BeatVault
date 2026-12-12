@@ -41,13 +41,15 @@ fun BvPlaylistNameDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     initial: String = "",
+    /** Then keeping the [initial] name is no change at all. */
+    renaming: Boolean = false,
 ) {
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length)))
     }
     val name = field.text.trim()
-    val isTaken = name != initial && name in taken
-    val canConfirm = name.isNotEmpty() && name != initial && !isTaken
+    val isTaken = name in taken
+    val canConfirm = name.isNotEmpty() && !isTaken && !(renaming && name == initial)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 

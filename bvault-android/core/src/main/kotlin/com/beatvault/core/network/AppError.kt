@@ -18,6 +18,9 @@ sealed interface AppError {
 
     data class Conflict(val message: String) : AppError
 
+    /** YouTube doesn't recognise the user: not connected, or no longer. */
+    data object YouTubeSignIn : AppError
+
     data class BadRequest(val message: String) : AppError
 
     /** Any other non-2xx answer. `message` is the server's `{"error"}` text, if any. */

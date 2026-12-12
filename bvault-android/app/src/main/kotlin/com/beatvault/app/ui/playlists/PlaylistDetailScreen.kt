@@ -185,6 +185,7 @@ fun PlaylistDetailScreen(
             confirmLabel = stringResource(R.string.action_rename),
             taken = state.otherNames,
             initial = playlist.name,
+            renaming = true,
             onConfirm = {
                 dialog = null
                 actions.onRename(it)

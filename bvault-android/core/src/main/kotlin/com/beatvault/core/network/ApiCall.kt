@@ -40,6 +40,7 @@ fun httpError(code: Int, body: String?): AppError {
         401 -> AppError.Unauthorized
         404 -> AppError.NotFound
         409 -> AppError.Conflict(message ?: "conflict")
+        412 -> AppError.YouTubeSignIn
         else -> AppError.Server(code, message)
     }
 }

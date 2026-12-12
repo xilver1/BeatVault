@@ -11,6 +11,22 @@ data class Video(
     val durationSecs: Double? = null,
 )
 
+/** What a playlist link leads to. */
+data class VideoList(val title: String, val videos: List<Video>)
+
+/** One of the user's own playlists on YouTube. */
+data class YouTubePlaylist(val title: String, val url: String, val videoCount: Int?)
+
+/** What became of a set of videos asked for together. */
+data class DownloadSummary(
+    /** Being downloaded. */
+    val started: Int,
+    /** Already in the library, and now in the chosen playlists too. */
+    val reused: Int = 0,
+    /** Already in the library, but the server can't tell which tracks they are. */
+    val notFiled: Int = 0,
+)
+
 /** Where a download is on its way to being a track with a BPM. */
 enum class DownloadStage {
     Queued, Downloading, Analyzing, Ready,

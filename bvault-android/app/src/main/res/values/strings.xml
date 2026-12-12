@@ -24,6 +24,25 @@
     <string name="account_title">Cuenta</string>
     <string name="account_logout">Cerrar sesión</string>
 
+    <string name="devices_title">Dispositivos</string>
+    <string name="device_current">Este móvil</string>
+    <string name="device_unnamed">Otro dispositivo</string>
+    <string name="device_sign_out_title">¿Cerrar la sesión de «%1$s»?</string>
+    <string name="device_sign_out_body">Pedirá usuario y contraseña la próxima vez que se use.</string>
+    <string name="message_signed_out">Sesión cerrada en «%1$s»</string>
+
+    <string name="youtube_mine">Tus playlists de YouTube</string>
+    <string name="youtube_open">Ver mi cuenta de YouTube</string>
+    <string name="youtube_connect">Conectar con YouTube</string>
+    <string name="youtube_disconnect">Desconectar</string>
+    <string name="youtube_import">Importar un archivo cookies.txt</string>
+    <string name="youtube_missing">Conecta tu cuenta de YouTube</string>
+    <string name="youtube_expired">YouTube ha cerrado la sesión</string>
+    <string name="youtube_why">Así puedes descargar tus playlists privadas, y YouTube bloquea menos las descargas.</string>
+    <string name="youtube_privacy">La contraseña solo la ve Google. La sesión se guarda cifrada en tu servidor y se borra del móvil.</string>
+    <string name="message_youtube_connected">Cuenta de YouTube conectada</string>
+    <string name="message_not_youtube_cookies">Ese archivo no contiene una sesión de YouTube</string>
+
     <string name="action_add_to_playlist">Añadir a una playlist</string>
     <string name="action_back">Atrás</string>
     <string name="action_cancel">Cancelar</string>
@@ -53,8 +72,10 @@
     <string name="add_empty">Añade música desde YouTube</string>
     <string name="add_empty_body">Búscala aquí, pega un enlace o usa Compartir desde la app de YouTube. La descarga la hace tu servidor, así que puedes cerrar la app.</string>
     <string name="add_no_results_body">Prueba con menos palabras o con otro orden.</string>
-    <string name="add_playlist_link">Ese enlace es una playlist</string>
-    <string name="add_playlist_link_body">De momento solo se pueden añadir vídeos sueltos. Para una playlist entera, usa la CLI.</string>
+    <string name="add_playlist_hidden">No se puede ver esa playlist</string>
+    <string name="add_playlist_hidden_body">Puede que sea privada o que ya no exista. Si es tuya, conecta tu cuenta de YouTube.</string>
+    <string name="add_choose_all">Elegir todos</string>
+    <string name="add_choose_none">Quitar todos</string>
     <string name="add_choose_playlist">¿Dónde la guardamos?</string>
     <string name="add_owned">Ya la tienes</string>
     <string name="video_untitled">Vídeo de YouTube</string>
@@ -62,7 +83,7 @@
     <string name="stage_downloading">Descargando</string>
     <string name="stage_ready">Lista</string>
     <string name="stage_analysis_failed">Análisis fallido</string>
-    <string name="problem_sign_in">YouTube pide iniciar sesión. Sincroniza de nuevo tus cookies con BeatVault Connect y reinténtalo.</string>
+    <string name="problem_sign_in">YouTube pide iniciar sesión. Conecta tu cuenta y reinténtalo.</string>
     <string name="problem_private">El vídeo es privado y tu cuenta de YouTube no tiene acceso.</string>
     <string name="problem_unavailable">El vídeo ya no existe o no está disponible en tu país.</string>
     <string name="problem_other">YouTube no ha dejado descargarlo. Suele ser temporal.</string>
@@ -141,6 +162,26 @@
         <item quantity="many">%1$d descargas en marcha</item>
         <item quantity="other">%1$d descargas en marcha</item>
     </plurals>
+    <plurals name="message_downloads_reused">
+        <item quantity="one">%1$d ya la tenías</item>
+        <item quantity="many">%1$d ya las tenías</item>
+        <item quantity="other">%1$d ya las tenías</item>
+    </plurals>
+    <plurals name="message_downloads_not_filed">
+        <item quantity="one">%1$d ya estaba en la biblioteca, pero tendrás que añadirla a la playlist a mano</item>
+        <item quantity="many">%1$d ya estaban en la biblioteca, pero tendrás que añadirlas a la playlist a mano</item>
+        <item quantity="other">%1$d ya estaban en la biblioteca, pero tendrás que añadirlas a la playlist a mano</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="one">%1$d vídeo</item>
+        <item quantity="many">%1$d vídeos</item>
+        <item quantity="other">%1$d vídeos</item>
+    </plurals>
+    <plurals name="video_owned_count">
+        <item quantity="one">%1$d ya lo tienes</item>
+        <item quantity="many">%1$d ya los tienes</item>
+        <item quantity="other">%1$d ya los tienes</item>
+    </plurals>
     <plurals name="message_removed">
         <item quantity="one">%1$d pista quitada</item>
         <item quantity="many">%1$d pistas quitadas</item>
@@ -153,6 +194,7 @@
     <string name="error_network">No se puede conectar con el servidor. Comprueba tu conexión y, si estás fuera de casa, que Tailscale está activo.</string>
     <string name="error_tls">El certificado del servidor no es de confianza. ¿Es la dirección correcta?</string>
     <string name="error_unauthorized">Usuario o contraseña incorrectos, o la sesión ha caducado.</string>
+    <string name="error_youtube_sign_in">YouTube pide iniciar sesión. Conecta tu cuenta.</string>
     <string name="error_not_found">No encontrado.</string>
     <string name="error_protocol">El servidor ha respondido algo inesperado. Puede que la app o el servidor necesiten actualizarse.</string>
     <string name="error_server">Error del servidor (%1$d). Inténtalo de nuevo más tarde.</string>

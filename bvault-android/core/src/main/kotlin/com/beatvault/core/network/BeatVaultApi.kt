@@ -11,7 +11,7 @@ import retrofit2.http.Query
 
 /** Retrofit surface of the gateway. Paths are relative to the server base URL. */
 interface BeatVaultApi {
-    /** Plain text `ok` today; JSON with `api_version` once M3 lands. Any 2xx is healthy. */
+    /** Any 2xx is healthy. */
     @GET("health")
     suspend fun health(): ResponseBody
 
@@ -20,6 +20,21 @@ interface BeatVaultApi {
 
     @POST("auth/logout")
     suspend fun logout(): retrofit2.Response<Unit>
+
+    @GET("auth/sessions")
+    suspend fun devices(): List<DeviceDto>
+
+    @DELETE("auth/sessions/{id}")
+    suspend fun signOutDevice(@Path("id") id: String)
+
+    @GET("auth/youtube/status")
+    suspend fun youTubeStatus(): YouTubeStatusDto
+
+    @POST("auth/youtube/cookies")
+    suspend fun setYouTubeCookies(@Body cookies: YouTubeCookiesDto): retrofit2.Response<Unit>
+
+    @DELETE("auth/youtube/cookies")
+    suspend fun deleteYouTubeCookies()
 
     /** The user's library, newest first. */
     @GET("tracks")
@@ -48,6 +63,16 @@ interface BeatVaultApi {
 
     @GET("search")
     suspend fun searchYouTube(@Query("q") query: String, @Query("limit") limit: Int): List<SearchResultDto>
+
+    @GET("ytdlp/playlist")
+    suspend fun youTubePlaylist(@Query("url") url: String): YouTubePlaylistDto
+
+    /** The user's own playlists on YouTube. 412 unless YouTube recognises them. */
+    @GET("ytdlp/my-playlists")
+    suspend fun myYouTubePlaylists(): List<YouTubePlaylistSummaryDto>
+
+    @POST("ingest/ytdlp/batch")
+    suspend fun startDownloads(@Body request: BatchRequestDto): BatchResultDto
 
     @POST("ingest/ytdlp")
     suspend fun startDownload(@Body request: DownloadRequestDto): DownloadAcceptedDto

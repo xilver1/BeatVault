@@ -18,7 +18,7 @@ import com.beatvault.app.R
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.library.Playlist
 
-/** Chooses a playlist, or names a new one. [onNone], if given, offers to use none. */
+/** Chooses a playlist, or names a new one, [suggestedName] to begin with. [onNone], if given, offers to use none. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BvPlaylistSheet(
@@ -28,6 +28,7 @@ fun BvPlaylistSheet(
     onCreate: (String) -> Unit,
     onDismiss: () -> Unit,
     onNone: (() -> Unit)? = null,
+    suggestedName: String = "",
 ) {
     var naming by rememberSaveable { mutableStateOf(false) }
     if (naming) {
@@ -37,6 +38,7 @@ fun BvPlaylistSheet(
             taken = playlists.map { it.name },
             onConfirm = onCreate,
             onDismiss = onDismiss,
+            initial = suggestedName,
         )
         return
     }

@@ -3,9 +3,12 @@ package com.beatvault.core.youtube
 import com.beatvault.core.library.AnalysisStatus
 import com.beatvault.core.library.toEntity
 import com.beatvault.core.library.toModel
+import com.beatvault.core.network.BatchRequestDto
+import com.beatvault.core.network.BatchVideoDto
 import com.beatvault.core.network.DownloadDto
 import com.beatvault.core.network.DownloadRequestDto
 import com.beatvault.core.network.Outcome
+import com.beatvault.core.network.SearchResultDto
 import com.beatvault.core.network.SessionApi
 import com.beatvault.core.network.map
 
@@ -20,28 +23,39 @@ interface YouTubeRepository {
     /** Title, channel and duration of one video; just its id if they can't be found. */
     suspend fun describe(videoId: String): Outcome<Video>
 
+    /** The videos of the playlist at [url], as the user sees it. */
+    suspend fun playlist(url: String): Outcome<VideoList>
+
+    /** Fails with [com.beatvault.core.network.AppError.YouTubeSignIn] unless the account is connected. */
+    suspend fun myPlaylists(): Outcome<List<YouTubePlaylist>>
+
     /** Ids of the videos the user already downloaded. */
     suspend fun downloadedVideoIds(): Outcome<Set<String>>
 
     /** The unfinished ones first, then the most recent. */
     suspend fun downloads(): Outcome<List<Download>>
 
-    /** Asking for a [url] that is already downloading only adds it to [playlistIds]. */
-    suspend fun download(url: String, title: String?, playlistIds: List<String>): Outcome<Unit>
+    /** Asks for all the [videos] at once. Those already in the library only join [playlistIds]. */
+    suspend fun download(videos: List<Video>, playlistIds: List<String>): Outcome<DownloadSummary>
+
+    /** Asks again for a [url] as it was first requested: not all come from YouTube. */
+    suspend fun retry(url: String, title: String?, playlistIds: List<String>): Outcome<Unit>
 }
 
 class ServerYouTubeRepository(private val api: SessionApi) : YouTubeRepository {
 
     override suspend fun search(query: String): Outcome<List<Video>> =
-        api.call { searchYouTube(query.trim(), SEARCH_LIMIT) }.map { found ->
-            found.filter { it.videoId.isNotEmpty() }
-                .distinctBy { it.videoId }
-                .map { Video(it.videoId, it.title, it.uploader.takeIf { name -> name != "Unknown" }, it.durationSecs) }
-        }
+        api.call { searchYouTube(query.trim(), SEARCH_LIMIT) }.map { it.toVideos() }
 
     // YouTube's own search finds a video by its id.
     override suspend fun describe(videoId: String): Outcome<Video> =
         search(videoId).map { found -> found.find { it.id == videoId } ?: Video(videoId) }
+
+    override suspend fun playlist(url: String): Outcome<VideoList> =
+        api.call { youTubePlaylist(url) }.map { VideoList(it.title, it.entries.toVideos()) }
+
+    override suspend fun myPlaylists(): Outcome<List<YouTubePlaylist>> =
+        api.call { myYouTubePlaylists() }.map { found -> found.map { YouTubePlaylist(it.title, it.url, it.entryCount) } }
 
     override suspend fun downloadedVideoIds(): Outcome<Set<String>> =
         api.call { completedDownloads() }.map { urls -> urls.mapNotNullTo(HashSet(), ::videoIdOf) }
@@ -49,7 +63,11 @@ class ServerYouTubeRepository(private val api: SessionApi) : YouTubeRepository {
     override suspend fun downloads(): Outcome<List<Download>> =
         api.call { downloads(DOWNLOADS_LIMIT) }.map { found -> found.map(DownloadDto::toModel) }
 
-    override suspend fun download(url: String, title: String?, playlistIds: List<String>): Outcome<Unit> =
+    override suspend fun download(videos: List<Video>, playlistIds: List<String>): Outcome<DownloadSummary> =
+        api.call { startDownloads(BatchRequestDto(videos.map { BatchVideoDto(watchUrl(it.id), it.title) }, playlistIds)) }
+            .map { DownloadSummary(it.queued, it.reused, it.unknown) }
+
+    override suspend fun retry(url: String, title: String?, playlistIds: List<String>): Outcome<Unit> =
         api.call { startDownload(DownloadRequestDto(url, title, playlistIds)) }.map { }
 
     private companion object {
@@ -57,6 +75,11 @@ class ServerYouTubeRepository(private val api: SessionApi) : YouTubeRepository {
         const val DOWNLOADS_LIMIT = 100
     }
 }
+
+private fun List<SearchResultDto>.toVideos(): List<Video> =
+    filter { it.videoId.isNotEmpty() }
+        .distinctBy { it.videoId }
+        .map { Video(it.videoId, it.title, it.uploader.takeIf { name -> name != "Unknown" }, it.durationSecs) }
 
 private fun DownloadDto.toModel(): Download {
     val track = track?.toEntity()?.toModel()

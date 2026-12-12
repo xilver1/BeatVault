@@ -36,11 +36,12 @@ sealed interface SearchState {
     /** Not searching: the downloads are on screen instead. */
     data object None : SearchState
     data object Running : SearchState
-    data class Found(val videos: List<Video>) : SearchState
+    data class Found(
+        val videos: List<Video>,
+        /** Title of the YouTube playlist they come from, if that is what was opened. */
+        val playlist: String? = null,
+    ) : SearchState
     data class Failed(val error: AppError) : SearchState
-
-    /** The link is a whole playlist, which can't be downloaded from here yet (M12b). */
-    data object PlaylistLink : SearchState
 }
 
 data class AddUiState(
@@ -127,7 +128,22 @@ class AddViewModel @Inject constructor(
                     }
                 }
             }
-            YouTubeLink.Playlist -> _state.update { it.copy(search = SearchState.PlaylistLink) }
+            is YouTubeLink.Playlist -> {
+                _state.update { it.copy(search = SearchState.Running) }
+                searching = viewModelScope.launch {
+                    // First, so that all there is to download can be chosen at once.
+                    val marking = launch { markDownloadedBefore() }
+                    val result = youTube.playlist(link.url)
+                    marking.join()
+                    _state.update {
+                        when (result) {
+                            is Outcome.Success -> it.copy(search = SearchState.Found(result.value.videos, result.value.title))
+                                .choosing(result.value.videos.mapTo(HashSet()) { video -> video.id })
+                            is Outcome.Failure -> it.copy(search = SearchState.Failed(result.error))
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -167,6 +183,13 @@ class AddViewModel @Inject constructor(
         if (videoId in it.selection) it.copy(selection = it.selection - videoId) else it.choosing(it.selection + videoId)
     }
 
+    /** Selects everything there is to download, or nothing if it already is. */
+    fun onToggleAll() = _state.update {
+        val videos = (it.search as? SearchState.Found)?.videos.orEmpty()
+        val all = it.choosing(videos.mapTo(HashSet()) { video -> video.id })
+        if (all.selection == it.selection) it.copy(selection = emptySet()) else all
+    }
+
     // ---- download
 
     /** Downloads the selection, into [playlist] if there is one. */
@@ -176,40 +199,37 @@ class AddViewModel @Inject constructor(
 
     private fun submit(playlistIds: suspend () -> Outcome<List<String>>) {
         val search = _state.value.search as? SearchState.Found ?: return
-        val videos = search.videos.filter { it.id in _state.value.selection }
-        if (videos.isEmpty() || _state.value.submitting) return
+        val chosen = search.videos.filter { it.id in _state.value.selection }
+        if (chosen.isEmpty() || _state.value.submitting) return
+        // A playlist is wanted whole: what is already here goes along, only to be filed with the rest.
+        val owned = if (search.playlist == null) emptyList() else search.videos.filter { _state.value.statusOf(it.id) == VideoStatus.Owned }
         _state.update { it.copy(submitting = true) }
         viewModelScope.launch {
-            val error = request(videos, playlistIds)
+            val result = when (val ids = playlistIds()) {
+                is Outcome.Success -> {
+                    val wanted = if (ids.value.isEmpty()) chosen else search.videos.filter { it in chosen || it in owned }
+                    youTube.download(wanted, ids.value)
+                }
+                is Outcome.Failure -> ids
+            }
             _state.update { it.copy(submitting = false) }
             lookNow.trySend(Unit)
-            if (error != null) {
-                // What couldn't be asked for stays selected, to try again.
-                _message.value = UiMessage.Failed(error)
-            } else {
-                _message.value = UiMessage.DownloadsStarted(videos.size)
-                // Unless the user is already on to something else.
-                if (_state.value.search is SearchState.Found && _state.value.selection.isEmpty()) onLeaveSearch()
+            when (result) {
+                // Everything stays selected, to try again.
+                is Outcome.Failure -> _message.value = UiMessage.Failed(result.error)
+                is Outcome.Success -> {
+                    _message.value = UiMessage.DownloadsStarted(result.value)
+                    _state.update { it.copy(selection = it.selection - chosen.mapTo(HashSet()) { video -> video.id }) }
+                    // Unless the user is already on to something else.
+                    if (_state.value.search is SearchState.Found && _state.value.selection.isEmpty()) onLeaveSearch()
+                }
             }
         }
     }
 
-    private suspend fun request(videos: List<Video>, playlistIds: suspend () -> Outcome<List<String>>): AppError? {
-        val ids = when (val result = playlistIds()) {
-            is Outcome.Success -> result.value
-            is Outcome.Failure -> return result.error
-        }
-        for (video in videos) {
-            val result = youTube.download(watchUrl(video.id), video.title, ids)
-            if (result is Outcome.Failure) return result.error
-            _state.update { it.copy(selection = it.selection - video.id) }
-        }
-        return null
-    }
-
     fun onRetry(download: Download) {
         viewModelScope.launch {
-            val result = youTube.download(download.url, download.title, download.playlists.map { it.id })
+            val result = youTube.retry(download.url, download.title, download.playlists.map { it.id })
             if (result is Outcome.Failure) _message.value = UiMessage.Failed(result.error)
             lookNow.trySend(Unit)
         }

@@ -22,6 +22,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.beatvault.app.ui.account.AccountMenu
+import com.beatvault.app.ui.account.DevicesRoute
 import com.beatvault.app.ui.add.AddRoute
 import com.beatvault.app.ui.components.BvBottomBar
 import com.beatvault.app.ui.components.BvTab
@@ -34,6 +35,7 @@ import com.beatvault.app.ui.playlists.PlaylistsRoute
 import com.beatvault.app.ui.start.StartDestination
 import com.beatvault.app.ui.start.StartViewModel
 import com.beatvault.app.ui.welcome.WelcomeRoute
+import com.beatvault.app.ui.youtube.YouTubeRoute
 import kotlinx.serialization.Serializable
 
 @Serializable data object WelcomeDestination
@@ -43,6 +45,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object AddDestination
 @Serializable data class PlaylistDestination(val id: String)
 @Serializable data object PlayerDestination
+@Serializable data object DevicesDestination
+@Serializable data object YouTubeDestination
 
 @Composable
 fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
@@ -66,10 +70,23 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
     LaunchedEffect(sharedText, destination) {
         val loggedIn = destination != null &&
             !destination.hasRoute<WelcomeDestination>() && !destination.hasRoute<LoginDestination>()
-        if (sharedText != null && loggedIn && !destination.hasRoute<AddDestination>()) navController.selectTab(BvTab.Add)
+        if (sharedText != null && loggedIn && !destination.hasRoute<AddDestination>()) {
+            // Back to it if it is only covered by another screen: switching tab would restore that screen too.
+            if (!navController.popBackStack<AddDestination>(inclusive = false)) navController.selectTab(BvTab.Add)
+        }
     }
 
     val openPlayer = { navController.navigate(PlayerDestination) { launchSingleTop = true } }
+    val openYouTube = { navController.navigate(YouTubeDestination) { launchSingleTop = true } }
+    val accountMenu = @Composable {
+        AccountMenu(
+            onOpenDevices = { navController.navigate(DevicesDestination) { launchSingleTop = true } },
+            onOpenYouTube = openYouTube,
+            onLoggedOut = { navController.resetTo(LoginDestination) },
+        )
+    }
+    // For the screens above the tabs.
+    val player = @Composable { Box(Modifier.navigationBarsPadding()) { MiniPlayer(openPlayer) } }
     val bottomBar = @Composable { tab: BvTab ->
         Column {
             MiniPlayer(openPlayer)
@@ -97,22 +114,23 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         composable<LibraryDestination> {
             LibraryRoute(
                 bottomBar = { bottomBar(BvTab.Library) },
-                accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
+                accountMenu = accountMenu,
             )
         }
         composable<PlaylistsDestination> {
             PlaylistsRoute(
                 onOpen = { navController.navigate(PlaylistDestination(it)) { launchSingleTop = true } },
                 bottomBar = { bottomBar(BvTab.Playlists) },
-                accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
+                accountMenu = accountMenu,
             )
         }
         composable<AddDestination> {
             AddRoute(
                 sharedText = sharedText,
                 onSharedTextTaken = startViewModel::onSharedTextTaken,
+                onOpenYouTube = openYouTube,
                 bottomBar = { bottomBar(BvTab.Add) },
-                accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
+                accountMenu = accountMenu,
             )
         }
         composable<PlaylistDestination> {
@@ -120,8 +138,14 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
                 // Not popBackStack(): asked twice, that would also close the screen below.
                 onBack = { navController.popBackStack<PlaylistDestination>(inclusive = true) },
                 onOpenLibrary = { navController.selectTab(BvTab.Library) },
-                bottomBar = { Box(Modifier.navigationBarsPadding()) { MiniPlayer(openPlayer) } },
+                bottomBar = player,
             )
+        }
+        composable<DevicesDestination> {
+            DevicesRoute(onBack = { navController.popBackStack<DevicesDestination>(inclusive = true) }, bottomBar = player)
+        }
+        composable<YouTubeDestination> {
+            YouTubeRoute(onBack = { navController.popBackStack<YouTubeDestination>(inclusive = true) }, bottomBar = player)
         }
         composable<PlayerDestination>(
             enterTransition = { slideInVertically { it } },

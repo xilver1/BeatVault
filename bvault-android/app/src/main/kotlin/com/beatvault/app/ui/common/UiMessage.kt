@@ -7,12 +7,16 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.beatvault.app.R
 import com.beatvault.core.network.AppError
+import com.beatvault.core.youtube.DownloadSummary
 
 /** Outcome of something the user did, shown once as a snackbar. */
 sealed interface UiMessage {
     data class AddedToPlaylist(val count: Int, val playlist: String) : UiMessage
     data class RemovedFromPlaylist(val count: Int) : UiMessage
-    data class DownloadsStarted(val count: Int) : UiMessage
+    data class DownloadsStarted(val summary: DownloadSummary) : UiMessage
+    data class SignedOut(val device: String?) : UiMessage
+    data object YouTubeConnected : UiMessage
+    data object NotYouTubeCookies : UiMessage
     data class Failed(val error: AppError) : UiMessage
     data object PlaylistNameTaken : UiMessage
 }
@@ -21,10 +25,20 @@ sealed interface UiMessage {
 private fun UiMessage.text(): String = when (this) {
     is UiMessage.AddedToPlaylist -> pluralStringResource(R.plurals.message_added, count, count, playlist)
     is UiMessage.RemovedFromPlaylist -> pluralStringResource(R.plurals.message_removed, count, count)
-    is UiMessage.DownloadsStarted -> pluralStringResource(R.plurals.message_downloads_started, count, count)
+    is UiMessage.DownloadsStarted -> summary.text()
+    is UiMessage.SignedOut -> stringResource(R.string.message_signed_out, device ?: stringResource(R.string.device_unnamed))
+    UiMessage.YouTubeConnected -> stringResource(R.string.message_youtube_connected)
+    UiMessage.NotYouTubeCookies -> stringResource(R.string.message_not_youtube_cookies)
     is UiMessage.Failed -> error.message()
     UiMessage.PlaylistNameTaken -> stringResource(R.string.playlist_name_taken)
 }
+
+@Composable
+private fun DownloadSummary.text(): String = listOfNotNull(
+    started.takeIf { it > 0 || reused + notFiled == 0 }?.let { pluralStringResource(R.plurals.message_downloads_started, it, it) },
+    reused.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.message_downloads_reused, it, it) },
+    notFiled.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.message_downloads_not_filed, it, it) },
+).joinToString(". ")
 
 @Composable
 fun UiMessageEffect(message: UiMessage?, snackbar: SnackbarHostState, onShown: () -> Unit) {

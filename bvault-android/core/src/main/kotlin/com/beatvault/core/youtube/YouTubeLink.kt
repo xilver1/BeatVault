@@ -8,7 +8,7 @@ sealed interface YouTubeLink {
     data class Video(val id: String) : YouTubeLink
 
     /** A whole playlist, with no particular video. */
-    data object Playlist : YouTubeLink
+    data class Playlist(val url: String) : YouTubeLink
 }
 
 private val videoId = Regex("[A-Za-z0-9_-]{11}")
@@ -28,7 +28,7 @@ private fun parseLink(word: String): YouTubeLink? {
     }
     return when {
         id != null && videoId.matches(id) -> YouTubeLink.Video(id)
-        url.isPlaylist() -> YouTubeLink.Playlist
+        url.isPlaylist() -> YouTubeLink.Playlist(url.toString())
         else -> null
     }
 }

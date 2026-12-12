@@ -12,7 +12,9 @@ import com.beatvault.core.library.Playlist
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.youtube.DownloadStage
+import com.beatvault.core.youtube.DownloadSummary
 import com.beatvault.core.youtube.Video
+import com.beatvault.core.youtube.VideoList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -62,7 +64,7 @@ class AddViewModelTest {
         runCurrent()
 
         assertEquals(listOf(FakeYouTubeRepository.Request(url(a), "A", listOf("p1"))), youTube.requests)
-        assertEquals(UiMessage.DownloadsStarted(1), vm.message.value)
+        assertEquals(UiMessage.DownloadsStarted(DownloadSummary(1)), vm.message.value)
         assertEquals("back to the downloads", SearchState.None, vm.state.value.search)
         assertEquals("", vm.query.value)
     }
@@ -85,16 +87,17 @@ class AddViewModelTest {
         search(vm, "solar drift")
         vm.onToggle(a)
         vm.onToggle(b)
-        youTube.refused = url(b) to offline
+        youTube.failure = offline
         vm.onDownload(null)
         runCurrent()
-        assertEquals(setOf(b), vm.state.value.selection)
+        assertEquals(setOf(a, b), vm.state.value.selection)
         assertEquals(UiMessage.Failed(AppError.Network), vm.message.value)
+        assertTrue(vm.state.value.search is SearchState.Found)
 
-        youTube.refused = null
+        youTube.failure = null
         vm.onDownload(null)
         runCurrent()
-        assertEquals("neither is asked for twice", listOf(url(a), url(b)), youTube.requests.map { it.url })
+        assertEquals(listOf(url(a), url(b)), youTube.requests.map { it.url })
     }
 
     @Test
@@ -143,14 +146,64 @@ class AddViewModelTest {
         assertEquals(VideoStatus.Owned, vm.state.value.statusOf(a))
     }
 
+    private val c = "ccccccccccc"
+    private val playlistLink = "https://www.youtube.com/playlist?list=PL1"
+
+    private fun aPlaylistOnYouTube() {
+        youTube.list = Outcome.Success(VideoList("Set de verano", listOf(Video(a, "A"), Video(b, "B"), Video(c, "C"))))
+    }
+
     @Test
-    fun aWholePlaylistIsNotDownloadedByAccident() = runTest(main.dispatcher) {
+    fun aPlaylistComesWithAllThereIsToDownloadChosen() = runTest(main.dispatcher) {
+        aPlaylistOnYouTube()
+        youTube.downloadedBefore = setOf(b)
         val vm = viewModel()
-        search(vm, "https://www.youtube.com/playlist?list=PL1")
-        assertEquals(SearchState.PlaylistLink, vm.state.value.search)
+        search(vm, playlistLink)
+        assertEquals("Set de verano", (vm.state.value.search as SearchState.Found).playlist)
+        assertEquals(setOf(a, c), vm.state.value.selection)
+        assertTrue("nothing is downloaded until asked", youTube.requests.isEmpty())
+
+        vm.onToggleAll()
+        runCurrent()
+        assertTrue(vm.state.value.selection.isEmpty())
+        vm.onToggle(c)
+        vm.onToggleAll()
+        runCurrent()
+        assertEquals(setOf(a, c), vm.state.value.selection)
+    }
+
+    @Test
+    fun whatIsAlreadyHereJoinsTheNewPlaylistInItsPlace() = runTest(main.dispatcher) {
+        aPlaylistOnYouTube()
+        youTube.downloadedBefore = setOf(b)
+        youTube.summary = DownloadSummary(started = 1, reused = 1)
+        val vm = viewModel()
+        search(vm, playlistLink)
+        vm.onToggle(c) // not this one
+        vm.onDownloadToNew("Verano")
+        runCurrent()
+        assertEquals("in the order of the playlist", listOf(url(a), url(b)), youTube.requests.map { it.url })
+        assertEquals(UiMessage.DownloadsStarted(DownloadSummary(1, 1)), vm.message.value)
+        assertEquals(SearchState.None, vm.state.value.search)
+    }
+
+    @Test
+    fun withoutAPlaylistToJoinOnlyTheChosenOnesAreAskedFor() = runTest(main.dispatcher) {
+        aPlaylistOnYouTube()
+        youTube.downloadedBefore = setOf(b)
+        val vm = viewModel()
+        search(vm, playlistLink)
         vm.onDownload(null)
         runCurrent()
-        assertTrue(youTube.requests.isEmpty())
+        assertEquals(listOf(url(a), url(c)), youTube.requests.map { it.url })
+    }
+
+    @Test
+    fun aPlaylistThatCannotBeSeenSaysSo() = runTest(main.dispatcher) {
+        youTube.list = Outcome.Failure(AppError.YouTubeSignIn)
+        val vm = viewModel()
+        search(vm, playlistLink)
+        assertEquals(SearchState.Failed(AppError.YouTubeSignIn), vm.state.value.search)
     }
 
     @Test

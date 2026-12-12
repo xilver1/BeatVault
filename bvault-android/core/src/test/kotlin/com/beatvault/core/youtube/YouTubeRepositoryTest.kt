@@ -18,7 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
-/** Milestone M12a: the app's half of the download contract with the gateway. */
+/** Milestones M12a and M12b: the app's half of the download contract with the gateway. */
 class YouTubeRepositoryTest {
     private val server = MockWebServer()
     private val sessions = SessionManager(
@@ -68,10 +68,61 @@ class YouTubeRepositoryTest {
     @Test
     fun downloadSendsWhatTheServerNeedsToFinishAlone() = runBlocking {
         answer("""{"job_id":7,"status":"accepted"}""")
-        assertEquals(Outcome.Success(Unit), youTube.download("https://yt/1", "Solar Drift", listOf("p1")))
+        assertEquals(Outcome.Success(Unit), youTube.retry("https://yt/1", "Solar Drift", listOf("p1")))
         val request = server.takeRequest()
         assertEquals("POST /ingest/ytdlp", "${request.method} ${request.url.encodedPath}")
         assertEquals("""{"url":"https://yt/1","title":"Solar Drift","playlist_ids":["p1"]}""", request.body!!.utf8())
+    }
+
+    @Test
+    fun manyVideosAreOneRequest() = runBlocking {
+        answer("""{"queued":1,"reused":2,"unknown":3}""")
+        val videos = listOf(Video("aaaaaaaaaaa", "A"), Video("bbbbbbbbbbb"))
+        assertEquals(DownloadSummary(started = 1, reused = 2, notFiled = 3), youTube.download(videos, listOf("p1")).value())
+        val request = server.takeRequest()
+        assertEquals("POST /ingest/ytdlp/batch", "${request.method} ${request.url.encodedPath}")
+        assertEquals(
+            """{"videos":[{"url":"https://www.youtube.com/watch?v=aaaaaaaaaaa","title":"A"},""" +
+                """{"url":"https://www.youtube.com/watch?v=bbbbbbbbbbb"}],"playlist_ids":["p1"]}""",
+            request.body!!.utf8(),
+        )
+    }
+
+    @Test
+    fun aPlaylistIsReadByTheServer() = runBlocking {
+        answer("""{"title":"Set","url":"u","entries":$found}""")
+        val url = "https://www.youtube.com/playlist?list=PL1"
+        val list = youTube.playlist(url).value()
+        assertEquals("Set" to listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), list.title to list.videos.map { it.id })
+        assertEquals(url, server.takeRequest().url.queryParameter("url"))
+
+        answer("""{"error":"sign in"}""", 412)
+        assertEquals(Outcome.Failure(AppError.YouTubeSignIn), youTube.playlist(url))
+        answer("""[{"title":"Techno","url":"$url","entry_count":null}]""")
+        assertEquals(listOf(YouTubePlaylist("Techno", url, null)), youTube.myPlaylists().value())
+    }
+
+    @Test
+    fun theAccountIsLentAndTakenBack() = runBlocking {
+        val account = ServerYouTubeAccount(SessionApi(ApiProvider(OkHttpClient(), ApiProvider.defaultJson) { server.url("/") }, sessions))
+        for ((status, expected) in listOf(
+            "ok" to YouTubeAccount.Status.Connected,
+            "expired" to YouTubeAccount.Status.Expired,
+            "missing" to YouTubeAccount.Status.Missing,
+        )) {
+            answer("""{"status":"$status","checked_at":null}""")
+            assertEquals(expected, account.status().value())
+            server.takeRequest()
+        }
+        answer("") // the server answers with an empty body
+        assertEquals(Outcome.Success(Unit), account.connect("cookies"))
+        assertEquals("""{"cookies_txt":"cookies"}""", server.takeRequest().body!!.utf8())
+        answer("""{"error":"internal error"}""", 500)
+        assertEquals(Outcome.Failure(AppError.Server(500, "internal error")), account.connect("cookies"))
+        server.takeRequest()
+        answer("", 204)
+        assertEquals(Outcome.Success(Unit), account.disconnect())
+        assertEquals("DELETE", server.takeRequest().method)
     }
 
     @Test

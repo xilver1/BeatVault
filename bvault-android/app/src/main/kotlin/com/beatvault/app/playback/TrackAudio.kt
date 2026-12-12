@@ -2,6 +2,7 @@ package com.beatvault.app.playback
 
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -37,7 +38,7 @@ class TrackAudio(
         val url = base.newBuilder()
             .addPathSegment("tracks").addPathSegment(checkNotNull(spec.uri.lastPathSegment)).addPathSegment("raw")
             .build()
-        return spec.withUri(Uri.parse(url.toString()))
+        return spec.withUri(url.toString().toUri())
     }
 
     companion object {
