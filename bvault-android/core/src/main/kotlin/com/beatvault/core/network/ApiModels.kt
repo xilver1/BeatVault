@@ -43,6 +43,10 @@ data class PlaylistDto(
     @SerialName("track_count") val trackCount: Int = 0,
 )
 
+/** One value per column, 0 to 127. */
+@Serializable
+data class WaveformDto(val height: List<Int>, val low: List<Int>, val mid: List<Int>, val high: List<Int>)
+
 /** Creates a playlist, or adds [hashes] to the one that already has this [name]. */
 @Serializable
 data class CreatePlaylistDto(val name: String, val hashes: List<String>)

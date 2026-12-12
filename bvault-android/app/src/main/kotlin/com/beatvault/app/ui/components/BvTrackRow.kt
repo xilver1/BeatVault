@@ -2,13 +2,13 @@ package com.beatvault.app.ui.components
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +21,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.beatvault.app.R
@@ -34,15 +38,36 @@ import java.time.Instant
 /**
  * One track. The right-hand column answers "can I play this in a set?": the BPM
  * when analyzed, otherwise why there isn't one.
+ *
+ * A tap plays and a long press selects; once [selecting], a tap selects too.
  */
 @Composable
-fun BvTrackRow(track: Track, selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun BvTrackRow(
+    track: Track,
+    selected: Boolean,
+    selecting: Boolean,
+    playing: Boolean,
+    onPlay: () -> Unit,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val background = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(background)
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
+            .semantics {
+                if (selecting) {
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(selected)
+                }
+            }
+            .combinedClickable(
+                onClickLabel = stringResource(if (selecting) R.string.track_select else R.string.track_play),
+                onLongClickLabel = stringResource(R.string.track_select),
+                onLongClick = onToggle,
+                onClick = if (selecting) onToggle else onPlay,
+            )
             .heightIn(min = BvTheme.spacing.touchTargetLarge)
             .padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s),
         verticalAlignment = Alignment.CenterVertically,
@@ -50,11 +75,18 @@ fun BvTrackRow(track: Track, selected: Boolean, onToggle: () -> Unit, modifier: 
     ) {
         if (selected) {
             Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        } else if (playing) {
+            Icon(
+                painterResource(R.drawable.ic_playing),
+                contentDescription = stringResource(R.string.track_playing),
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.xs)) {
             Text(
                 track.title ?: stringResource(R.string.track_untitled),
                 style = MaterialTheme.typography.bodyLarge,
+                color = if (playing) MaterialTheme.colorScheme.primary else Color.Unspecified,
                 // Two lines: what tells versions apart ("Extended Mix") is at the end.
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -111,7 +143,7 @@ private fun TrackRowPreview() {
     BvTheme {
         Surface {
             Column {
-                previewTracks.forEachIndexed { i, track -> BvTrackRow(track, selected = i == 1, onToggle = {}) }
+                previewTracks.forEachIndexed { i, track -> BvTrackRow(track, selected = i == 1, selecting = true, playing = i == 0, onPlay = {}, onToggle = {}) }
             }
         }
     }

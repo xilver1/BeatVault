@@ -3,6 +3,7 @@ package com.beatvault.app.ui.playlists
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.beatvault.app.playback.MusicPlayer
 import com.beatvault.app.ui.common.SyncState
 import com.beatvault.app.ui.common.Syncer
 import com.beatvault.app.ui.common.UiMessage
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -32,6 +34,8 @@ data class PlaylistDetailUiState(
     val selection: Set<String> = emptySet(),
     /** Names of the user's other playlists, which this one can't take. */
     val otherNames: List<String> = emptyList(),
+    /** Hash of the track in the player. */
+    val playing: String? = null,
     val sync: SyncState = SyncState(),
 ) {
     val totalSecs: Double get() = tracks.sumOf { it.durationSecs ?: 0.0 }
@@ -44,6 +48,7 @@ data class PlaylistDetailUiState(
 class PlaylistDetailViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val repository: PlaylistRepository,
+    private val player: MusicPlayer,
 ) : ViewModel() {
 
     private val id: String = checkNotNull(savedState["id"])
@@ -74,10 +79,19 @@ class PlaylistDetailViewModel @Inject constructor(
             otherNames = otherNames,
             sync = sync,
         )
+    }.combine(player.state.map { it.current?.hash }.distinctUntilChanged()) { state, playing ->
+        state.copy(playing = playing)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistDetailUiState())
 
     fun onVisible() = syncer.sync()
     fun onRefresh() = syncer.sync(byUser = true)
+
+    /** Plays it, and then the rest of the playlist. */
+    fun onPlay(hash: String) {
+        val tracks = state.value.tracks
+        val start = tracks.indexOfFirst { it.hash == hash }
+        if (start >= 0) player.play(tracks, start)
+    }
 
     fun onToggle(hash: String) = selection.update { if (hash in it) it - hash else it + hash }
     fun onClearSelection() { selection.value = emptySet() }

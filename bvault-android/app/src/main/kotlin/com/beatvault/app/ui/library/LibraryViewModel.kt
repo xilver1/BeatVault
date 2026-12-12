@@ -2,6 +2,7 @@ package com.beatvault.app.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.beatvault.app.playback.MusicPlayer
 import com.beatvault.app.ui.common.SyncState
 import com.beatvault.app.ui.common.Syncer
 import com.beatvault.app.ui.common.UiMessage
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -34,6 +36,8 @@ data class LibraryUiState(
     val playlists: List<Playlist> = emptyList(),
     /** Hashes. Survives searching, so a selection can be built over several searches. */
     val selection: Set<String> = emptySet(),
+    /** Hash of the track in the player. */
+    val playing: String? = null,
     val sync: SyncState = SyncState(),
 )
 
@@ -42,6 +46,7 @@ data class LibraryUiState(
 class LibraryViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val playlists: PlaylistRepository,
+    private val player: MusicPlayer,
 ) : ViewModel() {
 
     private val syncer = Syncer(viewModelScope) {
@@ -65,9 +70,10 @@ class LibraryViewModel @Inject constructor(
         _filter.flatMapLatest { filter -> library.tracks(filter).map { it to filter } },
         playlists.playlists(),
         selection,
+        player.state.map { it.current?.hash }.distinctUntilChanged(),
         syncer.state,
-    ) { (tracks, filter), playlists, selection, sync ->
-        LibraryUiState(tracks, filter, playlists, selection, sync)
+    ) { (tracks, filter), playlists, selection, playing, sync ->
+        LibraryUiState(tracks, filter, playlists, selection, playing, sync)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
 
     fun onVisible() = syncer.sync()
@@ -76,6 +82,13 @@ class LibraryViewModel @Inject constructor(
     fun onQueryChange(query: String) = _filter.update { it.copy(query = query) }
     fun onSortChange(sort: TrackSort) = _filter.update { it.copy(sort = sort) }
     fun onOnlyUnanalyzedChange(only: Boolean) = _filter.update { it.copy(onlyUnanalyzed = only) }
+
+    /** Plays it, and then the rest of the list as it is on screen. */
+    fun onPlay(hash: String) {
+        val tracks = state.value.tracks ?: return
+        val start = tracks.indexOfFirst { it.hash == hash }
+        if (start >= 0) player.play(tracks, start)
+    }
 
     fun onToggle(hash: String) = selection.update { if (hash in it) it - hash else it + hash }
     fun onClearSelection() { selection.value = emptySet() }

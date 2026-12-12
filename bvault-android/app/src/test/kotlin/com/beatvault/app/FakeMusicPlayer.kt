@@ -1,0 +1,30 @@
+package com.beatvault.app
+
+import com.beatvault.app.playback.MusicPlayer
+import com.beatvault.app.playback.NowPlaying
+import com.beatvault.app.playback.PlayerState
+import com.beatvault.core.library.Track
+import kotlinx.coroutines.flow.MutableStateFlow
+
+fun playing(hash: String, durationMs: Long = 360_000, bpm: Double? = 128.0, index: Int = 0, queueSize: Int = 3) =
+    PlayerState(NowPlaying(hash, "Track $hash", bpm, durationMs, index, queueSize), isPlaying = true, hasNext = true)
+
+class FakeMusicPlayer : MusicPlayer {
+    override val state = MutableStateFlow(PlayerState())
+    override var positionMs = 0L
+
+    /** Hashes of the queue and of the track to start with. */
+    val played = mutableListOf<Pair<List<String>, String>>()
+    val seeks = mutableListOf<Long>()
+
+    override fun play(tracks: List<Track>, start: Int) {
+        played += tracks.map { it.hash } to tracks[start].hash
+        state.value = playing(tracks[start].hash)
+    }
+    override fun togglePlaying() { state.value = state.value.copy(isPlaying = !state.value.isPlaying) }
+    override fun seekTo(positionMs: Long) { seeks += positionMs }
+    override fun next() = Unit
+    override fun previous() = Unit
+    override fun toggleShuffle() = Unit
+    override fun cycleRepeat() = Unit
+}

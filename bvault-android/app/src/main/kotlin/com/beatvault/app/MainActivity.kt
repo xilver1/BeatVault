@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.beatvault.app.playback.PlayerConnection
 import com.beatvault.app.ui.BeatVaultNavHost
 import com.beatvault.app.ui.theme.BvTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -15,6 +16,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var sharedText: SharedText
+    @Inject lateinit var player: PlayerConnection
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The app is always dark, whatever the system theme, so the bar icons must be light.
@@ -28,6 +30,16 @@ class MainActivity : ComponentActivity() {
                 BeatVaultNavHost()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        player.connect()
+    }
+
+    override fun onStop() {
+        player.release()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

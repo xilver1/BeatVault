@@ -1,6 +1,7 @@
 package com.beatvault.app.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.beatvault.app.FakeMusicPlayer
 import com.beatvault.app.FakePlaylistRepository
 import com.beatvault.app.MainDispatcherRule
 import com.beatvault.app.track
@@ -26,6 +27,7 @@ import org.junit.Test
 class PlaylistDetailViewModelTest {
     @get:Rule val main = MainDispatcherRule()
 
+    private val player = FakeMusicPlayer()
     private val repository = FakePlaylistRepository(
         mapOf(
             Playlist("p", "Techno", 3) to listOf(
@@ -38,7 +40,7 @@ class PlaylistDetailViewModelTest {
     )
 
     private fun TestScope.viewModel() =
-        PlaylistDetailViewModel(SavedStateHandle(mapOf("id" to "p")), repository).also {
+        PlaylistDetailViewModel(SavedStateHandle(mapOf("id" to "p")), repository, player).also {
             backgroundScope.launch { it.state.collect {} }
             advanceUntilIdle()
         }
@@ -100,5 +102,15 @@ class PlaylistDetailViewModelTest {
         vm.onVisible()
         advanceUntilIdle()
         assertEquals(1, repository.listRefreshes)
+    }
+
+    @Test
+    fun playsThePlaylistInItsOrder() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        val hashes = vm.state.value.tracks.map { it.hash }
+        vm.onPlay(hashes.last())
+        advanceUntilIdle()
+        assertEquals(listOf(hashes to hashes.last()), player.played)
+        assertEquals(hashes.last(), vm.state.value.playing)
     }
 }

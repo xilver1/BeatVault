@@ -25,6 +25,9 @@ interface BeatVaultApi {
     @GET("tracks")
     suspend fun tracks(@Query("limit") limit: Int, @Query("offset") offset: Int): List<TrackDto>
 
+    @GET("tracks/{hash}/waveform")
+    suspend fun waveform(@Path("hash") hash: String): WaveformDto
+
     @GET("playlists")
     suspend fun playlists(): List<PlaylistDto>
 

@@ -1,7 +1,11 @@
 package com.beatvault.app.ui
 
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -23,6 +27,8 @@ import com.beatvault.app.ui.components.BvBottomBar
 import com.beatvault.app.ui.components.BvTab
 import com.beatvault.app.ui.library.LibraryRoute
 import com.beatvault.app.ui.login.LoginRoute
+import com.beatvault.app.ui.player.MiniPlayer
+import com.beatvault.app.ui.player.PlayerRoute
 import com.beatvault.app.ui.playlists.PlaylistDetailRoute
 import com.beatvault.app.ui.playlists.PlaylistsRoute
 import com.beatvault.app.ui.start.StartDestination
@@ -36,6 +42,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object PlaylistsDestination
 @Serializable data object AddDestination
 @Serializable data class PlaylistDestination(val id: String)
+@Serializable data object PlayerDestination
 
 @Composable
 fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
@@ -62,6 +69,14 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         if (sharedText != null && loggedIn && !destination.hasRoute<AddDestination>()) navController.selectTab(BvTab.Add)
     }
 
+    val openPlayer = { navController.navigate(PlayerDestination) { launchSingleTop = true } }
+    val bottomBar = @Composable { tab: BvTab ->
+        Column {
+            MiniPlayer(openPlayer)
+            BvBottomBar(tab, navController::selectTab)
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = when (initial) {
@@ -81,14 +96,14 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         }
         composable<LibraryDestination> {
             LibraryRoute(
-                bottomBar = { BvBottomBar(BvTab.Library, navController::selectTab) },
+                bottomBar = { bottomBar(BvTab.Library) },
                 accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
             )
         }
         composable<PlaylistsDestination> {
             PlaylistsRoute(
                 onOpen = { navController.navigate(PlaylistDestination(it)) { launchSingleTop = true } },
-                bottomBar = { BvBottomBar(BvTab.Playlists, navController::selectTab) },
+                bottomBar = { bottomBar(BvTab.Playlists) },
                 accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
             )
         }
@@ -96,7 +111,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
             AddRoute(
                 sharedText = sharedText,
                 onSharedTextTaken = startViewModel::onSharedTextTaken,
-                bottomBar = { BvBottomBar(BvTab.Add, navController::selectTab) },
+                bottomBar = { bottomBar(BvTab.Add) },
                 accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
             )
         }
@@ -105,7 +120,14 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
                 // Not popBackStack(): asked twice, that would also close the screen below.
                 onBack = { navController.popBackStack<PlaylistDestination>(inclusive = true) },
                 onOpenLibrary = { navController.selectTab(BvTab.Library) },
+                bottomBar = { Box(Modifier.navigationBarsPadding()) { MiniPlayer(openPlayer) } },
             )
+        }
+        composable<PlayerDestination>(
+            enterTransition = { slideInVertically { it } },
+            popExitTransition = { slideOutVertically { it } },
+        ) {
+            PlayerRoute(onClose = { navController.popBackStack<PlayerDestination>(inclusive = true) })
         }
     }
 }

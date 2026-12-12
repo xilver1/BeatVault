@@ -16,6 +16,8 @@ import com.beatvault.core.library.PlaylistRepository
 import com.beatvault.core.network.ApiProvider
 import com.beatvault.core.network.AuthInterceptor
 import com.beatvault.core.network.SessionApi
+import com.beatvault.core.player.ServerWaveforms
+import com.beatvault.core.player.Waveforms
 import com.beatvault.core.session.EncryptedSessionSerializer
 import com.beatvault.core.session.SessionManager
 import com.beatvault.core.session.StoredSession
@@ -103,6 +105,9 @@ object CoreModule {
 
     @Provides @Singleton
     fun youTubeRepository(api: SessionApi): YouTubeRepository = ServerYouTubeRepository(api)
+
+    @Provides @Singleton
+    fun waveforms(api: SessionApi): Waveforms = ServerWaveforms(api)
 
     @Provides @Singleton
     fun libraryCache(@ApplicationContext context: Context): LibraryCache =

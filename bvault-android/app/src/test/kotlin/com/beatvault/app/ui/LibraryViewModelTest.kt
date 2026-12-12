@@ -1,6 +1,7 @@
 package com.beatvault.app.ui
 
 import com.beatvault.app.FakeLibraryRepository
+import com.beatvault.app.FakeMusicPlayer
 import com.beatvault.app.FakePlaylistRepository
 import com.beatvault.app.MainDispatcherRule
 import com.beatvault.app.track
@@ -32,8 +33,9 @@ class LibraryViewModelTest {
         track("c", "Gamma", bpm = null, status = AnalysisStatus.Failed),
     )
     private val playlists = FakePlaylistRepository()
+    private val player = FakeMusicPlayer()
 
-    private fun TestScope.viewModel() = LibraryViewModel(library, playlists).also {
+    private fun TestScope.viewModel() = LibraryViewModel(library, playlists, player).also {
         backgroundScope.launch { it.state.collect {} }
         advanceUntilIdle()
     }
@@ -101,6 +103,22 @@ class LibraryViewModelTest {
         vm.onOnlyUnanalyzedChange(true)
         advanceUntilIdle()
         assertEquals(listOf("c"), vm.hashes)
+    }
+
+    @Test
+    fun playsTheListAsItIsOnScreen() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        vm.onPlay("b")
+        assertEquals(listOf(listOf("a", "b", "c") to "b"), player.played)
+        advanceUntilIdle()
+        assertEquals("b", vm.state.value.playing)
+
+        vm.onQueryChange("gamma")
+        advanceUntilIdle()
+        vm.onPlay("c")
+        assertEquals(listOf("c") to "c", player.played.last())
+        vm.onPlay("gone")
+        assertEquals(2, player.played.size)
     }
 
     @Test

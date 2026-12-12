@@ -52,6 +52,7 @@ class PlaylistDetailActions(
     val onBack: () -> Unit = {},
     val onOpenLibrary: () -> Unit = {},
     val onRefresh: () -> Unit = {},
+    val onPlay: (String) -> Unit = {},
     val onToggle: (String) -> Unit = {},
     val onClearSelection: () -> Unit = {},
     val onRemoveSelection: () -> Unit = {},
@@ -63,6 +64,7 @@ class PlaylistDetailActions(
 fun PlaylistDetailRoute(
     onBack: () -> Unit,
     onOpenLibrary: () -> Unit,
+    bottomBar: @Composable () -> Unit,
     viewModel: PlaylistDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -82,6 +84,7 @@ fun PlaylistDetailRoute(
                 onBack = onBack,
                 onOpenLibrary = onOpenLibrary,
                 onRefresh = viewModel::onRefresh,
+                onPlay = viewModel::onPlay,
                 onToggle = viewModel::onToggle,
                 onClearSelection = viewModel::onClearSelection,
                 onRemoveSelection = viewModel::onRemoveSelection,
@@ -90,6 +93,7 @@ fun PlaylistDetailRoute(
             )
         },
         snackbar = snackbar,
+        bottomBar = bottomBar,
     )
 }
 
@@ -101,6 +105,7 @@ fun PlaylistDetailScreen(
     state: PlaylistDetailUiState,
     actions: PlaylistDetailActions,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    bottomBar: @Composable () -> Unit = {},
 ) {
     var dialog by rememberSaveable { mutableStateOf<OpenDialog?>(null) }
     val playlist = state.playlist
@@ -133,6 +138,7 @@ fun PlaylistDetailScreen(
                 }
             }
         },
+        bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         PullToRefreshBox(
@@ -148,7 +154,14 @@ fun PlaylistDetailScreen(
                     Summary(state)
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(state.tracks, key = { it.hash }) { track ->
-                            BvTrackRow(track, track.hash in state.selection, onToggle = { actions.onToggle(track.hash) })
+                            BvTrackRow(
+                                track = track,
+                                selected = track.hash in state.selection,
+                                selecting = state.selection.isNotEmpty(),
+                                playing = track.hash == state.playing,
+                                onPlay = { actions.onPlay(track.hash) },
+                                onToggle = { actions.onToggle(track.hash) },
+                            )
                         }
                     }
                 }

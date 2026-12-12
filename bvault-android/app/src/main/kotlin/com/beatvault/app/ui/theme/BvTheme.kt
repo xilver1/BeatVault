@@ -35,6 +35,10 @@ data class BvColors(
     val connectionOk: Color,
     val connectionDegraded: Color,
     val connectionOffline: Color,
+    /** What dominates a stretch of the waveform: bass, voices and melody, or cymbals. */
+    val waveformLow: Color,
+    val waveformMid: Color,
+    val waveformHigh: Color,
 )
 
 @Immutable
@@ -52,6 +56,12 @@ data class BvSpacing(
     val iconLarge: Dp = 56.dp,
     /** Width of a 16:9 video thumbnail in a list. */
     val thumbnail: Dp = 96.dp,
+    val waveform: Dp = 200.dp,
+    /** One bar of the waveform, and the gap after it. */
+    val waveformBar: Dp = 2.dp,
+    val waveformGap: Dp = 1.dp,
+    /** The play button of the full player: the one hit without looking. */
+    val playButton: Dp = 80.dp,
     /** Bottom padding that lets the last row of a list scroll clear of the floating button. */
     val belowFab: PaddingValues = PaddingValues(bottom = 88.dp),
 )
@@ -62,6 +72,7 @@ data class BvTypeExtras(
     val numeric: TextStyle,
     val numericSmall: TextStyle,
     val numericLarge: TextStyle,
+    val numericDisplay: TextStyle,
     val mono: TextStyle,
 )
 
@@ -108,12 +119,15 @@ private val DarkBvColors = BvColors(
     connectionOk = Color(0xFF7BD88F),
     connectionDegraded = Color(0xFFFFB020),
     connectionOffline = Color(0xFFFF7A70),
+    waveformLow = Color(0xFFFFB020),
+    waveformMid = Color(0xFFFF7A59),
+    waveformHigh = Color(0xFFFFF1D6),
 )
 
 private val LocalBvColors = staticCompositionLocalOf { DarkBvColors }
 private val LocalBvSpacing = staticCompositionLocalOf { BvSpacing() }
 private val LocalBvTypeExtras = staticCompositionLocalOf {
-    BvTypeExtras(TextStyle.Default, TextStyle.Default, TextStyle.Default, TextStyle.Default)
+    BvTypeExtras(TextStyle.Default, TextStyle.Default, TextStyle.Default, TextStyle.Default, TextStyle.Default)
 }
 
 @Composable
@@ -124,6 +138,7 @@ fun BvTheme(content: @Composable () -> Unit) {
         numeric = typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
         numericSmall = typography.bodySmall.copy(fontFeatureSettings = "tnum"),
         numericLarge = typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+        numericDisplay = typography.displayMedium.copy(fontFeatureSettings = "tnum"),
         mono = typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
     )
     CompositionLocalProvider(

@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,7 +16,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.beatvault.app.track
 import com.beatvault.app.ui.common.SyncState
@@ -114,6 +117,24 @@ class LibraryScreensTest {
 
         state = state.copy(tracks = listOf(track("new")) + tracks)
         shows("Track new")
+    }
+
+    @Test
+    fun aTapPlaysALongPressSelectsAndThenTapsSelectToo() {
+        val (played, toggled) = mutableListOf<String>() to mutableListOf<String>()
+        var state by mutableStateOf(LibraryUiState(listOf(track("a"), track("b")), playing = "b"))
+        val actions = LibraryActions(onPlay = { played += it }, onToggle = { toggled += it })
+        compose.setContent { BvTheme { LibraryScreen(state, TrackFilter(), actions) } }
+        compose.onNodeWithContentDescription("Sonando").assertIsDisplayed()
+        compose.onNodeWithText("Track a").performClick()
+        assertEquals(listOf("a") to emptyList<String>(), played to toggled)
+
+        compose.onNodeWithText("Track a").performTouchInput { longClick() }
+        assertEquals(listOf("a"), toggled)
+        state = state.copy(selection = setOf("a"))
+        compose.onNodeWithText("Track a").assertIsOn()
+        compose.onNodeWithText("Track b").assertIsOff().performClick()
+        assertEquals(listOf("a") to listOf("a", "b"), played to toggled)
     }
 
     @Test

@@ -69,10 +69,32 @@
 
     <string name="track_untitled">Sin título</string>
     <string name="track_bpm">BPM</string>
+    <string name="track_playing">Sonando</string>
+    <string name="track_play">Reproducir</string>
+    <string name="track_select">Seleccionar</string>
     <string name="status_analyzed">Analizada</string>
     <string name="status_pending">Pendiente</string>
     <string name="status_running">Analizando</string>
     <string name="status_failed">Fallida</string>
+
+    <string name="player_open">Abrir el reproductor</string>
+    <string name="player_close">Cerrar el reproductor</string>
+    <string name="player_play">Reproducir</string>
+    <string name="player_pause">Pausar</string>
+    <string name="player_next">Siguiente</string>
+    <string name="player_previous">Anterior</string>
+    <string name="player_shuffle">Orden aleatorio</string>
+    <string name="player_repeat">Repetir</string>
+    <string name="player_on">Activado</string>
+    <string name="player_off">Desactivado</string>
+    <string name="player_repeat_all">Toda la cola</string>
+    <string name="player_repeat_one">Esta pista</string>
+    <string name="player_queue">%1$d de %2$d</string>
+    <string name="player_position">Posición en la pista</string>
+    <string name="player_position_of">%1$s de %2$s</string>
+    <string name="player_problem_network">Sin conexión con el servidor. Toca reproducir para reintentarlo.</string>
+    <string name="player_problem_gone">Esta pista ya no está en tu biblioteca.</string>
+    <string name="player_problem_unplayable">Android no puede reproducir este archivo.</string>
 
     <string name="playlists_title">Playlists</string>
     <string name="playlists_empty">Aún no tienes playlists</string>
@@ -86,7 +108,7 @@
     <string name="playlist_delete_title">¿Eliminar «%1$s»?</string>
     <string name="playlist_delete_body">Las pistas seguirán en tu biblioteca.</string>
     <string name="playlist_empty">Esta playlist está vacía</string>
-    <string name="playlist_empty_body">Selecciona pistas en la biblioteca para añadirlas.</string>
+    <string name="playlist_empty_body">En la biblioteca, mantén pulsada una pista para seleccionarla y añádela aquí.</string>
     <string name="playlist_open_library">Ir a la biblioteca</string>
 
     <plurals name="track_count">

@@ -69,6 +69,7 @@ class LibraryActions(
     val onSortChange: (TrackSort) -> Unit = {},
     val onOnlyUnanalyzedChange: (Boolean) -> Unit = {},
     val onRefresh: () -> Unit = {},
+    val onPlay: (String) -> Unit = {},
     val onToggle: (String) -> Unit = {},
     val onClearSelection: () -> Unit = {},
     val onAddSelectionTo: (String) -> Unit = {},
@@ -98,6 +99,7 @@ fun LibraryRoute(
                 onSortChange = viewModel::onSortChange,
                 onOnlyUnanalyzedChange = viewModel::onOnlyUnanalyzedChange,
                 onRefresh = viewModel::onRefresh,
+                onPlay = viewModel::onPlay,
                 onToggle = viewModel::onToggle,
                 onClearSelection = viewModel::onClearSelection,
                 onAddSelectionTo = viewModel::onAddSelectionTo,
@@ -186,7 +188,14 @@ private fun LibraryContent(state: LibraryUiState, filter: TrackFilter, actions: 
             }
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag(LibraryTags.LIST)) {
                 items(tracks, key = { it.hash }) { track ->
-                    BvTrackRow(track, track.hash in state.selection, onToggle = { actions.onToggle(track.hash) })
+                    BvTrackRow(
+                        track = track,
+                        selected = track.hash in state.selection,
+                        selecting = state.selection.isNotEmpty(),
+                        playing = track.hash == state.playing,
+                        onPlay = { actions.onPlay(track.hash) },
+                        onToggle = { actions.onToggle(track.hash) },
+                    )
                 }
             }
         }
