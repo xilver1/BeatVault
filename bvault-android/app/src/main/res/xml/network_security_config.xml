@@ -2,8 +2,8 @@
 <!--
   Technical design §4.3: TLS only, never clear text. Trust = system CAs plus the
   BeatVault private root CA bundled in the APK, so users install nothing.
-  res/raw/beatvault_root_ca.pem is a PLACEHOLDER until the real PKI exists
-  (its private key was discarded at creation, so it cannot sign anything).
+  It is the root of the server TLS chain only (design §4.2); its key is kept
+  offline, and the intermediate it signed can only certify the BeatVault server.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
