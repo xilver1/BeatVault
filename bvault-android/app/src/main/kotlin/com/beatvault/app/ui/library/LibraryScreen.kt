@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -178,6 +179,11 @@ private fun LibraryContent(state: LibraryUiState, filter: TrackFilter, actions: 
             // A new order or search starts from the top; a refresh stays put. Tied to the
             // filter the tracks came from, or the list would hold on to its old position.
             val list = rememberSaveable(state.appliedFilter, saver = LazyListState.Saver) { LazyListState() }
+            // Read from the top, the list stays there, so a track just downloaded shows
+            // instead of slipping in above the first visible one.
+            SideEffect {
+                if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
+            }
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag(LibraryTags.LIST)) {
                 items(tracks, key = { it.hash }) { track ->
                     BvTrackRow(track, track.hash in state.selection, onToggle = { actions.onToggle(track.hash) })

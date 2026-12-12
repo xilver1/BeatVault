@@ -106,6 +106,17 @@ class LibraryScreensTest {
     }
 
     @Test
+    fun atTheTopANewTrackComesIntoView() {
+        val tracks = (10..60).map { track("$it") }
+        var state by mutableStateOf(LibraryUiState(tracks))
+        compose.setContent { BvTheme { LibraryScreen(state, TrackFilter(), LibraryActions()) } }
+        shows("Track 10")
+
+        state = state.copy(tracks = listOf(track("new")) + tracks)
+        shows("Track new")
+    }
+
+    @Test
     fun noResultsIsNotAnEmptyLibrary() {
         library(LibraryUiState(emptyList()), TrackFilter(query = "zzz"))
         shows("Sin resultados")
