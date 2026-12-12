@@ -1,0 +1,118 @@
+package com.beatvault.app.ui.components
+
+import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import com.beatvault.app.R
+import com.beatvault.app.ui.common.formatBpm
+import com.beatvault.app.ui.common.formatDuration
+import com.beatvault.app.ui.theme.BvTheme
+import com.beatvault.core.library.AnalysisStatus
+import com.beatvault.core.library.Track
+import java.time.Instant
+
+/**
+ * One track. The right-hand column answers "can I play this in a set?": the BPM
+ * when analyzed, otherwise why there isn't one.
+ */
+@Composable
+fun BvTrackRow(track: Track, selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val background = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(background)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
+            .heightIn(min = BvTheme.spacing.touchTargetLarge)
+            .padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.m),
+    ) {
+        if (selected) {
+            Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.xs)) {
+            Text(
+                track.title ?: stringResource(R.string.track_untitled),
+                style = MaterialTheme.typography.bodyLarge,
+                // Two lines: what tells versions apart ("Extended Mix") is at the end.
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                track.details(),
+                style = BvTheme.type.numericSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val bpm = track.bpm
+        if (track.status == AnalysisStatus.Analyzed && bpm != null) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(formatBpm(bpm), style = BvTheme.type.numericLarge)
+                Text(
+                    stringResource(R.string.track_bpm),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            BvStatusChip(track.status)
+        }
+    }
+}
+
+@Composable
+private fun Track.details(): String {
+    val context = LocalContext.current
+    return listOfNotNull(
+        durationSecs?.let(::formatDuration),
+        listOfNotNull(format?.uppercase(), bitrate?.toString()).joinToString(" ").ifEmpty { null },
+        sizeBytes?.let { Formatter.formatShortFileSize(context, it) },
+    ).joinToString(" · ")
+}
+
+internal val previewTracks = listOf(
+    Track(
+        "1", "Solar Drift (Extended Mix)", Instant.EPOCH, 412.0, 128.0, 320, 16_480_000, "mp3", AnalysisStatus.Analyzed,
+    ),
+    Track(
+        "2", "A title that is far too long to fit on one line of any phone, as YouTube titles tend to be (Original Mix)",
+        Instant.EPOCH, 371.0, 127.5, 1411, 65_000_000, "flac", AnalysisStatus.Analyzed,
+    ),
+    Track("3", "Recién subida", Instant.EPOCH, null, null, null, 9_100_000, "mp3", AnalysisStatus.Pending),
+    Track("4", "Analizándose ahora", Instant.EPOCH, null, null, null, 9_100_000, "mp3", AnalysisStatus.Running),
+    Track("5", null, Instant.EPOCH, null, null, null, null, "wav", AnalysisStatus.Failed),
+)
+
+@Preview
+@Preview(fontScale = 2f)
+@Composable
+private fun TrackRowPreview() {
+    BvTheme {
+        Surface {
+            Column {
+                previewTracks.forEachIndexed { i, track -> BvTrackRow(track, selected = i == 1, onToggle = {}) }
+            }
+        }
+    }
+}

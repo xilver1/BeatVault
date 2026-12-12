@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder icon (visual design plan V1): a ring with a waveform. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="@color/bv_accent" android:strokeWidth="5"
+        android:pathData="M54,30a24,24 0,1 1,0 48a24,24 0,1 1,0 -48z" />
+    <path android:strokeColor="@color/bv_accent" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M42,54L42,54M47,46L47,62M54,40L54,68M61,48L61,60M66,54L66,54" />
+</vector>

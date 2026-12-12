@@ -1,0 +1,48 @@
+package com.beatvault.engine.export
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonClassDiscriminator
+
+/**
+ * The export-builder's description of a complete USB (`bvault-manifest` crate,
+ * OpenAPI `Manifest`). Every file the stick must hold and where its bytes come from.
+ */
+@Serializable
+data class Manifest(val entries: List<ManifestEntry>)
+
+@Serializable
+data class ManifestEntry(
+    @SerialName("usb_path") val usbPath: String,
+    val size: Long,
+    val source: Source,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+@JsonClassDiscriminator("kind")
+sealed interface Source {
+    /** Rendered by the server (PDB, ANLZ, device library…). [hash] = xxh3 of the whole file (M7). */
+    @Serializable
+    @SerialName("staging")
+    data class Staging(val hash: String? = null) : Source
+
+    /** Original audio, `Contents/{hash}.{ext}`. [hash] = track identity (1 MiB sample + length). */
+    @Serializable
+    @SerialName("raw")
+    data class Raw(val hash: String) : Source
+}
+
+/** Paths the export layout uses (technical design §10.2). */
+object UsbLayout {
+    const val CONTENTS = "Contents/"
+    const val ANLZ = "PIONEER/USBANLZ/"
+    const val EXPORT_PDB = "PIONEER/rekordbox/export.pdb"
+    const val STATE = "BVAULT/state.json"
+    const val STATE_PENDING = "BVAULT/state.json.pending"
+    const val TMP_SUFFIX = ".bvault-tmp"
+
+    /** Files BeatVault owns and may delete when nothing references them. */
+    fun isManagedForCleanup(path: String): Boolean = path.startsWith(CONTENTS) || path.startsWith(ANLZ)
+}

@@ -10,3 +10,6 @@ Cargo.lock
 # OAuth Credentials
 gdrive_client_id.txt
 gdrive_client_secret.txt
+
+# Python
+__pycache__/

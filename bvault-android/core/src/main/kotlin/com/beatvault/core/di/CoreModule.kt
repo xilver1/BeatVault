@@ -1,0 +1,132 @@
+package com.beatvault.core.di
+
+import android.content.Context
+import android.os.Build
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.DataStoreFactory
+import androidx.datastore.dataStoreFile
+import androidx.room.Room
+import com.beatvault.core.auth.AuthRepository
+import com.beatvault.core.auth.AuthService
+import com.beatvault.core.library.CachedLibraryRepository
+import com.beatvault.core.library.CachedPlaylistRepository
+import com.beatvault.core.library.LibraryCache
+import com.beatvault.core.library.LibraryRepository
+import com.beatvault.core.library.PlaylistRepository
+import com.beatvault.core.network.ApiProvider
+import com.beatvault.core.network.AuthInterceptor
+import com.beatvault.core.network.SessionApi
+import com.beatvault.core.session.EncryptedSessionSerializer
+import com.beatvault.core.session.SessionManager
+import com.beatvault.core.session.StoredSession
+import com.beatvault.core.youtube.ServerYouTubeRepository
+import com.beatvault.core.youtube.YouTubeRepository
+import com.google.crypto.tink.Aead
+import com.google.crypto.tink.KeyTemplates
+import com.google.crypto.tink.RegistryConfiguration
+import com.google.crypto.tink.aead.AeadConfig
+import com.google.crypto.tink.integration.android.AndroidKeysetManager
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
+import javax.inject.Singleton
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ApplicationScope
+
+@Module
+@InstallIn(SingletonComponent::class)
+object CoreModule {
+
+    @Provides @Singleton @ApplicationScope
+    fun applicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Provides @Singleton
+    fun json(): Json = ApiProvider.defaultJson
+
+    @Provides @Singleton
+    fun sessionDataStore(
+        @ApplicationContext context: Context,
+        aead: Aead,
+        @ApplicationScope scope: CoroutineScope,
+    ): DataStore<StoredSession?> = DataStoreFactory.create(
+        serializer = EncryptedSessionSerializer(aead),
+        scope = CoroutineScope(scope.coroutineContext + Dispatchers.IO),
+        produceFile = { context.dataStoreFile("session.pb") },
+    )
+
+    @Provides @Singleton
+    fun sessionManager(
+        store: DataStore<StoredSession?>,
+        @ApplicationScope scope: CoroutineScope,
+    ): SessionManager = SessionManager(store, scope)
+
+    @Provides @Singleton
+    fun okHttpClient(sessions: SessionManager): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor(AuthInterceptor(sessions))
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    @Provides @Singleton
+    fun apiProvider(client: OkHttpClient, json: Json): ApiProvider = ApiProvider(client, json)
+
+    @Provides @Singleton
+    fun authService(apis: ApiProvider, sessions: SessionManager, cache: LibraryCache): AuthService =
+        AuthRepository(
+            apis = apis,
+            sessions = sessions,
+            deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+            cache = { cache.dao().clear() },
+        )
+
+    @Provides @Singleton
+    fun sessionApi(apis: ApiProvider, sessions: SessionManager): SessionApi = SessionApi(apis, sessions)
+
+    @Provides @Singleton
+    fun libraryRepository(api: SessionApi, cache: LibraryCache): LibraryRepository =
+        CachedLibraryRepository(api, cache.dao())
+
+    @Provides @Singleton
+    fun playlistRepository(api: SessionApi, cache: LibraryCache): PlaylistRepository =
+        CachedPlaylistRepository(api, cache.dao())
+
+    @Provides @Singleton
+    fun youTubeRepository(api: SessionApi): YouTubeRepository = ServerYouTubeRepository(api)
+
+    @Provides @Singleton
+    fun libraryCache(@ApplicationContext context: Context): LibraryCache =
+        Room.databaseBuilder(context, LibraryCache::class.java, "library_cache.db")
+            // Only ever a copy of what the server has: rebuilding beats migrating.
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
+}
+
+/** Separate so tests can swap the Keystore-backed key (Robolectric has no Keystore). */
+@Module
+@InstallIn(SingletonComponent::class)
+object CryptoModule {
+    /** AES-256-GCM key, itself encrypted by a non-exportable Android Keystore key. */
+    @Provides @Singleton
+    fun sessionAead(@ApplicationContext context: Context): Aead {
+        AeadConfig.register()
+        return AndroidKeysetManager.Builder()
+            .withSharedPref(context, "session_keyset", "beatvault_crypto")
+            .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+            .withMasterKeyUri("android-keystore://beatvault_session_master_key")
+            .build()
+            .keysetHandle
+            .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+    }
+}
+

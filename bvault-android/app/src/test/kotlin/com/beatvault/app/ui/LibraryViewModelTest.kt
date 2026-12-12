@@ -1,0 +1,132 @@
+package com.beatvault.app.ui
+
+import com.beatvault.app.FakeLibraryRepository
+import com.beatvault.app.FakePlaylistRepository
+import com.beatvault.app.MainDispatcherRule
+import com.beatvault.app.track
+import com.beatvault.app.ui.common.UiMessage
+import com.beatvault.app.ui.library.LibraryViewModel
+import com.beatvault.core.library.AnalysisStatus
+import com.beatvault.core.network.AppError
+import com.beatvault.core.network.Outcome
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LibraryViewModelTest {
+    @get:Rule val main = MainDispatcherRule()
+
+    private val library = FakeLibraryRepository(
+        track("a", "Alpha"),
+        track("b", "Beta"),
+        track("c", "Gamma", bpm = null, status = AnalysisStatus.Failed),
+    )
+    private val playlists = FakePlaylistRepository()
+
+    private fun TestScope.viewModel() = LibraryViewModel(library, playlists).also {
+        backgroundScope.launch { it.state.collect {} }
+        advanceUntilIdle()
+    }
+
+    private val LibraryViewModel.hashes get() = state.value.tracks?.map { it.hash }
+
+    @Test
+    fun showsTheCacheWhileRefreshing() = runTest(main.dispatcher) {
+        library.gate = CompletableDeferred()
+        val vm = viewModel()
+        vm.onVisible()
+        advanceUntilIdle()
+
+        assertEquals(listOf("a", "b", "c"), vm.hashes)
+        assertTrue(vm.state.value.sync.running)
+        assertFalse("a background refresh shows no indicator", vm.state.value.sync.requestedByUser)
+
+        vm.onRefresh() // pulled meanwhile: shown, but not started twice
+        advanceUntilIdle()
+        assertTrue(vm.state.value.sync.requestedByUser)
+        library.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.sync.running)
+        assertEquals(1, library.refreshes)
+    }
+
+    @Test
+    fun aFailedRefreshKeepsTheTracksAndClearsOnRecovery() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        library.refreshResult = Outcome.Failure(AppError.Network)
+        vm.onVisible()
+        advanceUntilIdle()
+        assertEquals(AppError.Network, vm.state.value.sync.error)
+        assertEquals(3, vm.hashes?.size)
+
+        library.refreshResult = Outcome.Success(Unit)
+        vm.onRefresh()
+        advanceUntilIdle()
+        assertNull(vm.state.value.sync.error)
+    }
+
+    @Test
+    fun refreshesThePlaylistsItOffersToAddTo() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        vm.onVisible()
+        advanceUntilIdle()
+        assertEquals(1, playlists.listRefreshes)
+
+        playlists.failure = Outcome.Failure(AppError.Network)
+        vm.onRefresh()
+        advanceUntilIdle()
+        assertEquals(AppError.Network, vm.state.value.sync.error)
+        assertEquals("the tracks are refreshed regardless", 2, library.refreshes)
+    }
+
+    @Test
+    fun searchAndFilter() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        vm.onQueryChange("bet")
+        assertEquals("the field must not wait for the query", "bet", vm.filter.value.query)
+        advanceUntilIdle()
+        assertEquals(listOf("b"), vm.hashes)
+
+        vm.onQueryChange("")
+        vm.onOnlyUnanalyzedChange(true)
+        advanceUntilIdle()
+        assertEquals(listOf("c"), vm.hashes)
+    }
+
+    @Test
+    fun aSelectionBuiltOverTwoSearchesGoesToThePlaylist() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        vm.onToggle("a")
+        vm.onToggle("c")
+        vm.onToggle("c")
+        vm.onQueryChange("beta")
+        vm.onToggle("b")
+        vm.onAddSelectionTo("Techno")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Techno" to setOf("a", "b")), playlists.added)
+        assertTrue(vm.state.value.selection.isEmpty())
+        assertEquals(UiMessage.AddedToPlaylist(2, "Techno"), vm.message.value)
+    }
+
+    @Test
+    fun theSelectionSurvivesAFailedAdd() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        playlists.failure = Outcome.Failure(AppError.Network)
+        vm.onToggle("a")
+        vm.onAddSelectionTo("Techno")
+        advanceUntilIdle()
+        assertEquals(setOf("a"), vm.state.value.selection)
+        assertEquals(UiMessage.Failed(AppError.Network), vm.message.value)
+    }
+}

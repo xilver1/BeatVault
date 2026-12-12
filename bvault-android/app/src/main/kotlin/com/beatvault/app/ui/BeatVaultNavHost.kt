@@ -1,0 +1,133 @@
+package com.beatvault.app.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.beatvault.app.ui.account.AccountMenu
+import com.beatvault.app.ui.add.AddRoute
+import com.beatvault.app.ui.components.BvBottomBar
+import com.beatvault.app.ui.components.BvTab
+import com.beatvault.app.ui.library.LibraryRoute
+import com.beatvault.app.ui.login.LoginRoute
+import com.beatvault.app.ui.playlists.PlaylistDetailRoute
+import com.beatvault.app.ui.playlists.PlaylistsRoute
+import com.beatvault.app.ui.start.StartDestination
+import com.beatvault.app.ui.start.StartViewModel
+import com.beatvault.app.ui.welcome.WelcomeRoute
+import kotlinx.serialization.Serializable
+
+@Serializable data object WelcomeDestination
+@Serializable data object LoginDestination
+@Serializable data object LibraryDestination
+@Serializable data object PlaylistsDestination
+@Serializable data object AddDestination
+@Serializable data class PlaylistDestination(val id: String)
+
+@Composable
+fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
+    val start by startViewModel.start.collectAsStateWithLifecycle()
+    val initial = start
+    if (initial == null) {
+        Surface(Modifier.fillMaxSize()) {
+            Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
+        return
+    }
+
+    val navController = rememberNavController()
+    LaunchedEffect(Unit) {
+        startViewModel.sessionExpired.collect { navController.resetTo(LoginDestination) }
+    }
+
+    // Shared text goes to the Add tab, after logging in if that is what's on screen.
+    val sharedText by startViewModel.sharedText.collectAsStateWithLifecycle()
+    val destination = navController.currentBackStackEntryAsState().value?.destination
+    LaunchedEffect(sharedText, destination) {
+        val loggedIn = destination != null &&
+            !destination.hasRoute<WelcomeDestination>() && !destination.hasRoute<LoginDestination>()
+        if (sharedText != null && loggedIn && !destination.hasRoute<AddDestination>()) navController.selectTab(BvTab.Add)
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = when (initial) {
+            StartDestination.Welcome -> WelcomeDestination
+            StartDestination.Login -> LoginDestination
+            StartDestination.Home -> LibraryDestination
+        },
+    ) {
+        composable<WelcomeDestination> {
+            WelcomeRoute(onServerConfirmed = { navController.resetTo(LoginDestination) })
+        }
+        composable<LoginDestination> {
+            LoginRoute(
+                onLoggedIn = { navController.resetTo(LibraryDestination) },
+                onChangeServer = { navController.resetTo(WelcomeDestination) },
+            )
+        }
+        composable<LibraryDestination> {
+            LibraryRoute(
+                bottomBar = { BvBottomBar(BvTab.Library, navController::selectTab) },
+                accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
+            )
+        }
+        composable<PlaylistsDestination> {
+            PlaylistsRoute(
+                onOpen = { navController.navigate(PlaylistDestination(it)) { launchSingleTop = true } },
+                bottomBar = { BvBottomBar(BvTab.Playlists, navController::selectTab) },
+                accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
+            )
+        }
+        composable<AddDestination> {
+            AddRoute(
+                sharedText = sharedText,
+                onSharedTextTaken = startViewModel::onSharedTextTaken,
+                bottomBar = { BvBottomBar(BvTab.Add, navController::selectTab) },
+                accountMenu = { AccountMenu(onLoggedOut = { navController.resetTo(LoginDestination) }) },
+            )
+        }
+        composable<PlaylistDestination> {
+            PlaylistDetailRoute(
+                // Not popBackStack(): asked twice, that would also close the screen below.
+                onBack = { navController.popBackStack<PlaylistDestination>(inclusive = true) },
+                onOpenLibrary = { navController.selectTab(BvTab.Library) },
+            )
+        }
+    }
+}
+
+/** Switches tab, keeping each tab's scroll position and search; Back goes to the library. */
+private fun NavHostController.selectTab(tab: BvTab) {
+    val destination: Any = when (tab) {
+        BvTab.Library -> LibraryDestination
+        BvTab.Playlists -> PlaylistsDestination
+        BvTab.Add -> AddDestination
+    }
+    navigate(destination) {
+        popUpTo<LibraryDestination> { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/** Navigates to [route] and clears the back stack (auth transitions are not "back"-able). */
+private fun NavHostController.resetTo(route: Any) {
+    navigate(route) {
+        popUpTo(graph.id) { inclusive = true }
+        launchSingleTop = true
+    }
+}

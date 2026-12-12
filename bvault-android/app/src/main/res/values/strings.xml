@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="app_name">BeatVault</string>
+
+    <string name="welcome_title">Conecta con tu servidor</string>
+    <string name="welcome_body">Introduce la dirección de tu servidor BeatVault. Funciona en casa y, fuera, a través de Tailscale.</string>
+    <string name="welcome_server_label">Dirección del servidor</string>
+    <string name="welcome_continue">Continuar</string>
+
+    <string name="server_error_empty">Introduce una dirección</string>
+    <string name="server_error_malformed">La dirección no es válida</string>
+    <string name="server_error_not_https">Solo se admiten conexiones seguras (https)</string>
+    <string name="server_error_missing_host">Falta el nombre del servidor</string>
+    <string name="server_error_has_path">Introduce solo el servidor, sin ruta</string>
+    <string name="server_error_query">Quita los parámetros (? o #) de la dirección</string>
+    <string name="server_error_credentials">No incluyas usuario ni contraseña en la dirección</string>
+
+    <string name="login_title">Inicia sesión</string>
+    <string name="login_username">Usuario</string>
+    <string name="login_password">Contraseña</string>
+    <string name="login_submit">Entrar</string>
+    <string name="login_change_server">Cambiar de servidor</string>
+
+    <string name="account_title">Cuenta</string>
+    <string name="account_logout">Cerrar sesión</string>
+
+    <string name="action_add_to_playlist">Añadir a una playlist</string>
+    <string name="action_back">Atrás</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_clear_search">Borrar la búsqueda</string>
+    <string name="action_clear_selection">Quitar la selección</string>
+    <string name="action_create">Crear</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_remove_from_playlist">Quitar de la playlist</string>
+    <string name="action_rename">Renombrar</string>
+    <string name="action_retry">Reintentar</string>
+
+    <string name="library_title">Biblioteca</string>
+    <string name="library_search">Buscar por título</string>
+    <string name="library_sort">Ordenar por</string>
+    <string name="library_only_unanalyzed">Sin analizar</string>
+    <string name="library_no_results">Sin resultados</string>
+    <string name="library_no_results_body">Ninguna pista coincide con la búsqueda y los filtros.</string>
+    <string name="library_empty">Tu biblioteca está vacía</string>
+    <string name="library_empty_body">Las pistas que añadas a BeatVault aparecerán aquí.</string>
+    <string name="sort_newest">Más recientes</string>
+    <string name="sort_title">Título</string>
+    <string name="sort_bpm">BPM</string>
+
+    <string name="add_title">Añadir</string>
+    <string name="add_search">Busca en YouTube o pega un enlace</string>
+    <string name="add_downloads">Descargas</string>
+    <string name="add_empty">Añade música desde YouTube</string>
+    <string name="add_empty_body">Búscala aquí, pega un enlace o usa Compartir desde la app de YouTube. La descarga la hace tu servidor, así que puedes cerrar la app.</string>
+    <string name="add_no_results_body">Prueba con menos palabras o con otro orden.</string>
+    <string name="add_playlist_link">Ese enlace es una playlist</string>
+    <string name="add_playlist_link_body">De momento solo se pueden añadir vídeos sueltos. Para una playlist entera, usa la CLI.</string>
+    <string name="add_choose_playlist">¿Dónde la guardamos?</string>
+    <string name="add_owned">Ya la tienes</string>
+    <string name="video_untitled">Vídeo de YouTube</string>
+    <string name="stage_queued">En cola</string>
+    <string name="stage_downloading">Descargando</string>
+    <string name="stage_ready">Lista</string>
+    <string name="stage_analysis_failed">Análisis fallido</string>
+    <string name="problem_sign_in">YouTube pide iniciar sesión. Sincroniza de nuevo tus cookies con BeatVault Connect y reinténtalo.</string>
+    <string name="problem_private">El vídeo es privado y tu cuenta de YouTube no tiene acceso.</string>
+    <string name="problem_unavailable">El vídeo ya no existe o no está disponible en tu país.</string>
+    <string name="problem_other">YouTube no ha dejado descargarlo. Suele ser temporal.</string>
+
+    <string name="track_untitled">Sin título</string>
+    <string name="track_bpm">BPM</string>
+    <string name="status_analyzed">Analizada</string>
+    <string name="status_pending">Pendiente</string>
+    <string name="status_running">Analizando</string>
+    <string name="status_failed">Fallida</string>
+
+    <string name="playlists_title">Playlists</string>
+    <string name="playlists_empty">Aún no tienes playlists</string>
+    <string name="playlists_empty_body">Crea una para preparar tu próximo set.</string>
+    <string name="playlist_none">Solo a la biblioteca</string>
+    <string name="playlist_new">Nueva playlist</string>
+    <string name="playlist_name">Nombre</string>
+    <string name="playlist_name_taken">Ya tienes una playlist con ese nombre</string>
+    <string name="playlist_rename_title">Renombrar playlist</string>
+    <string name="playlist_delete">Eliminar playlist</string>
+    <string name="playlist_delete_title">¿Eliminar «%1$s»?</string>
+    <string name="playlist_delete_body">Las pistas seguirán en tu biblioteca.</string>
+    <string name="playlist_empty">Esta playlist está vacía</string>
+    <string name="playlist_empty_body">Selecciona pistas en la biblioteca para añadirlas.</string>
+    <string name="playlist_open_library">Ir a la biblioteca</string>
+
+    <plurals name="track_count">
+        <item quantity="one">%1$d pista</item>
+        <item quantity="many">%1$d pistas</item>
+        <item quantity="other">%1$d pistas</item>
+    </plurals>
+    <plurals name="unanalyzed_count">
+        <item quantity="one">%1$d sin analizar</item>
+        <item quantity="many">%1$d sin analizar</item>
+        <item quantity="other">%1$d sin analizar</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d seleccionada</item>
+        <item quantity="many">%1$d seleccionadas</item>
+        <item quantity="other">%1$d seleccionadas</item>
+    </plurals>
+    <plurals name="message_added">
+        <item quantity="one">%1$d pista añadida a «%2$s»</item>
+        <item quantity="many">%1$d pistas añadidas a «%2$s»</item>
+        <item quantity="other">%1$d pistas añadidas a «%2$s»</item>
+    </plurals>
+    <plurals name="add_download">
+        <item quantity="one">Descargar %1$d</item>
+        <item quantity="many">Descargar %1$d</item>
+        <item quantity="other">Descargar %1$d</item>
+    </plurals>
+    <plurals name="message_downloads_started">
+        <item quantity="one">%1$d descarga en marcha</item>
+        <item quantity="many">%1$d descargas en marcha</item>
+        <item quantity="other">%1$d descargas en marcha</item>
+    </plurals>
+    <plurals name="message_removed">
+        <item quantity="one">%1$d pista quitada</item>
+        <item quantity="many">%1$d pistas quitadas</item>
+        <item quantity="other">%1$d pistas quitadas</item>
+    </plurals>
+
+    <string name="error_title">No se ha podido cargar</string>
+    <string name="stale_title">Mostrando la última copia guardada</string>
+
+    <string name="error_network">No se puede conectar con el servidor. Comprueba tu conexión y, si estás fuera de casa, que Tailscale está activo.</string>
+    <string name="error_tls">El certificado del servidor no es de confianza. ¿Es la dirección correcta?</string>
+    <string name="error_unauthorized">Usuario o contraseña incorrectos, o la sesión ha caducado.</string>
+    <string name="error_not_found">No encontrado.</string>
+    <string name="error_protocol">El servidor ha respondido algo inesperado. Puede que la app o el servidor necesiten actualizarse.</string>
+    <string name="error_server">Error del servidor (%1$d). Inténtalo de nuevo más tarde.</string>
+</resources>
