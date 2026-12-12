@@ -23,6 +23,7 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Exportar al USB | 🟡 El motor está hecho (M6); faltan el servidor, la escritura y la pantalla (M7–M9), que son lo siguiente |
 | Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | 🟡 Hecho; falta probarlo con una cuenta real |
+| Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, después de M9 |
 | Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
 
 Última verificación completa: app, 214 tests de 214; backend, 80 de 81. El que falla es un ejemplo
@@ -52,6 +53,10 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 - Tipos de test: **JVM** = test unitario en la JVM (rápido, sin emulador). **Robolectric** =
   APIs de Android simuladas en la JVM. **Instr.** = test instrumentado en un emulador o
   dispositivo. **Rust** = `cargo test`. **Manual** = lista de comprobación.
+- **No hay un reproductor propio para probar** (decidido el 2026-12-12). Los exports se comprueban
+  abriendo el USB en rekordbox 5 y 6, y en un reproductor prestado o de club cuando se pueda. Eso
+  último no frena el desarrollo, pero se anota como pendiente: nada se da por comprobado en un CDJ sin
+  haberlo visto. **Modelos de referencia: CDJ-2000 y XDJ-700** (técnico §16.1).
 
 ## Resumen
 
@@ -66,7 +71,10 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M6 | 2 | Motor de exportación (Kotlin puro): `state.json`, fusión y planificador | M0 | ✅ Hecho |
 | M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | ⬜ |
 | M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | ⬜ |
-| M9 | 2 | Pantalla de exportación de extremo a extremo + **CDJ real** | M8 | ⬜ |
+| M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | ⬜ |
+| **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | ⬜ |
+| **M20** | 2 | **Cue points y beatgrid**: editor en la app | M5, M19 | ⬜ |
+| M21 | 2 | Traer al servidor los cue points puestos en el CDJ | M19 | ⬜ |
 | M10 | 3 | Tiempo real (WebSocket) | M3 | ⬜ |
 | M11 | 3 | Subida reanudable de hasta 2 GB | M10 | ⬜ |
 | **M12a** | 3 | **YouTube**: buscar, pegar o compartir un enlace y descargar | M4 | 🟡 Automático y emulador hechos, con YouTube real y contra el clúster; falta en tu móvil |
@@ -78,7 +86,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M17 | 5 | Spotify: investigación | — | ⬜ |
 | M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
 
-**Orden recomendado** (tras M12b): M7 → M8 → M9 → M14 → M15 → M16, e intercalar el
+**Orden recomendado** (tras M12b): M7 → M8 → M9 → M19 → M20 → M14 → M15 → M16, e intercalar el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
 
@@ -225,6 +233,8 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 - **Instr.**: con un `DocumentsProvider` falso — sin soporte de rename, fallo de E/S a mitad,
   desconexión; tras reanudar, el contenido final es idéntico al esperado; nunca hay un
   `export.pdb` nuevo sin todo su audio.
+- Antes de reescribir un ANLZ se compara con el hash que guardó `state.json`. Si ha cambiado fuera de
+  BeatVault (un cue puesto en el CDJ), el plan lo avisa y no se pisa sin confirmar (técnico §11.1).
 - **JVM**: el pipeline descarga-escritura con un `UsbFileSystem` en memoria; un hash de audio
   incorrecto se reintenta 3 veces y después se marca como error.
 
@@ -233,9 +243,52 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 - Pantallas: "Este USB", acciones por playlist, plan, transferencia y resultado.
 - **Robolectric**: el ViewModel recorre los estados (leyendo USB → plan → transfiriendo →
   listo / error).
-- **Manual (bloqueante):** en un CDJ real — export inicial; añadir una playlist (la anterior
+- El plan avisa de las pistas en un formato que los modelos de referencia no leen (FLAC).
+- **Manual (bloqueante en rekordbox; en un CDJ cuando se pueda):** export inicial; añadir una playlist (la anterior
   sigue); actualizar una playlist con +/− pistas; quitar pistas (huecos en los ids); la carpeta
   `BVAULT/` no molesta; formas de onda y beat grid correctos. Cortar el USB a mitad y reanudar.
+  Solo en un CDJ: poner un cue, guardarlo y volver a exportar; el plan debe avisar.
+
+## M19 — Cue points y beatgrid: guardarlos y exportarlos
+
+Diseño en técnico §11.1. Va después de M9 para no mezclar dos causas si algo falla en el CDJ.
+
+- **Referencia de rekordbox, lo primero**: una pista con hot cues A–H, memory cues, un loop, colores y
+  comentarios, exportada a un USB desde rekordbox. Es la muestra con la que se compara cada byte.
+- Reescribir la escritura de cue points de `bvault-core/src/anlz.rs`: la actual no sigue el formato
+  (técnico §19.23).
+- Tabla de marcas por usuario y pista; `GET/PUT /tracks/{hash}/marks`; el export las aplica sobre el
+  análisis. El BPM corregido llega también a la biblioteca, a `export.pdb` y a `exportLibrary.db`.
+- Fijar el cero de tiempo: app, análisis y rekordbox deben contar desde el mismo punto (técnico §19.24).
+- **Rust**: cada etiqueta coincide con la muestra de rekordbox; el `.DAT` lleva A–C y el `.EXT` A–H; sin
+  marcas, la salida es idéntica byte a byte a la de hoy; con el compás movido, la rejilla también cubre
+  lo que hay antes.
+- **Rust (Postgres)**: las marcas de un usuario no las ve otro que tiene la misma canción; un cambio
+  sobre una versión antigua se rechaza; volver a analizar no las borra.
+- **Manual (bloqueante en rekordbox; en un CDJ cuando se pueda)**: cada cue en su sitio, con su color
+  y su nombre, y el beatgrid clavado al final de una canción larga.
+
+## M20 — Cue points y beatgrid: editor en la app
+
+- Onda ampliada que se desplaza con la canción, con la rejilla encima y zoom. Necesita la onda de
+  detalle (150 columnas por segundo), que el análisis ya guarda y hoy no se sirve.
+- **Cue points**: hot cues A–H y memory cues; poner, mover, saltar, borrar, color y nombre. Con ajuste al
+  pulso más cercano, que se puede desactivar.
+- **Beatgrid**: "aquí va el 1", desplazar en pasos finos, BPM a mano o marcando el ritmo, ×2 y ÷2, y un
+  metrónomo para comprobarlo de oído. Se puede volver al del análisis.
+- Se guarda solo; sin conexión queda pendiente y se envía al volver. Deshacer.
+- El plan de exportación muestra qué pistas cambian por sus marcas.
+- **Fuera de esta versión**: crear loops y rejillas de tempo variable (música tocada en directo).
+- **JVM**: ajuste al pulso, desplazar y cambiar el BPM sin mover el 1, deshacer, cola sin conexión.
+- **Robolectric**: todo se puede hacer con TalkBack y con botones, sin depender de arrastrar.
+- **Manual**: preparar un set entero en el móvil y abrirlo en rekordbox; en un CDJ, cuando se
+  pueda.
+
+## M21 — Traer los cue points del CDJ
+
+- Leer del USB los ANLZ cambiados por el reproductor y ofrecer guardarlos en BeatVault.
+- **Rust**: leer lo que escribe M19 devuelve lo mismo (ida y vuelta).
+- **Manual**: cue puesto en el CDJ → aparece en la app → sigue ahí tras volver a exportar.
 
 ## M10 — Tiempo real
 

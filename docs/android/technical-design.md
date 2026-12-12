@@ -71,7 +71,8 @@ Tomadas por el propietario del proyecto; este documento no las reabre.
 
 **No-objetivos (v1)**
 
-- Edición de cue points, beat grids o hot cues.
+- Crear loops y rejillas de tempo variable. (Los cue points y el beatgrid de tempo fijo sí se
+  editan, desde el 2026-12-12: §11.1.)
 - Análisis de audio en el propio móvil: todo el análisis lo hace el servidor.
 - Modo totalmente offline más allá de reproducir lo descargado y consultar la caché.
 - Tablets y Android TV (no se bloquean, pero no se optimizan).
@@ -302,6 +303,8 @@ con `kotlinx.serialization` (son pocos y así se controla la nulabilidad). La sp
 | ✅ M4 | `TrackView` | Añade `analysis_status` y `format` (`artist`, pendiente: hoy no se distingue el artista real del canal de YouTube) | Estado de análisis en la UI (§11) |
 | P1 | `GET /ytdlp/playlist`, `GET /ytdlp/my-playlists` | Nuevo: expandir playlists con yt-dlp y cookies | Prescindir de Google OAuth en Android (§12) |
 | P1 | `GET /auth/youtube/status` | Nuevo: estado de las cookies | Avisar cuando caducan (§12) |
+| P1 | `GET/PUT /tracks/{hash}/marks` | Nuevo: cue points y beatgrid del usuario | Editarlos y exportarlos (§11.1) |
+| P1 | Onda de detalle de una pista | Nuevo: 150 columnas por segundo | Colocar un cue con precisión (§11.1) |
 | P2 | `PATCH /tracks/{hash}`, `DELETE /tracks/{hash}` | Nuevo | Editar el título y quitar de la biblioteca |
 | P2 | `GET /auth/youtube/cookies` | Restringir a clave interna | Hoy devuelve las cookies en claro a cualquier token del usuario (§14) |
 
@@ -827,6 +830,49 @@ capacidad 1), así que la red y el USB trabajan a la vez.
 - Reintento manual de fallidas: `POST /analyze` con las playlists. Fase 2: un
   `POST /tracks/{hash}/analyze` para reintentar una pista concreta.
 
+### 11.1 Cue points y beatgrid editables
+
+Comprobado el 2026-12-12 sobre el código y la
+[descripción pública del formato](https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/anlz.html).
+**Es viable**: el formato lo admite, el modelo (`TrackAnalysis.cue_points`, `beat_grid`) ya existe y el
+export se genera entero en el servidor. Hitos M19–M21.
+
+| Pieza | Hoy | Falta |
+|-------|-----|-------|
+| Beatgrid en el USB (`PQTZ`) | Se escribe, pulso a pulso | Que parta de la rejilla del usuario |
+| Cue points en el USB (`PCOB`, `PCO2`) | Siempre vacíos | Reescribir la escritura (§19.23) |
+| `exportLibrary.db` (Device Library Plus) | La tabla `cue` existe, vacía | Rellenarla según la referencia |
+| Guardar cambios | No hay dónde | Tabla y endpoints |
+| Onda ampliada en la app | Se sirven 400 columnas por canción | Servir las 150 por segundo del análisis |
+
+**Las marcas no van en el análisis.** El análisis es inmutable y lo comparten todos los usuarios que
+tienen la misma canción. Las marcas se guardan aparte, por usuario y pista, y se aplican encima:
+
+```
+track_marks(user_id, hash, version, grid jsonb null, cues jsonb, updated_at)
+grid = {bpm, downbeat_ms}                 # null = la del análisis
+cue  = {slot: 0 | 1–8, time_ms, loop_ms, color, name}   # 0 = memory cue, 1–8 = hot cues A–H
+```
+
+- `GET /tracks/{hash}/marks` devuelve las marcas con su `version`; `PUT` las sustituye enteras y exige la
+  versión leída, para que dos móviles no se pisen. Volver a analizar una canción no las toca.
+- `build_export` aplica las marcas justo después de leer `analysis.json`. Así el BPM corregido llega a los
+  ANLZ, a `export.pdb` y a `exportLibrary.db`, y los tres coinciden.
+- En el USB solo cambian los ANLZ de esa pista y las bases de datos. El audio no se vuelve a copiar.
+- Las marcas son de la pista, no de la playlist: al sincronizar van siempre las últimas, también en las
+  playlists que se mantienen.
+- **El `.DAT` lleva los hot cues A–C y el `.EXT` los A–H con color y nombre**, así que un CDJ-2000,
+  que tiene tres botones, verá solo los tres primeros.
+
+**Cue points puestos en el CDJ.** El reproductor los guarda en los ANLZ del USB (por
+confirmar en uno real), y una exportación los pisaría. Por eso M8 compara cada ANLZ con el hash de `state.json` antes de
+reescribirlo y avisa; M21 los trae al servidor. La fecha del fichero no sirve como señal, porque no hay
+garantía de que el reloj del reproductor esté en hora.
+
+**"Tal cual en rekordbox"** son dos cosas. Abrir el USB en rekordbox debe mostrar las marcas (M19 lo
+comprueba). Llevarlas a la colección del PC es otro camino: un `rekordbox.xml`, que `bvault-core/src/xml.rs`
+ya sabe generar con cue points y tempo pero que ningún servicio ofrece (§17, A9).
+
 ---
 
 ## 12. Ingestión: YouTube, cookies y Google Drive
@@ -1041,10 +1087,27 @@ Sin Play Store, hace falta un mecanismo propio:
 | Fusión | Contenido final del USB (§10.3.1) | Tests JVM puros: añadir B con A en el USB (A se conserva), actualizar A (+/−), mantener A cambiada en el servidor, quitar A, pista borrada de la biblioteca, nombres duplicados, ids conservados y nuevos en `max+1` |
 | Planificador | Diff y plan (§10.5) | Tests JVM puros: USB vacío, USB al día, añadir 1 pista, PDB del mismo tamaño y distinto hash (regresión §19.1), huérfanos, sin espacio |
 | Generador con ids | `build_export` con ids explícitos y con huecos | Tests Rust: PDB válido (`validate_pdb`), rutas ANLZ estables; `inspect` de un PDB generado devuelve lo mismo que se le pasó (ida y vuelta) |
+| Cue points y beatgrid | Lo que lee rekordbox y el CDJ (§11.1) | Tests Rust contra un export hecho con rekordbox, más comprobación manual en rekordbox y en el CDJ |
 | Escritor SAF | Escritura, renombrado, cortes | Tests instrumentados con un `DocumentsProvider` falso (en el APK de test) que simula ausencia de rename, fallos de E/S y desconexión |
 | Reanudación | Matar el proceso a mitad del export y relanzar | Test instrumentado + prueba manual |
-| Extremo a extremo | Export real → **CDJ real** | Lista de comprobación manual por release: el USB monta, se ven las playlists, carga la forma de onda, beat grid correcto. También se verifica que `BVAULT/` no molesta al CDJ y que **un PDB con huecos en los ids de pista** (tras quitar pistas) carga bien. |
+| Extremo a extremo | Export real → rekordbox 5 y 6, y **CDJ real** cuando se pueda (§16.1) | Lista de comprobación manual por release: el USB monta, se ven las playlists, carga la forma de onda, beat grid correcto. También se verifica que `BVAULT/` no molesta al CDJ y que **un PDB con huecos en los ids de pista** (tras quitar pistas) carga bien. |
 | Red | Remoto por Tailscale con datos móviles | Prueba manual: subida de 1,5 GB con cambios Wi-Fi → 4G y modo avión a mitad |
+
+### 16.1 Reproductores de referencia
+
+No hay ninguno disponible para probar. Los modelos a los que se apunta son el **CDJ-2000** y el
+**XDJ-700**, muy habituales. Lo que eso implica:
+
+- Mandan `export.pdb` y los ANLZ. Los ficheros nuevos (`exportLibrary.db`, `.2EX`) son para reproductores
+  posteriores: se siguen escribiendo, pero un fallo ahí no afecta a estos dos.
+- El [manual del CDJ-2000](https://docs.pioneerdj.com/Manuals/CDJ_2000_DRB1475_manual/?Page=4) lista MP3,
+  AAC, WAV y AIFF. **FLAC no aparece**, así que el plan de exportación avisa de esas pistas. Lo que baja de
+  YouTube es MP3. Falta confirmar los formatos del XDJ-700.
+- El CDJ-2000 tiene tres botones de hot cue (A–C), que son los que lleva el `.DAT`. El
+  [XDJ-700](https://www.pioneerdj.com/en/product/player/xdj-700/black/specifications/) también admite hot
+  cues; falta confirmar cuántos.
+- rekordbox lee el mismo USB, pero es más tolerante que un reproductor: que lo abra bien es necesario, no
+  suficiente. Antes de usar BeatVault en un bolo hay que probar el USB en un reproductor de verdad.
 
 ---
 
@@ -1062,6 +1125,7 @@ Cada una tiene un valor por defecto. Si no se dice lo contrario, se aplica ese.
 | A6 | ¿Descargas visibles en la galería de música (MediaStore) o privadas? | **MediaStore** (`Music/BeatVault`) |
 | A7 | Idioma de la app | **Español** de base, con todos los textos en `strings.xml` (preparado para inglés) |
 | A8 | ¿Conservar en el USB contenido que no es de BeatVault (un export de rekordbox, pistas de otra persona)? | **No en v1**: se ofrece sustituir o cancelar. Fusionarlo requiere importar filas del PDB y sus ANLZ tal cual; se valorará después. |
+| A9 | ¿Ofrecer también un `rekordbox.xml` para llevar los cue points a la colección del PC? | **No de momento**: basta con el USB. Necesita además los audios en el PC. |
 
 ---
 
@@ -1096,7 +1160,9 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 - ✅ Motor en Kotlin (`:engine`): `state.json`, fusión (añadir / actualizar / mantener / quitar) y
   planificador.
 - App: detección del USB, vista previa, escritor SAF, worker de foreground y reanudación.
-- **Prueba en un CDJ real** antes de cerrar la fase, incluidos los huecos en los ids.
+- **Prueba en rekordbox** antes de cerrar la fase, incluidos los huecos en los ids. En un CDJ real,
+  cuando se pueda (§16.1).
+- Después: cue points y beatgrid editables (§11.1).
 
 ### Fase 3 — Ingestión y tiempo real
 
@@ -1193,3 +1259,16 @@ arreglarlos.
     hay que volver a exportar los USB.
 22. ✅ **Las búsquedas esperaban a las descargas.** `yt-dlp-ingest` usaba los mismos dos hilos para
     ambas. Desde M12b, buscar y leer playlists tienen los suyos.
+23. **La escritura de cue points no sigue el formato de rekordbox** (`bvault-core/src/anlz.rs`). No
+    afecta a ningún USB porque el análisis nunca genera cue points y la lista va siempre vacía. Con
+    datos fallaría: las entradas de `PCOB` llevan otra marca (`PCP\x01` en vez de `PCPT`) y miden 24
+    bytes en vez de 56; `PCO2` declara mal su cabecera y el número de cues; los nombres van en UTF-8 en
+    vez de UTF-16; memory y hot cues se mezclan; y el `.DAT` no los recibe. Los tests solo miran que la
+    etiqueta exista. Se rehace en M19.
+24. **El análisis y el reproductor pueden contar el tiempo desde puntos distintos.** Un MP3 empieza con
+    un relleno del codificador: 1105 muestras, 23 ms, en una descarga real a 48 kHz. `symphonia` no lo
+    quita tal como se usa, y Media3 suele quitarlo. Falta medirlo en la app y saber qué hace rekordbox.
+    Hay que resolverlo antes de colocar cue points (M19).
+25. **El beatgrid supone que el primer golpe de la canción es el 1 del compás**, y no marca nada antes.
+    Si la canción empieza con una anacrusa, los compases salen corridos en el CDJ. Junto con el punto
+    12, es el motivo principal para poder corregir la rejilla a mano (M20).
