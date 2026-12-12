@@ -13,3 +13,6 @@ gdrive_client_secret.txt
 
 # Python
 __pycache__/
+
+# TLS CA keys (see docs/android/technical-design.md 4.2)
+/certs/

@@ -132,18 +132,19 @@ Se mantiene **`192.168.0.200.nip.io`**. El DNS público lo resuelve a `192.168.0
 es accesible tanto en la LAN como por la tailnet (ruta anunciada por el subnet router). No
 hace falta Split DNS ni un dominio propio.
 
-El certificado leaf incluirá además el SAN `IP:192.168.0.200`, como respaldo si nip.io no
-responde.
-
 ### 4.2 PKI
 
 | Pieza | Decisión |
 |------|----------|
-| CA raíz | Clave EC P-256 generada **offline** (fuera del clúster). Validez de 10 años. La clave privada no entra en git: se guarda en SSM SecureString y una copia offline. |
-| CA intermedia | Firmada por la raíz y validez de 5 años. Vive en el clúster como Secret (vía External Secrets desde SSM) y la usa cert-manager. |
-| Emisor | `cert-manager` con un `ClusterIssuer` de tipo `ca:` que apunta a la intermedia. Todo como manifiestos en `bvault-manifests/networking/cert-manager/`. |
-| Leaf | `Certificate` para `192.168.0.200.nip.io` + `IP:192.168.0.200`. Validez de 90 días con renovación automática a los 60. |
-| Ingress | `tls:` con el Secret del leaf, `ssl-redirect: "true"` y HSTS. |
+| CA raíz | "BeatVault Server TLS Root CA". Clave EC P-256 generada **offline**, validez de 10 años. La clave está en SSM (`/lab/pki/server-tls-root-key`), que el clúster no puede leer, y debe haber una copia offline. |
+| CA intermedia | Firmada por la raíz, validez de 5 años. Solo puede certificar `192.168.0.200.nip.io` y la red `192.168.0.0/24` (*name constraints*). Llega al clúster por External Secrets desde `/lab/compute/server-tls-intermediate-{chain,key}`. |
+| Emisor | `cert-manager` con el `ClusterIssuer` `beatvault-ca`. Manifiestos en `bvault-manifests/apps/cert-manager/` y `networking/cert-manager/`. |
+| Leaf | Lo piden las anotaciones del ingress del gateway, para `192.168.0.200.nip.io`. Validez de 90 días con renovación automática a los 60. |
+| Ingress | `tls:` con el Secret `gateway-tls`. **Sin redirección desde HTTP** mientras la CLI y BeatVault Connect usen HTTP. |
+
+✅ Montada el 2026-12-12. Es independiente de la "BeatVault Enterprise Root CA", que da al clúster
+acceso a AWS: ninguna puede firmar por la otra. El rol `lab-k8s-workload` lee los parámetros de SSM
+uno a uno, así que cada parámetro nuevo hay que añadirlo a su política de IAM.
 
 > ¿Por qué no Let's Encrypt? Exigiría un dominio público propio y el reto DNS-01. Si en el
 > futuro hay dominio, el cambio es solo de `ClusterIssuer`: la app seguiría funcionando porque
@@ -1071,8 +1072,8 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 
 ### Fase 0 — Cimientos (backend e infraestructura)
 
-- PKI: CA raíz offline, intermedia en SSM, cert-manager, `ClusterIssuer`, TLS en el ingress y
-  `ssl-redirect`.
+- ✅ PKI: CA raíz offline, intermedia en SSM, cert-manager, `ClusterIssuer` y TLS en el ingress.
+- `ssl-redirect`, cuando la CLI y Connect usen HTTPS.
 - Bloquear `/internal/*` en el ingress. ACL de Tailscale con grupo (§4.4).
 - Sesiones: expiración deslizante, `device_name`, `/auth/me` y `/auth/sessions` (migración 0013).
 - `/health` con `api_version`.
@@ -1173,3 +1174,10 @@ arreglarlos.
 17. **Los nodos tienen la CPU reservada al 80–90 % y en uso al 8 %.** Las reservas impiden arrancar un
     pod extra al actualizar, así que los workers se reemplazan de uno en uno (`maxSurge: 0`). Conviene
     ajustar las reservas al consumo medido.
+18. ✅ **Iniciar sesión hacía crecer la memoria del gateway hasta que Kubernetes lo mataba.** Corregido
+    el 2026-12-12. Argon2 usa 19 MiB por contraseña y glibc no los devolvía al sistema. El límite de
+    100 MiB que entró en vigor al corregir `cpcu` (punto 4) lo destapó. Con
+    `MALLOC_MMAP_THRESHOLD_=1048576`, 200 inicios de sesión alcanzan 6 MiB. El límite queda en 256 MiB.
+19. **`external-secrets` sale como `Unknown` en ArgoCD** porque `bvault-project` no admite el namespace
+    `external-secrets` como destino. Funciona, pero ArgoCD no lo gestiona. Antes de añadirlo, comparar
+    lo desplegado con el chart: al sincronizar podría cambiarlo.

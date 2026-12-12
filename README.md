@@ -30,7 +30,7 @@ BeatVault is composed of three submodules, each a project in its own right.
 Two Android apps live in this repository:
 
 - **`bvault-android/`** — the native BeatVault client (Kotlin, Compose), in development. Library,
-  playlists and YouTube downloads work in the emulator against the real backend; playback and USB
+  playlists and YouTube downloads work against the real cluster over HTTPS; playback and USB
   export are next. See the [current status](docs/android/milestones.md) (Spanish).
 - **`bvault-android-connect/`** — a small companion that syncs YouTube auth cookies from a phone so
   mobile ingestion works. The native client will replace it.

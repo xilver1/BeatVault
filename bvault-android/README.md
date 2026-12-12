@@ -4,9 +4,8 @@ Cliente Android nativo de BeatVault. Diseño: [`docs/android/technical-design.md
 Hitos y criterios de aceptación: [`docs/android/milestones.md`](../docs/android/milestones.md).
 
 **Hoy funcionan** el inicio de sesión, la biblioteca, las playlists y las descargas de YouTube,
-probados en el emulador contra el backend real. Faltan el reproductor y la exportación al USB. Para
-usarla con el servidor de casa hay que desplegar antes el backend y montar la PKI:
-[estado actual](../docs/android/milestones.md#estado-actual-2026-12-12).
+probados en el emulador contra el clúster real por HTTPS. Faltan el reproductor y la exportación al
+USB: [estado actual](../docs/android/milestones.md#estado-actual-2026-12-12).
 
 ## Módulos
 
@@ -50,8 +49,8 @@ y descarga de YouTube de verdad desde la conexión de este PC.
 
 ## Notas
 
-- `app/src/main/res/raw/beatvault_root_ca.pem` es una CA **provisional** (su clave privada se
-  descartó al crearla). Se sustituye por la raíz real cuando exista la PKI (diseño §4.2).
+- `app/src/main/res/raw/beatvault_root_ca.pem` es la raíz de los certificados del servidor (diseño
+  §4.2). Es pública; su clave no está en el repositorio.
 - Los vectores de `engine/src/test/resources/hash_vectors.json` son una copia de
   `bvault-app/crates/bvault-hash/fixtures/hash_vectors.json`. Si cambian allí, hay que copiarlos.
 - Robolectric 4.18 llega hasta la API 35; los tests Robolectric corren en 35 aunque la app

@@ -7,29 +7,27 @@
 
 ## Estado actual (2026-12-12)
 
-**La app funciona de principio a fin en el emulador contra el backend real**, levantado en el PC con
-`bvault-android/dev/local_stack.py`. **El backend que necesita ya está desplegado en el clúster** y
-probado allí por su API (2026-12-12): buscar, descargar de YouTube, analizar y guardar en una
-playlist. La app todavía no se ha probado contra el clúster ni en un móvil, porque exige HTTPS y el
-clúster aún sirve HTTP.
+**La app funciona de principio a fin contra el clúster real, por HTTPS**, desde el emulador de
+Android. Falta probarla en un móvil de verdad y con tu biblioteca.
+
+Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact/5afuWWJ1ziPrLPpAygdBzL)
+(privado; se actualiza con cada hito).
 
 | Qué | Estado |
 |---|---|
-| Iniciar sesión y ver la biblioteca y las playlists, también sin conexión | ✅ En el emulador |
-| Crear, renombrar y borrar playlists; añadir y quitar pistas | ✅ En el emulador |
-| Buscar, pegar o compartir un enlace de YouTube y descargarlo | ✅ En el emulador, con YouTube real |
+| Iniciar sesión y ver la biblioteca y las playlists, también sin conexión | ✅ Contra el clúster |
+| Crear, renombrar y borrar playlists; añadir y quitar pistas | ✅ Contra el clúster |
+| Buscar, pegar o compartir un enlace de YouTube y descargarlo | ✅ Contra el clúster, con YouTube real |
 | Reproducir música | ⬜ M5, el siguiente |
 | Exportar al USB | 🟡 El motor está hecho (M6); faltan el servidor, la escritura y la pantalla (M7–M9) |
 | Playlists de YouTube y cookies desde la app | ⬜ M12b; hasta entonces, CLI y BeatVault Connect |
 | Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
 
-Última verificación completa: app, 168 tests de 168; backend, 63 de 64. El que falla es un ejemplo
+Última verificación completa: app, 169 tests de 169; backend, 63 de 64. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
-**Para usarla con tu servidor falta:**
-
-1. Montar la PKI (técnico §4.2) y sustituir la CA provisional de la app por la raíz real.
-2. Hacer las comprobaciones manuales pendientes de M1, M2, M4 y M12a.
+**Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
+M4 y M12a. La PKI ya está montada (técnico §4.2) y la app lleva la raíz real.
 
 ## Reglas
 
@@ -59,7 +57,7 @@ de documentación roto desde antes ([técnico §19.13](technical-design.md#19-ha
 |------|------|-----------|------------|--------|
 | M0 | 0 | Vectores de hash compartidos Rust ↔ Kotlin | — | ✅ Hecho |
 | M1 | 1 | Esqueleto de la app que compila, con tests, lint y CA empaquetada | — | 🟡 Automático hecho; falta la prueba manual en dispositivo |
-| M2 | 1 | Cliente de API, servidor configurable y login con token cifrado | M1 | 🟡 Automático hecho; falta login manual contra el servidor real |
+| M2 | 1 | Cliente de API, servidor configurable y login con token cifrado | M1 | 🟡 Hecho contra el clúster por HTTPS; falta en tu móvil |
 | M3 | 0 | Backend: sesiones deslizantes, `/auth/me`, `/auth/sessions`, `/health` con versión | — | ⬜ |
 | M4 | 1 | Biblioteca y playlists (lectura + CRUD) con caché Room | M2 | 🟡 Automático y emulador hechos; falta tu biblioteca real |
 | M5 | 1 | Streaming con `Range` y reproductor Media3 | M4 | ⬜ |
@@ -69,7 +67,7 @@ de documentación roto desde antes ([técnico §19.13](technical-design.md#19-ha
 | M9 | 2 | Pantalla de exportación de extremo a extremo + **CDJ real** | M8 | ⬜ |
 | M10 | 3 | Tiempo real (WebSocket) | M3 | ⬜ |
 | M11 | 3 | Subida reanudable de hasta 2 GB | M10 | ⬜ |
-| **M12a** | 3 | **YouTube**: buscar, pegar o compartir un enlace y descargar | M4 | 🟡 Automático y emulador hechos, con YouTube real, y backend en el clúster; falta la app contra el clúster |
+| **M12a** | 3 | **YouTube**: buscar, pegar o compartir un enlace y descargar | M4 | 🟡 Automático y emulador hechos, con YouTube real y contra el clúster; falta en tu móvil |
 | **M12b** | 3 | **YouTube**: playlists y cookies (retira Connect) | M12a | ⬜ |
 | M13 | 4 | Distribución: release firmado, actualizador | M1 | ⬜ |
 | M14 | 5 | Pistas buscadas: base común para las fuentes nuevas | M12a | ⬜ |
@@ -295,7 +293,8 @@ Pruebas:
 - ✅ **Regresión**: un test fija las peticiones y respuestas que usa la CLI.
 - ✅ **Clúster real, por la API** (2026-12-12): una descarga analizada y en su playlist en 46 s; un
   vídeo que no existe falla en 21 s.
-- **Manual (pendiente)**: lo mismo desde la app contra el clúster; ingestar una playlist privada desde el móvil (M12b).
+- ✅ **App contra el clúster** (emulador, HTTPS, 2026-12-12): los seis flujos del recorrido en vídeo.
+- **Manual (pendiente)**: lo mismo desde tu móvil; ingestar una playlist privada desde el móvil (M12b).
 
 ## M13 — Distribución
 

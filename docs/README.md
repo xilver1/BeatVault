@@ -26,7 +26,7 @@ For maintainers and contributors working on the application:
 ## Android app
 
 - **[Milestones and current status](android/milestones.md)** — what works today, what is left and
-  how each milestone is verified (Spanish). Start here.
+  how each milestone is verified (Spanish), with a video tour. Start here.
 - **[Technical design](android/technical-design.md)** — architecture, backend changes and
   phased plan for the native Android client (Spanish).
 - **[Visual design plan](android/visual-design-plan.md)** — how the visual design is defined
