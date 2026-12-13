@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Actualizado** | 2026-12-12 |
+| **Actualizado** | 2026-12-13 |
 | **Relación** | Desglosa las fases del [documento técnico §18](technical-design.md#18-plan-de-implementación-por-fases) en hitos pequeños, cada uno con criterios de aceptación comprobables |
 
-## Estado actual (2026-12-12)
+## Estado actual (2026-12-13)
 
 **La app funciona de principio a fin contra el clúster real, por HTTPS**, desde el emulador de
 Android. Falta probarla en un móvil de verdad y con tu biblioteca.
@@ -22,11 +22,12 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Ver los dispositivos con la sesión abierta y cerrarlos | ✅ Contra el clúster |
 | Exportar al USB: añadir, actualizar y quitar playlists | 🟡 Funciona en el emulador con un disco FAT (M8 y M9). Falta probarlo con un USB en un móvil y en rekordbox |
 | Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
-| Conectar tu cuenta de YouTube y ver tus playlists privadas | 🟡 Rehecho con el permiso de Google, como en la CLI; falta confirmarlo con una cuenta real |
+| Conectar tu cuenta de YouTube y ver tus playlists privadas | ✅ En tu móvil, con tu cuenta (2026-12-13) |
+| Ondas y beatgrid como los de rekordbox | ✅ Desplegado; comparado con 129 canciones (técnico §19.31). Las ya importadas se rehacen al volver a importar su playlist (§19.21) |
 | Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, lo siguiente |
 | Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
 
-Última verificación completa: app, 284 tests de 284; backend, 120 de 121. El que falla es un ejemplo
+Última verificación completa: app, 284 tests de 284; backend, 127 de 128. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
@@ -78,7 +79,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M10 | 3 | Tiempo real (WebSocket) | M3 | ⬜ |
 | M11 | 3 | Subida reanudable de hasta 2 GB | M10 | ⬜ |
 | **M12a** | 3 | **YouTube**: buscar, pegar o compartir un enlace y descargar | M4 | 🟡 Automático y emulador hechos, con YouTube real y contra el clúster; falta en tu móvil |
-| **M12b** | 3 | **YouTube**: playlists y cookies (retira Connect) | M12a | 🟡 Hecho; falta una cuenta real de YouTube |
+| **M12b** | 3 | **YouTube**: playlists y cookies (retira Connect) | M12a | ✅ Hecho, también en tu móvil con tu cuenta |
 | M13 | 4 | Distribución: release firmado, actualizador | M1 | ⬜ |
 | M14 | 5 | Pistas buscadas: base común para las fuentes nuevas | M12a | ⬜ |
 | **M15** | 5 | **Soulseek**: conexión, elección manual y verificación | M14 | ⬜ |
@@ -89,6 +90,11 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 **Orden recomendado** (tras M8): M9 → M19 → M20 → M14 → M15 → M16, e intercalar el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
+
+**Siguiente: M19.** Su primer paso es la muestra de rekordbox con cue points, que hay que exportar a mano a un USB:
+los análisis que rekordbox guarda en el PC no llevan ninguno.
+
+Aparte, en investigación: [pinchar con el móvil y una controladora](../dj/research.md). Necesita M19 y M20.
 
 ---
 
@@ -319,7 +325,7 @@ Diseño en técnico §11.1. Va después de M9 para no mezclar dos causas si algo
   (técnico §19.23).
 - Tabla de marcas por usuario y pista; `GET/PUT /tracks/{hash}/marks`; el export las aplica sobre el
   análisis. El BPM corregido llega también a la biblioteca, a `export.pdb` y a `exportLibrary.db`.
-- Fijar el cero de tiempo: app, análisis y rekordbox deben contar desde el mismo punto (técnico §19.24).
+- Fijar el cero de tiempo: análisis y rekordbox ya coinciden; falta la app (técnico §19.24).
 - **Rust**: cada etiqueta coincide con la muestra de rekordbox; el `.DAT` lleva A–C y el `.EXT` A–H; sin
   marcas, la salida es idéntica byte a byte a la de hoy; con el compás movido, la rejilla también cubre
   lo que hay antes.

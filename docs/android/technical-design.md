@@ -1278,11 +1278,10 @@ arreglarlos.
     y 4:20 a 48 kHz, lo normal en YouTube. Las ondas generales estiraban esa parte, y la de detalle
     empezaba con el silencio que faltaba al final, así que en el CDJ iba descuadrada. Ahora se
     calculan con la canción entera; las cortas salen idénticas, byte a byte.
-21. **Pendiente: volver a analizar las canciones largas ya guardadas.** Decidido el 2026-12-12 no
-    hacerlo aún. Hasta entonces sus exports llevan la onda mala; en la app, el gateway la recoloca y
-    deja plano lo que falta. Cada análisis lleva ahora una revisión (`bvault_analysis::REVISION`):
-    basta con encolar un trabajo `analysis` por pista y el worker rehará solo las afectadas. Después
-    hay que volver a exportar los USB.
+21. **Las canciones guardadas antes del 2026-12-13 llevan un análisis malo**, por los puntos 20 y 31. Decidido:
+    **no se reanaliza toda la biblioteca**, porque casi todo lo antiguo es de una cuenta en desuso. Cada canción se
+    rehace sola cuando alguien la vuelve a pedir (punto 32): al importar otra vez su playlist, desde la app o la
+    CLI, o con `POST /analyze`. Mientras tanto se usa la anterior. Después hay que volver a exportar los USB.
 22. ✅ **Las búsquedas esperaban a las descargas.** `yt-dlp-ingest` usaba los mismos dos hilos para
     ambas. Desde M12b, buscar y leer playlists tienen los suyos.
 23. **La escritura de cue points no sigue el formato de rekordbox** (`bvault-core/src/anlz.rs`). No
@@ -1291,13 +1290,15 @@ arreglarlos.
     bytes en vez de 56; `PCO2` declara mal su cabecera y el número de cues; los nombres van en UTF-8 en
     vez de UTF-16; memory y hot cues se mezclan; y el `.DAT` no los recibe. Los tests solo miran que la
     etiqueta exista. Se rehace en M19.
-24. **El análisis y el reproductor pueden contar el tiempo desde puntos distintos.** Un MP3 empieza con
-    un relleno del codificador: 1105 muestras, 23 ms, en una descarga real a 48 kHz. `symphonia` no lo
-    quita tal como se usa, y Media3 suele quitarlo. Falta medirlo en la app y saber qué hace rekordbox.
-    Hay que resolverlo antes de colocar cue points (M19).
-25. **El beatgrid supone que el primer golpe de la canción es el 1 del compás**, y no marca nada antes.
-    Si la canción empieza con una anacrusa, los compases salen corridos en el CDJ. Junto con el punto
-    12, es el motivo principal para poder corregir la rejilla a mano (M20).
+24. **El análisis y el reproductor cuentan el tiempo desde puntos distintos.** Medido el 2026-12-13 contra
+    los análisis de rekordbox de 48 canciones. rekordbox conserva el relleno inicial de un MP3 (1105
+    muestras, unos 23–25 ms), igual que `symphonia`. Además, si la cabecera del MP3 la firma `LAME`,
+    la cuenta como audio: otras 1152 muestras, 26 ms. Con `Lavc` (YouTube) o `Lame`, no. Se cumple en las
+    48. Desde la revisión 3 el análisis usa el tiempo de rekordbox. **Falta la app**: Media3 suele quitar
+    el relleno, así que M19 y M20 deben restarlo al dibujar la rejilla o colocar un cue.
+25. ✅ **El beatgrid suponía que el primer golpe es el 1 del compás.** Corregido en la revisión 3: el 1 se
+    busca donde cambia la música. Coincide con rekordbox en 86 de las 99 canciones con la rejilla en su
+    sitio. Las demás se corrigen a mano (M20).
 26. ✅ **Una exportación grande habría tumbado el `export-builder`.** Corregido en M7. Cargaba a la vez
     el análisis de todas las pistas: 206 MiB con 500 de cuatro minutos, y el pod tiene un límite de 100.
     Ahora las procesa de una en una (5 MiB). Medido en un PC de escritorio, no en el clúster.
@@ -1311,3 +1312,38 @@ arreglarlos.
     cuando todo está generado.
 30. **Reescribir `export.pdb` puede borrar el historial de reproducción** que un reproductor haya guardado
     en él. Sin confirmar: hace falta un CDJ.
+31. ✅ **El beatgrid se separaba de la música, y las ondas no eran las de rekordbox.** Corregido el 2026-12-13
+    (revisión 3), comparando con los análisis que hizo rekordbox de canciones presentes en el PC. El
+    tempo se medía con los primeros 30 segundos: un error del 0,1 % deja la rejilla fuera de sitio en
+    un par de minutos. Ahora se ajusta a la canción entera. Resultado:
+
+    | Contra rekordbox | Antes | Ahora |
+    |---|---|---|
+    | Rejilla a menos de 25 ms de principio a fin, canciones usadas para ajustar | 1 de 75 | 61 de 76 |
+    | Lo mismo, canciones **no** usadas para ajustar | 3 de 49 | 38 de 53 |
+    | Tempo con un error menor del 0,03 %, canciones no usadas | 8 de 49 | 50 de 53 |
+    | Altura de la onda de detalle, error medio sobre 31 | 4,5 | 1,1 |
+    | Color de la onda de detalle, error medio sobre 7 | 3,1 | 0,8 |
+
+    Las reglas de rekordbox, deducidas de sus archivos: la altura de `PWV5` y `PWV3` es 31 × pico²; la de
+    `PWV4`, 127 × pico, y las dos son absolutas, sin normalizar por canción; `PWAV` sigue el volumen medio; el color
+    compara el pico de tres bandas (hasta 200 Hz, 150–1500 Hz y desde 2500 Hz). Antes, medios y agudos
+    salían casi siempre a cero. La luminancia de `PWV4` y la blancura de `PWAV` son solo aproximadas, y
+    las ondas de tres bandas del CDJ-3000 (`PWV6` y `PWV7`) siguen sin parecerse lo bastante.
+    **Las canciones de tempo variable siguen sin rejilla buena**, y la música analizada es sobre todo
+    electrónica de 4×4: con otros géneros no está medido. Las canciones no están en el repositorio,
+    así que los tests usan audio sintético.
+32. ✅ **Volver a descargar una canción conservaba su análisis viejo.** Corregido el 2026-12-13. El `gateway`
+    solo miraba si había un análisis, no de qué versión. Por eso la corrección del punto 20 no llegaba a
+    las canciones que el servidor ya tenía: la onda quedaba plana a partir de 4:20–4:43. La versión
+    vive ahora en el almacén (`bvault_store::artifact::REVISION`) y todos preguntan lo mismo
+    (`is_current`). Al desplegar, **el `analysis-worker` va antes que el `gateway`**: uno viejo daría por
+    buenos los análisis anteriores. Importar de nuevo una playlist también rehace las canciones que no hace
+    falta descargar. Desplegado y comprobado en el clúster con una playlist de prueba.
+33. ✅ **Un MP3 con un solo trozo dañado no se podía analizar.** Corregido el 2026-12-13. Ahora ese trozo
+    cuenta como silencio y se sigue, como hace un reproductor.
+34. **Desplegar falla la mitad del día.** Visto el 2026-12-13: `ImagePullBackOff`, "authorization token has
+    expired". El permiso de ECR dura 12 horas y `ecr-secret` se renueva cada 24
+    (`bvault-manifests/apps/eso-consumer/eso-secrets.yaml`). También afectaría a un pod que se mueva a un nodo sin la
+    imagen. **Propuesto, sin hacer:** `refreshInterval: 8h`. Mientras tanto se renueva a mano:
+    `kubectl annotate externalsecret ecr-secret -n bvault-prod force-sync=$(date +%s) --overwrite`.

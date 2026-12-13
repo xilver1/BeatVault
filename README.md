@@ -114,6 +114,7 @@ changes go through `bvault-infra`, and the tailnet's own access policy is manage
 - **[docs/](docs)** — architecture, workflows, and technical deep-dives.
   - [Architecture & workflow](docs/user_architecture.md) — how ingestion and export work, with diagrams.
   - [Android app](docs/android/milestones.md) — status, milestones and design (Spanish).
+  - [DJing from the phone](docs/dj/research.md) — research, nothing built yet (Spanish).
   - [Crates](docs/technical_crates.md) · [Services](docs/technical_services.md) — internals.
 - Each submodule has its own README covering that layer in depth.
 
