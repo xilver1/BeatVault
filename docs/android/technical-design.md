@@ -297,7 +297,7 @@ con `kotlinx.serialization` (son pocos y así se controla la nulabilidad). La sp
 | ✅ M7 | `POST /exports` | Acepta contenido explícito (`playlists` con hashes + `track_ids`) y devuelve `skipped`; `Staging` lleva `hash` (xxh3) | Exportación acumulativa con ids estables y diff fiable (§10) |
 | ✅ M7 | `POST /exports/inspect` | Nuevo: lee un `export.pdb` existente | Adoptar USB sin `state.json` (§10.3) |
 | ✅ M7 | `GET /exports/{id}/manifest`, `/files/*` | Renuevan el TTL al usarse | Reanudación (§10.7) |
-| P1 | `POST /tracks/lookup` | Nuevo: metadatos de una lista de hashes | Mostrar qué hay en el USB (§10.3) |
+| ✅ M9 | `POST /tracks/lookup` | Nuevo: metadatos de una lista de hashes | Mostrar qué hay en el USB (§10.3) |
 | ✅ M4 | `GET /playlists/{id}/tracks` | Nuevo: pistas de una playlist con metadatos | Evitar N+1 peticiones |
 | ✅ M4 | `PATCH /playlists/{id}` | Nuevo: renombrar y cambiar la descripción | No existía |
 | ✅ M4 | `TrackView` | Añade `analysis_status` y `format` (`artist`, pendiente: hoy no se distingue el artista real del canal de YouTube) | Estado de análisis en la UI (§11) |
@@ -911,6 +911,11 @@ llegó a conectar.
 
 - La página de Google se abre en el navegador del móvil (Custom Tabs; Google no admite un WebView). La
   respuesta llega a un puerto de `127.0.0.1` que la app abre mientras espera, con `state` y PKCE.
+- **La app vuelve delante antes de cambiar la respuesta por el permiso.** Desde Android 15, una app que
+  lleva unos segundos detrás de otra se queda sin red: las peticiones fallan como si no hubiera Internet.
+  Comprobado en Android 16: a los 17 s detrás, `unknown host`; 1 s después de volver, funciona.
+- Los fallos de Google tienen sus propios errores (`GoogleUnreachable`, `Google`), con la causa técnica. Nunca
+  se muestran como fallos del servidor de BeatVault.
 - El permiso se guarda cifrado en el móvil y no pasa por el servidor. Se borra al desconectar, que también
   lo retira en Google, y al cerrar la sesión de BeatVault.
 - La app lee las playlists con la API de YouTube y pide las descargas al servidor, como siempre. Si la API
@@ -1122,7 +1127,9 @@ No hay ninguno disponible para probar. Los modelos a los que se apunta son el **
   posteriores: se siguen escribiendo, pero un fallo ahí no afecta a estos dos.
 - El [manual del CDJ-2000](https://docs.pioneerdj.com/Manuals/CDJ_2000_DRB1475_manual/?Page=4) lista MP3,
   AAC, WAV y AIFF. **FLAC no aparece**, así que el plan de exportación avisa de esas pistas. Lo que baja de
-  YouTube es MP3. Falta confirmar los formatos del XDJ-700.
+  YouTube es MP3. Del XDJ-700, su
+  [manual](https://docs.pioneerdj.com/Manuals/XDJ_700_DRI1271A_manual/?Page=5) lista los mismos cuatro; el
+  [anuncio de Pioneer](https://www.pioneerdj.com/en/news/2015/xdj-700/) añade ALAC y FLAC. Se avisa igual.
 - El CDJ-2000 tiene tres botones de hot cue (A–C), que son los que lleva el `.DAT`. El
   [XDJ-700](https://www.pioneerdj.com/en/product/player/xdj-700/black/specifications/) también admite hot
   cues; falta confirmar cuántos.
@@ -1177,11 +1184,11 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 
 - ✅ Servidor: hash en `Staging`, `POST /exports` con contenido explícito e ids, generador con
   ids explícitos, `POST /exports/inspect` y TTL por inactividad.
-- Servidor: `POST /tracks/lookup`.
+- ✅ Servidor: `POST /tracks/lookup`.
 - ✅ Motor en Kotlin (`:engine`): `state.json`, fusión (añadir / actualizar / mantener / quitar) y
   planificador.
 - ✅ App: vista previa, escritor SAF, worker de foreground y reanudación (M8).
-- App: actualizar y quitar por playlist, huérfanos y avisos de formato (M9).
+- ✅ App: actualizar y quitar por playlist, huérfanos y avisos de formato (M9).
 - **Prueba en rekordbox** antes de cerrar la fase, incluidos los huecos en los ids. En un CDJ real,
   cuando se pueda (§16.1).
 - Después: cue points y beatgrid editables (§11.1).

@@ -20,13 +20,13 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Buscar, pegar o compartir un enlace de YouTube y descargarlo | ✅ Contra el clúster, con YouTube real |
 | Reproducir música, con la pantalla apagada y desde los auriculares | ✅ Contra el clúster |
 | Ver los dispositivos con la sesión abierta y cerrarlos | ✅ Contra el clúster |
-| Exportar al USB | 🟡 Funciona en el emulador con un disco FAT (M8). Falta probarlo con un USB en un móvil y en rekordbox, y el resto de la pantalla (M9) |
+| Exportar al USB: añadir, actualizar y quitar playlists | 🟡 Funciona en el emulador con un disco FAT (M8 y M9). Falta probarlo con un USB en un móvil y en rekordbox |
 | Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | 🟡 Rehecho con el permiso de Google, como en la CLI; falta confirmarlo con una cuenta real |
-| Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, después de M9 |
+| Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, lo siguiente |
 | Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
 
-Última verificación completa: app, 269 tests de 269; backend, 119 de 120. El que falla es un ejemplo
+Última verificación completa: app, 284 tests de 284; backend, 120 de 121. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
@@ -71,7 +71,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M6 | 2 | Motor de exportación (Kotlin puro): `state.json`, fusión y planificador | M0 | ✅ Hecho |
 | M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | 🟡 Hecho y desplegado; falta abrir un USB en rekordbox |
 | M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | 🟡 Hecho, con el servidor desplegado; falta un USB de verdad en un móvil |
-| M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | ⬜ |
+| M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | 🟡 Falta rekordbox |
 | **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | ⬜ |
 | **M20** | 2 | **Cue points y beatgrid**: editor en la app | M5, M19 | ⬜ |
 | M21 | 2 | Traer al servidor los cue points puestos en el CDJ | M19 | ⬜ |
@@ -287,11 +287,23 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 
 ## M9 — Exportación de extremo a extremo
 
-- Backend: `POST /tracks/lookup`, para poner título a las pistas que figuran en `state.json`.
-- Pantallas: "Este USB", acciones por playlist, plan, transferencia y resultado.
-- **Robolectric**: el ViewModel recorre los estados (leyendo USB → plan → transfiriendo →
-  listo / error).
-- El plan avisa de las pistas en un formato que los modelos de referencia no leen (FLAC).
+- ✅ Backend: `POST /tracks/lookup`, para poner título a las pistas que figuran en `state.json`.
+  Desplegado y comprobado en el clúster (2026-12-13).
+- ✅ Pantallas: "En este USB", con cada playlist comparada con la de la cuenta y el espacio libre; actualizar
+  o quitar cada una, y "Actualizar todas"; plan, transferencia con el tiempo que queda, y resultado.
+- ✅ Al actualizar, la playlist toma también su nombre nuevo.
+- ✅ Borrar lo que ya no usa ninguna playlist, solo si se marca. Solo toca archivos con los nombres que pone
+  BeatVault: en `Contents/` puede haber música de otros programas.
+- ✅ **Robolectric**: la pantalla recorre los estados (leyendo USB → plan → transfiriendo → listo / error),
+  también con el USB desconectado a mitad de la limpieza.
+- ✅ El plan avisa de las pistas en un formato que los modelos de referencia no leen (FLAC), de las que no
+  están analizadas y de las que tienen cambios hechos en un reproductor, por su título.
+- ✅ **Corregido**: si se tiraba del USB mientras se medía el espacio libre, quedaba un temporal en la raíz.
+- ✅ **Emulador** (2026-12-13), con el backend local y un disco FAT: copiar dos playlists; cambiar una en la
+  cuenta (dos pistas nuevas, una menos y otro nombre), poner un cambio en un ANLZ y quitar la otra con
+  limpieza. Solo se copian las dos nuevas, el cambio se conserva, un archivo ajeno sigue ahí y el
+  `export.pdb` coincide con `state.json`, con huecos en los ids.
+- Un USB no puede quedarse sin ninguna playlist; para vaciarlo hay que formatearlo.
 - **Manual (bloqueante en rekordbox; en un CDJ cuando se pueda):** export inicial; añadir una playlist (la anterior
   sigue); actualizar una playlist con +/− pistas; quitar pistas (huecos en los ids); la carpeta
   `BVAULT/` no molesta; formas de onda y beat grid correctos. Cortar el USB a mitad y reanudar.
@@ -413,6 +425,10 @@ Pruebas:
   esta petición; permiso caducado o retirado; playlists de varias páginas, con vídeos borrados.
 - ✅ **Emulador** (2026-12-13): la página real de Google se abre para BeatVault; tras 45 s en el navegador,
   la respuesta cierra la pestaña y vuelve a la app. El inicio de sesión real no se ha podido probar.
+- **Corregido (2026-12-13)**: con una cuenta real fallaba al volver, con un "no se puede conectar con el
+  servidor" que era falso. La app hablaba con Google aún detrás del navegador, y Android 15 deja sin red a
+  las apps que no están delante. Ahora vuelve primero, y los errores de Google se muestran como tales
+  (técnico §12.2). Falta confirmarlo con una cuenta real.
 - ✅ **Rust (Postgres)**: un lote descarga solo lo que falta; las cookies entran pero no salen; las
   anónimas no cuentan como cuenta conectada.
 - ✅ **Reintentos** (bucle real del servicio con una cola simulada, 2026-12-12): un vídeo no
