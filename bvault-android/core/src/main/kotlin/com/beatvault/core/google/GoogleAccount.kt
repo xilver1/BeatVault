@@ -3,7 +3,7 @@ package com.beatvault.core.google
 import androidx.datastore.core.DataStore
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
-import com.beatvault.core.network.apiCall
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,16 +17,19 @@ import java.time.Clock
 import java.util.Base64
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** The user's permission to read their YouTube account, given on Google's own page. */
 interface GoogleAccount {
     suspend fun isConnected(): Boolean
 
     /**
-     * Asks for the permission: [open] gets the page to show in a browser, and this
-     * returns once the user has answered there. Cancelling it gives up.
+     * Asks for the permission: [open] gets the page to show in a browser, and
+     * [comeBack] is called once the user has answered there. It must return with the
+     * app in front: Android leaves the ones behind another without network, and Google
+     * has yet to be asked for what the answer is worth. Cancelling it gives up.
      */
-    suspend fun connect(open: (String) -> Unit): Outcome<Unit>
+    suspend fun connect(open: (String) -> Unit, comeBack: suspend () -> Unit): Outcome<Unit>
 
     /** Takes the permission back, also at Google if it can be reached. */
     suspend fun disconnect()
@@ -49,6 +52,7 @@ class BrowserGoogleAccount(
     private val doneText: String = "",
     private val clock: Clock = Clock.systemUTC(),
     private val patience: Duration = 10.minutes,
+    private val retryDelay: Duration = 1.seconds,
 ) : GoogleAccount {
     private class Access(val token: String, val until: Long)
 
@@ -59,7 +63,7 @@ class BrowserGoogleAccount(
 
     override suspend fun isConnected() = client != null && grant.data.first() != null
 
-    override suspend fun connect(open: (String) -> Unit): Outcome<Unit> {
+    override suspend fun connect(open: (String) -> Unit, comeBack: suspend () -> Unit): Outcome<Unit> {
         if (client == null) return Outcome.Failure(AppError.GoogleUnavailable)
         val state = secret()
         val verifier = secret()
@@ -69,18 +73,29 @@ class BrowserGoogleAccount(
             open(consentUrl(client, redirect, state, verifier).toString())
             withTimeoutOrNull(patience) { it.await { url -> url.queryParameter("state") == state } }
         }
+        comeBack()
         val code = answer?.queryParameter("code") ?: return Outcome.Failure(AppError.GoogleDenied)
-        return when (val token = apiCall { oauth.exchange(client.id, client.secret, code, verifier, redirect) }) {
-            // Google doesn't take its own answer: too late, or not for this question.
-            is Outcome.Failure -> if (token.error is AppError.BadRequest) Outcome.Failure(AppError.GoogleDenied) else token
+        return when (val token = persistently { oauth.exchange(client.id, client.secret, code, verifier, redirect) }) {
+            is Outcome.Failure -> token
             is Outcome.Success -> {
-                val refreshToken = token.value.refreshToken
-                if (refreshToken == null || SCOPE !in token.value.scope.split(' ')) return Outcome.Failure(AppError.GoogleDenied)
+                // The page lets the user untick it.
+                if (SCOPE !in token.value.scope.split(' ')) return Outcome.Failure(AppError.GoogleDenied)
+                val refreshToken = token.value.refreshToken ?: return Outcome.Failure(AppError.Google(200, "no refresh_token"))
                 grant.updateData { GoogleGrant(refreshToken) }
                 remember(token.value)
                 Outcome.Success(Unit)
             }
         }
+    }
+
+    /** The network may take a moment to be back after the app is. */
+    private suspend fun <T> persistently(call: suspend () -> T): Outcome<T> {
+        repeat(ATTEMPTS - 1) {
+            val result = googleCall(call)
+            if (result !is Outcome.Failure || result.error !is AppError.GoogleUnreachable) return result
+            delay(retryDelay)
+        }
+        return googleCall(call)
     }
 
     private fun consentUrl(client: GoogleClient, redirect: String, state: String, verifier: String): HttpUrl =
@@ -98,7 +113,7 @@ class BrowserGoogleAccount(
 
     override suspend fun disconnect() {
         val token = grant.data.first()?.refreshToken ?: return
-        apiCall { oauth.revoke(token) }
+        googleCall { oauth.revoke(token) }
         forget()
     }
 
@@ -118,8 +133,8 @@ class BrowserGoogleAccount(
                 is Outcome.Failure -> return token
                 is Outcome.Success -> token.value
             }
-            val result = apiCall { call("Bearer $token") }
-            if (result != Outcome.Failure(AppError.Unauthorized)) return result
+            val result = googleCall { call("Bearer $token") }
+            if (((result as? Outcome.Failure)?.error as? AppError.Google)?.code != 401) return result
             // Taken back before its time: a new one says whether for good.
             access = null
         }
@@ -130,10 +145,10 @@ class BrowserGoogleAccount(
         val kept = grant.data.first()
         if (client == null || kept == null) return Outcome.Failure(AppError.YouTubeSignIn)
         access?.takeIf { it.until > clock.millis() }?.let { return Outcome.Success(it.token) }
-        when (val token = apiCall { oauth.refresh(client.id, client.secret, kept.refreshToken) }) {
+        when (val token = googleCall { oauth.refresh(client.id, client.secret, kept.refreshToken) }) {
             is Outcome.Success -> Outcome.Success(remember(token.value))
             is Outcome.Failure -> {
-                if (token.error != AppError.BadRequest("invalid_grant")) return token
+                if ((token.error as? AppError.Google)?.detail != "invalid_grant") return token
                 forget()
                 Outcome.Failure(AppError.YouTubeSignIn)
             }
@@ -148,6 +163,7 @@ class BrowserGoogleAccount(
     private companion object {
         const val SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
         const val MARGIN_SECS = 60
+        const val ATTEMPTS = 8
         const val SECRET_BYTES = 32
 
         val base64: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()

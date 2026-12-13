@@ -40,9 +40,11 @@ class YouTubeViewModelTest {
         var answer = CompletableDeferred<Outcome<Unit>>()
 
         override suspend fun isConnected() = connected
-        override suspend fun connect(open: (String) -> Unit): Outcome<Unit> {
+        override suspend fun connect(open: (String) -> Unit, comeBack: suspend () -> Unit): Outcome<Unit> {
             open("https://google/permiso")
-            return answer.await().also { connected = it is Outcome.Success }
+            val result = answer.await()
+            comeBack()
+            return result.also { connected = it is Outcome.Success }
         }
         override suspend fun disconnect() { connected = false }
     }

@@ -24,7 +24,7 @@ class GoogleYouTube(
                 .map { YouTubePlaylist(it.snippet.title, playlistUrl(it.id), it.contentDetails.itemCount) }
         }
         // What Google says of an account that never used YouTube.
-        return if (found == Outcome.Failure(AppError.NotFound)) Outcome.Success(emptyList()) else found
+        return if (((found as? Outcome.Failure)?.error as? AppError.Google)?.code == 404) Outcome.Success(emptyList()) else found
     }
 
     /** Fails with [AppError.NotFound] if the user can't see it, or YouTube makes it up for each visitor. */

@@ -24,6 +24,12 @@ sealed interface AppError {
     /** The user closed Google's page, or didn't allow reading their playlists. */
     data object GoogleDenied : AppError
 
+    /** The phone got no answer from Google. [reason] is the technical one, to be told apart. */
+    data class GoogleUnreachable(val reason: String) : AppError
+
+    /** Google answered, but not what was asked. [detail] in its own words. */
+    data class Google(val code: Int, val detail: String) : AppError
+
     /** This build doesn't carry what Google knows the app by. */
     data object GoogleUnavailable : AppError
 

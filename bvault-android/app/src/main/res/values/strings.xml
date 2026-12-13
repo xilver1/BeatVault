@@ -287,6 +287,8 @@
     <string name="error_tls">El certificado del servidor no es de confianza. ¿Es la dirección correcta?</string>
     <string name="error_unauthorized">Usuario o contraseña incorrectos, o la sesión ha caducado.</string>
     <string name="error_google_denied">No se ha dado permiso para ver tus playlists.</string>
+    <string name="error_google_unreachable">El móvil no ha podido conectar con Google (%1$s). Tu servidor BeatVault no tiene que ver. Comprueba la conexión y prueba otra vez.</string>
+    <string name="error_google">Google no ha aceptado la petición (%1$s).</string>
     <string name="error_google_unavailable">Esta versión de la app se ha generado sin el acceso a Google.</string>
     <string name="error_youtube_sign_in">YouTube pide iniciar sesión. Conecta tu cuenta.</string>
     <string name="error_not_found">No encontrado.</string>

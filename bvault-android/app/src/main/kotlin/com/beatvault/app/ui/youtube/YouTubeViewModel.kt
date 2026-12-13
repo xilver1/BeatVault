@@ -91,14 +91,18 @@ class YouTubeViewModel @Inject constructor(
     // ---- permission
 
     fun onConnect() = work {
-        val result = google.connect {
-            lastPage = it
-            _page.value = it
-            _state.value = YouTubeUiState.Asking
-        }
-        _page.value = null
-        if (_state.value == YouTubeUiState.Asking) app.show()
-        _state.value = YouTubeUiState.Loading
+        val result = google.connect(
+            open = {
+                lastPage = it
+                _page.value = it
+                _state.value = YouTubeUiState.Asking
+            },
+            comeBack = {
+                _page.value = null
+                _state.value = YouTubeUiState.Loading
+                app.show()
+            },
+        )
         if (result is Outcome.Failure) _message.value = UiMessage.Failed(result.error)
         _state.value = read()
         if (result is Outcome.Success && _state.value is YouTubeUiState.Connected) _message.value = UiMessage.YouTubeConnected

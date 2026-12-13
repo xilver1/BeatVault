@@ -17,6 +17,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -80,23 +81,23 @@ class GoogleAccountTest {
     }
     private val endpoints get() = GoogleEndpoints(google.url("/consent"), google.url("/"), google.url("/"))
     private fun account(client: GoogleClient? = GoogleClient("id", "s"), patience: kotlin.time.Duration = 1.minutes) =
-        BrowserGoogleAccount(client, grant, http, endpoints, "Vuelve", clock, patience)
+        BrowserGoogleAccount(client, grant, http, endpoints, "Vuelve", clock, patience, retryDelay = 1.milliseconds)
 
     private fun visit(url: HttpUrl): Pair<Int, String> =
         http.newCall(Request.Builder().url(url).build()).execute().use { it.code to it.body.string() }
 
     /** A browser in which the user answers [answer] on Google's page. */
-    private suspend fun BrowserGoogleAccount.connectAnswering(answer: (HttpUrl, HttpUrl.Builder) -> Unit): Outcome<Unit> {
+    private suspend fun BrowserGoogleAccount.connectAnswering(comeBack: suspend () -> Unit = {}, answer: (HttpUrl, HttpUrl.Builder) -> Unit): Outcome<Unit> {
         val browser = CompletableDeferred<Pair<Int, String>>()
         val result = withTimeout(20_000) {
-            connect { page ->
+            connect(comeBack = comeBack, open = { page ->
                 Thread {
                     val url = page.toHttpUrl()
                     val back = url.queryParameter("redirect_uri")!!.toHttpUrl().newBuilder().addQueryParameter("state", url.queryParameter("state"))
                     answer(url, back)
                     browser.complete(visit(back.build()))
                 }.start()
-            }
+            })
         }
         val (code, text) = browser.await()
         assertEquals(200, code)
@@ -139,8 +140,47 @@ class GoogleAccountTest {
         assertEquals(Outcome.Failure(AppError.GoogleDenied), account.connectAnswering { _, back -> back.addQueryParameter("code", "c") })
         assertFalse("without the playlists it is no use", account.isConnected())
 
-        answers["/token"] = { json("""{"error":"invalid_grant"}""", 400) }
-        assertEquals(Outcome.Failure(AppError.GoogleDenied), account.connectAnswering { _, back -> back.addQueryParameter("code", "old") })
+    }
+
+    /**
+     * While the browser is in front, Android lets this app have no network. Asking
+     * Google at that moment failed on a real phone, and was blamed on the server.
+     */
+    @Test
+    fun googleIsOnlyAskedOnceTheAppIsBack() = runBlocking {
+        var inFront = false
+        var failures = 3 // the network takes a little longer than the app to be back
+        answers["/token"] = {
+            assertTrue("asked from behind the browser", inFront)
+            if (failures-- > 0) MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+            else json("""{"access_token":"a1","expires_in":3600,"refresh_token":"r1","scope":"$scope"}""")
+        }
+        val account = account()
+        assertEquals(Outcome.Success(Unit), account.connectAnswering(comeBack = { inFront = true }) { _, back -> back.addQueryParameter("code", "c") })
+        assertTrue(account.isConnected())
+    }
+
+    @Test
+    fun failuresOfGoogleAreToldAsSuch() = runBlocking {
+        suspend fun connect() = account().connectAnswering { _, back -> back.addQueryParameter("code", "c") }
+        answers["/token"] = { json("""{"error":"invalid_client","error_description":"Unauthorized"}""", 401) }
+        assertEquals(Outcome.Failure(AppError.Google(401, "invalid_client")), connect())
+        answers["/token"] = { json("<html>", 502) }
+        assertEquals(Outcome.Failure(AppError.Google(502, "")), connect())
+        answers["/token"] = { json("""{"hello":1}""") }
+        assertEquals(Outcome.Failure(AppError.Google(200, "MissingFieldException")), connect())
+
+        val off = google.url("/")
+        connected()
+        answers["/token"] = { json("""{"access_token":"a1","expires_in":3600}""") }
+        answers["/youtube/v3/playlists"] = { json("""{"error":{"code":403,"message":"YouTube Data API v3 is disabled"}}""", 403) }
+        assertEquals(Outcome.Failure(AppError.Google(403, "YouTube Data API v3 is disabled")), GoogleYouTube(account(), http, endpoints).myPlaylists())
+
+        google.close()
+        val nobody = GoogleEndpoints(off, off, off)
+        val alone = BrowserGoogleAccount(GoogleClient("id", "s"), grant, http, nobody, clock = clock)
+        val failure = GoogleYouTube(alone, http, nobody).myPlaylists() as Outcome.Failure
+        assertEquals(AppError.GoogleUnreachable("ConnectException"), failure.error)
     }
 
     @Test
@@ -160,13 +200,13 @@ class GoogleAccountTest {
     @Test
     fun givingUpClosesTheDoor() = runBlocking {
         val opened = CompletableDeferred<HttpUrl>()
-        val connecting = async(Dispatchers.Default) { account().connect { opened.complete(it.toHttpUrl()) } }
+        val connecting = async(Dispatchers.Default) { account().connect({ opened.complete(it.toHttpUrl()) }, {}) }
         val port = opened.await().queryParameter("redirect_uri")!!.toHttpUrl().port
         withTimeout(3_000) { connecting.cancelAndJoin() }
         assertTrue(runCatching { Socket("127.0.0.1", port).close() }.exceptionOrNull() is ConnectException)
 
-        assertEquals("nobody came back", Outcome.Failure(AppError.GoogleDenied), account(patience = 50.milliseconds).connect {})
-        assertEquals(Outcome.Failure(AppError.GoogleUnavailable), account(client = null).connect { error("nothing to open") })
+        assertEquals("nobody came back", Outcome.Failure(AppError.GoogleDenied), account(patience = 50.milliseconds).connect({}, {}))
+        assertEquals(Outcome.Failure(AppError.GoogleUnavailable), account(client = null).connect({ error("nothing to open") }, {}))
     }
 
     private fun playlists(vararg items: String, next: String? = null) =
