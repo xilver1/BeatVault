@@ -7,8 +7,8 @@
 Then build and install the debug app (Android Studio, or `gradlew installDebug`)
 and sign in to https://10.0.2.2:8443 as demo / beatvault.
 
-It starts Postgres (Docker), the gateway and the analysis worker, and puts a TLS
-proxy in front, because the app only speaks HTTPS. The first run creates a
+It starts Postgres (Docker), the gateway, the analysis worker and the export
+builder, and puts a TLS proxy in front, because the app only speaks HTTPS. The first run creates a
 throwaway CA and a library of synthetic tracks, and everything it generates lives
 in dev/.local (not versioned). Debug builds made after that trust this CA;
 release builds never do.
@@ -17,7 +17,8 @@ release builds never do.
 deployed. It searches and downloads from YouTube for real, from this PC's address.
 Building its image takes a few minutes the first time.
 
-Needs Docker, cargo, ffmpeg and openssl.
+Needs Docker, cargo, ffmpeg and openssl. On Windows, also Strawberry Perl, with
+OPENSSL_SRC_PERL set to its perl.exe if Git's comes first in PATH.
 """
 
 import argparse
@@ -25,6 +26,7 @@ import asyncio
 import http.client
 import json
 import os
+import re
 import secrets
 import shutil
 import ssl
@@ -46,6 +48,7 @@ EMULATOR_HOST = "10.0.2.2"  # how the emulator sees this PC
 TLS_PORT = 8443
 GATEWAY_PORT = 18080
 WORKER_PORT = 18090
+EXPORTS_PORT = 18092
 POSTGRES_PORT = 55433
 POSTGRES = "bvault-local-pg"
 YTDLP_PORT = 18091
@@ -161,7 +164,8 @@ def stop_youtube():
 
 
 def start_services(internal_key):
-    run("cargo", "build", "--release", "-p", "bvault-gateway", "-p", "bvault-analysis-worker", cwd=BACKEND)
+    run("cargo", "build", "--release", "-p", "bvault-gateway", "-p", "bvault-analysis-worker",
+        "-p", "bvault-export-builder", cwd=BACKEND)
     (DATA / "raw").mkdir(parents=True, exist_ok=True)
     (DATA / "artifacts").mkdir(parents=True, exist_ok=True)
     env = os.environ | {
@@ -177,14 +181,15 @@ def start_services(internal_key):
         "YT_DLP_SERVICE_URL": f"http://127.0.0.1:{YTDLP_PORT}",
     }
 
-    def spawn(name):
+    def spawn(name, **extra):
         with open(LOCAL / f"{name}.log", "w", encoding="utf-8") as log:
             return subprocess.Popen([shutil.which(name, path=str(BACKEND / "target" / "release"))],
-                                    env=env, stdout=log, stderr=subprocess.STDOUT)
+                                    env=env | extra, stdout=log, stderr=subprocess.STDOUT)
 
     services = [spawn("gateway")]
     wait_for("The gateway", lambda: up(GATEWAY + "/health"))  # it creates the schema the worker needs
     services.append(spawn("analysis-worker"))
+    services.append(spawn("export-builder", BIND_ADDR=f"127.0.0.1:{EXPORTS_PORT}", STAGING_ROOT=str(DATA / "staging")))
     return services
 
 
@@ -270,8 +275,14 @@ async def serve_tls():
 
     async def handle(reader, writer):
         try:
-            upstream_reader, upstream_writer = await asyncio.open_connection("127.0.0.1", GATEWAY_PORT)
-        except OSError:
+            # One request per connection, so that its path can decide where it goes, as the ingress does.
+            head = await reader.readuntil(b"\r\n\r\n")
+            first, rest = head.split(b"\r\n", 1)
+            port = EXPORTS_PORT if first.split(b" ")[1].startswith(b"/exports") else GATEWAY_PORT
+            upstream_reader, upstream_writer = await asyncio.open_connection("127.0.0.1", port)
+            rest = re.sub(rb"(?i)^connection:.*\r\n", b"", rest, flags=re.M)
+            upstream_writer.write(first + b"\r\nConnection: close\r\n" + rest)
+        except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
             writer.close()
             return
         await asyncio.gather(pump(reader, upstream_writer), pump(upstream_reader, writer))

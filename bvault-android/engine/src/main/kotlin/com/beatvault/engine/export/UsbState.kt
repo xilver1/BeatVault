@@ -37,7 +37,12 @@ data class UsbPlaylist(
 )
 
 @Serializable
-data class FileRecord(val size: Long, val hash: String? = null)
+data class FileRecord(
+    val size: Long,
+    val hash: String? = null,
+    /** Modification time as the stick reported it right after writing the file. */
+    val modified: Long? = null,
+)
 
 object UsbStateCodec {
     private val json = Json {

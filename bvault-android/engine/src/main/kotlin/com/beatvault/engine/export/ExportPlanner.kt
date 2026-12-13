@@ -24,14 +24,16 @@ object ExportPlanner {
         val deepVerifyAudio: Boolean = false,
         /** Delete audio/ANLZ that nothing references any more. */
         val removeOrphans: Boolean = false,
+        /** Replace analyses a player has changed since the last export, e.g. by saving a cue. */
+        val overwriteChangedOutside: Boolean = false,
     )
 
     enum class Kind { Add, Rewrite, Skip, Delete }
 
     enum class Reason {
         Missing, SizeDiffers, ContentDiffers, NoServerHash, Unreadable,
-        SameName, VerifiedHash, RecordedInState,
-        LeftoverTemp, Orphan,
+        SameName, VerifiedHash, RecordedInState, ChangedOutside,
+        LeftoverTemp, Orphan, Obsolete,
     }
 
     data class Step(
@@ -52,6 +54,8 @@ object ExportPlanner {
         val freeBytes: Long,
         val orphans: List<String>,
         val orphanBytes: Long,
+        /** Analyses somebody else has changed since the last export, kept or not. */
+        val changedOutside: List<String>,
     ) {
         val fits: Boolean get() = bytesRequired <= freeBytes
         val freeAfter: Long
@@ -67,7 +71,16 @@ object ExportPlanner {
         verifier: FileVerifier,
         options: Options = Options(),
     ): Plan {
-        val decided = manifest.entries.map { decide(it, listing[it.usbPath], state, verifier, options) }
+        val changedOutside = mutableListOf<String>()
+        val decided = manifest.entries.map { e ->
+            // A leftover means that replacing this file was already decided, and cut short.
+            val interrupted = e.usbPath + UsbLayout.TMP_SUFFIX in listing
+            val step = decide(e, listing[e.usbPath], state, verifier, options)
+            val record = state?.files?.get(e.usbPath)
+            if (interrupted || !changedOutside(step, listing[e.usbPath], record, verifier)) return@map step
+            changedOutside += e.usbPath
+            if (options.overwriteChangedOutside) step else step.copy(kind = Kind.Skip, reason = Reason.ChangedOutside, bytes = 0)
+        }
 
         val wanted = manifest.entries.mapTo(HashSet()) { it.usbPath }
         val temps = listing.filterKeys { it.endsWith(UsbLayout.TMP_SUFFIX) }
@@ -78,6 +91,11 @@ object ExportPlanner {
         val orphanSteps = if (options.removeOrphans) {
             orphanFiles.map { (path, f) -> Step(path, Kind.Delete, Reason.Orphan, f.size) }.sortedBy { it.path }
         } else emptyList()
+
+        // Named after the content, so each export leaves the previous one behind.
+        val obsolete = state?.files.orEmpty().keys
+            .filter { it.startsWith(UsbLayout.DEVICE_LIBRARY_BACKUP) && it !in wanted && it in listing }
+            .map { Step(it, Kind.Delete, Reason.Obsolete, listing.getValue(it).size) }
 
         val writes = decided.filter { it.kind == Kind.Add || it.kind == Kind.Rewrite }
         val bytesToWrite = writes.sumOf { it.bytes }
@@ -92,12 +110,13 @@ object ExportPlanner {
         val required = maxOf(0, growth + headroom - freedByTemps)
 
         return Plan(
-            steps = temps + decided.sortedWith(compareBy({ writeRank(it.path) }, { it.path })) + orphanSteps,
+            steps = temps + decided.sortedWith(compareBy({ writeRank(it.path) }, { it.path })) + obsolete + orphanSteps,
             bytesToWrite = bytesToWrite,
             bytesRequired = required,
             freeBytes = freeBytes,
             orphans = orphanFiles.keys.sorted(),
             orphanBytes = orphanFiles.values.sumOf { it.size },
+            changedOutside = changedOutside,
         )
     }
 
@@ -137,15 +156,19 @@ object ExportPlanner {
         }
     }
 
+    /** Whether [step] would replace an analysis that is no longer the one we wrote. */
+    private fun changedOutside(step: Step, onUsb: UsbFile?, record: FileRecord?, verifier: FileVerifier): Boolean {
+        if (step.kind != Kind.Rewrite || step.reason == Reason.Unreadable || !step.path.startsWith(UsbLayout.ANLZ)) return false
+        if (onUsb == null || record?.hash == null) return false
+        return onUsb.size != record.size || verifier.fullHash(step.path).let { it != null && it != record.hash }
+    }
+
     /** state.json says we wrote exactly this file and it has not been touched since. */
     private fun recordedUnchanged(e: ManifestEntry, expected: String, onUsb: UsbFile, state: UsbState?): Boolean {
         val record = state?.files?.get(e.usbPath) ?: return false
         if (record.size != e.size || record.hash != expected) return false
-        val modified = onUsb.lastModifiedMillis ?: return false
-        val exportedAt = runCatching { java.time.Instant.parse(state.exportedAt).toEpochMilli() }.getOrNull()
-            ?: return false
-        // FAT timestamps have 2 s resolution.
-        return modified <= exportedAt + 2_000
+        // The same time, not an earlier one: a player's clock may well be wrong.
+        return record.modified != null && record.modified == onUsb.lastModifiedMillis
     }
 
     /** Write order: audio first, the PDB last — it is the commit point the CDJ reads. */

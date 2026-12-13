@@ -26,6 +26,7 @@ import com.beatvault.app.ui.account.DevicesRoute
 import com.beatvault.app.ui.add.AddRoute
 import com.beatvault.app.ui.components.BvBottomBar
 import com.beatvault.app.ui.components.BvTab
+import com.beatvault.app.ui.export.ExportRoute
 import com.beatvault.app.ui.library.LibraryRoute
 import com.beatvault.app.ui.login.LoginRoute
 import com.beatvault.app.ui.player.MiniPlayer
@@ -48,6 +49,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object PlayerDestination
 @Serializable data object DevicesDestination
 @Serializable data object YouTubeDestination
+@Serializable data object ExportDestination
 
 @Composable
 fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
@@ -123,6 +125,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         composable<PlaylistsDestination> {
             PlaylistsRoute(
                 onOpen = { navController.navigate(PlaylistDestination(it)) { launchSingleTop = true } },
+                onExport = { navController.navigate(ExportDestination) { launchSingleTop = true } },
                 bottomBar = { bottomBar(BvTab.Playlists) },
                 accountMenu = accountMenu,
             )
@@ -149,6 +152,9 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         }
         composable<YouTubeDestination> {
             YouTubeRoute(onBack = { navController.popBackStack<YouTubeDestination>(inclusive = true) }, bottomBar = player)
+        }
+        composable<ExportDestination> {
+            ExportRoute(onBack = { navController.popBackStack<ExportDestination>(inclusive = true) }, bottomBar = player)
         }
         composable<PlayerDestination>(
             enterTransition = { slideInVertically { it } },

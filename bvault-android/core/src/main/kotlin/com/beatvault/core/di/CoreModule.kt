@@ -2,6 +2,7 @@ package com.beatvault.core.di
 
 import android.content.Context
 import android.os.Build
+import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.dataStoreFile
@@ -10,6 +11,10 @@ import com.beatvault.core.auth.AuthRepository
 import com.beatvault.core.auth.AuthService
 import com.beatvault.core.auth.Devices
 import com.beatvault.core.auth.ServerDevices
+import com.beatvault.core.export.Exports
+import com.beatvault.core.export.FileExportJobStore
+import com.beatvault.core.export.SafUsbFileSystem
+import com.beatvault.core.export.UsbExports
 import com.beatvault.core.library.CachedLibraryRepository
 import com.beatvault.core.library.CachedPlaylistRepository
 import com.beatvault.core.library.LibraryCache
@@ -118,6 +123,18 @@ object CoreModule {
 
     @Provides @Singleton
     fun waveforms(api: SessionApi): Waveforms = ServerWaveforms(api)
+
+    @Provides @Singleton
+    fun usbExports(@ApplicationContext context: Context, api: SessionApi, sessions: SessionManager): UsbExports = UsbExports(
+        api = api,
+        sessions = sessions,
+        jobs = FileExportJobStore(context.filesDir.resolve("export_job.json")),
+        appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty(),
+        usbAt = { SafUsbFileSystem(context.contentResolver, it.toUri()) },
+    )
+
+    @Provides
+    fun exports(exports: UsbExports): Exports = exports
 
     @Provides @Singleton
     fun libraryCache(@ApplicationContext context: Context): LibraryCache =

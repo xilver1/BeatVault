@@ -38,6 +38,7 @@ sealed interface Source {
 object UsbLayout {
     const val CONTENTS = "Contents/"
     const val ANLZ = "PIONEER/USBANLZ/"
+    const val DEVICE_LIBRARY_BACKUP = "PIONEER/DeviceLibBackup/"
     const val EXPORT_PDB = "PIONEER/rekordbox/export.pdb"
     const val STATE = "BVAULT/state.json"
     const val STATE_PENDING = "BVAULT/state.json.pending"

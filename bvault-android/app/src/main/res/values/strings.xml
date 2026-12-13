@@ -188,6 +188,83 @@
         <item quantity="other">%1$d pistas quitadas</item>
     </plurals>
 
+    <string name="export_title">Exportar a un USB</string>
+    <string name="export_no_usb">Conecta un USB</string>
+    <string name="export_wrong_place">Eso no es la raíz de un USB</string>
+    <string name="export_no_usb_body">Enchúfalo al móvil, con un adaptador si hace falta, y elígelo entero, no una de sus carpetas. Para un CDJ tiene que estar en formato FAT32.</string>
+    <string name="export_pick_usb">Elegir el USB</string>
+    <string name="export_pick_other_usb">Elegir otro USB</string>
+    <string name="export_usb_empty">Este USB aún no tiene música de BeatVault.</string>
+    <string name="export_usb_has">En este USB: %1$s</string>
+    <string name="export_choose">Elige qué playlists añadir o actualizar. Las demás del USB se quedan como están.</string>
+    <string name="export_already_there">ya en el USB</string>
+    <plurals name="export_prepare">
+        <item quantity="one">Preparar %1$d playlist</item>
+        <item quantity="many">Preparar %1$d playlists</item>
+        <item quantity="other">Preparar %1$d playlists</item>
+    </plurals>
+    <string name="export_preparing">Preparando…</string>
+    <string name="export_preparing_count">Preparando %1$d de %2$d</string>
+    <plurals name="export_new_tracks">
+        <item quantity="one">Se copiará %1$d pista (%2$s)</item>
+        <item quantity="many">Se copiarán %1$d pistas (%2$s)</item>
+        <item quantity="other">Se copiarán %1$d pistas (%2$s)</item>
+    </plurals>
+    <string name="export_nothing_new">Todas las pistas están ya en el USB. Solo se actualizarán las listas.</string>
+    <plurals name="export_known_tracks">
+        <item quantity="one">%1$d pista ya está en el USB y no se vuelve a copiar.</item>
+        <item quantity="many">%1$d pistas ya están en el USB y no se vuelven a copiar.</item>
+        <item quantity="other">%1$d pistas ya están en el USB y no se vuelven a copiar.</item>
+    </plurals>
+    <plurals name="export_not_analyzed">
+        <item quantity="one">%1$d pista se queda fuera porque aún no está analizada.</item>
+        <item quantity="many">%1$d pistas se quedan fuera porque aún no están analizadas.</item>
+        <item quantity="other">%1$d pistas se quedan fuera porque aún no están analizadas.</item>
+    </plurals>
+    <plurals name="export_not_in_library">
+        <item quantity="one">%1$d pista del USB ya no está en tu biblioteca y saldrá de sus listas.</item>
+        <item quantity="many">%1$d pistas del USB ya no están en tu biblioteca y saldrán de sus listas.</item>
+        <item quantity="other">%1$d pistas del USB ya no están en tu biblioteca y saldrán de sus listas.</item>
+    </plurals>
+    <string name="export_replace_changed">Sustituir los cambios hechos en un reproductor</string>
+    <plurals name="export_changed_on_player">
+        <item quantity="one">%1$d pista tiene cambios, como cue points, que no puso BeatVault. Si no lo marcas, se conservan.</item>
+        <item quantity="many">%1$d pistas tienen cambios, como cue points, que no puso BeatVault. Si no lo marcas, se conservan.</item>
+        <item quantity="other">%1$d pistas tienen cambios, como cue points, que no puso BeatVault. Si no lo marcas, se conservan.</item>
+    </plurals>
+    <string name="export_no_space">No cabe: faltan %1$s. Libera espacio en el USB o elige menos playlists.</string>
+    <string name="export_copy">Copiar al USB</string>
+    <string name="export_copying">Copiando al USB</string>
+    <string name="export_checking">Comprobando qué falta…</string>
+    <string name="export_progress">%1$s de %2$s</string>
+    <string name="export_keep_plugged">Puedes usar el móvil o bloquearlo, pero no desconectes el USB.</string>
+    <string name="export_waiting_usb">Vuelve a conectar el USB</string>
+    <string name="export_waiting_network">Esperando al servidor</string>
+    <string name="export_waiting_body">La copia sigue sola en cuanto vuelva. No se ha perdido nada.</string>
+    <string name="export_stopped">La copia no ha terminado</string>
+    <string name="export_interrupted">Se interrumpió antes de acabar.</string>
+    <string name="export_resumable">Puedes continuar donde se quedó. Hasta entonces, el USB conserva las listas que tenía.</string>
+    <string name="export_resume">Continuar</string>
+    <string name="export_discard">Dejarlo así</string>
+    <string name="export_done">USB listo</string>
+    <string name="export_done_body">Expúlsalo desde la notificación de Android antes de desconectarlo.</string>
+    <string name="export_close">Hecho</string>
+    <string name="export_cannot">No se puede exportar</string>
+    <string name="export_usb_gone">No se encuentra el USB</string>
+    <string name="export_usb_gone_body">Comprueba que está bien conectado. Si lo has formateado o es otro, elígelo de nuevo.</string>
+    <string name="export_usb_in_use">Este USB ya tiene otra biblioteca</string>
+    <string name="export_usb_full">El USB está lleno.</string>
+    <string name="export_foreign_library">La música de este USB no la puso BeatVault, y exportar la borraría del reproductor. Usa otro USB.</string>
+    <string name="export_other_account">Lo preparó otra cuenta de BeatVault. Usa otro USB.</string>
+    <string name="export_newer_app">Lo preparó una versión más nueva de la app. Actualízala para usarlo.</string>
+    <string name="export_nothing">Ninguna de esas pistas se puede exportar todavía.</string>
+    <string name="export_build_failed">El servidor no ha podido preparar la exportación. Inténtalo de nuevo más tarde.</string>
+    <plurals name="export_files_failed">
+        <item quantity="one">%1$d archivo no se ha podido descargar.</item>
+        <item quantity="many">Al menos %1$d archivos no se han podido descargar.</item>
+        <item quantity="other">Al menos %1$d archivos no se han podido descargar.</item>
+    </plurals>
+
     <string name="error_title">No se ha podido cargar</string>
     <string name="stale_title">Mostrando la última copia guardada</string>
 

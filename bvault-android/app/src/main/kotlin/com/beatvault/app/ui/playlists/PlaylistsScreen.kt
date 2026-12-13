@@ -29,6 +29,7 @@ import com.beatvault.app.ui.common.UiMessageEffect
 import com.beatvault.app.ui.components.BvActionButton
 import com.beatvault.app.ui.components.BvEmptyState
 import com.beatvault.app.ui.components.BvErrorState
+import com.beatvault.app.ui.components.BvIconButton
 import com.beatvault.app.ui.components.BvLoading
 import com.beatvault.app.ui.components.BvPlaylistCard
 import com.beatvault.app.ui.components.BvPlaylistNameDialog
@@ -39,6 +40,7 @@ import com.beatvault.core.library.Playlist
 @Composable
 fun PlaylistsRoute(
     onOpen: (String) -> Unit,
+    onExport: () -> Unit,
     bottomBar: @Composable () -> Unit,
     accountMenu: @Composable () -> Unit,
     viewModel: PlaylistsViewModel = hiltViewModel(),
@@ -56,6 +58,7 @@ fun PlaylistsRoute(
         onOpen = onOpen,
         onCreate = viewModel::onCreate,
         onRefresh = viewModel::onRefresh,
+        onExport = onExport,
         snackbar = snackbar,
         bottomBar = bottomBar,
         accountMenu = accountMenu,
@@ -69,13 +72,22 @@ fun PlaylistsScreen(
     onOpen: (String) -> Unit,
     onCreate: (String) -> Unit,
     onRefresh: () -> Unit,
+    onExport: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     bottomBar: @Composable () -> Unit = {},
     accountMenu: @Composable () -> Unit = {},
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.playlists_title)) }, actions = { accountMenu() }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.playlists_title)) },
+                actions = {
+                    BvIconButton(R.drawable.ic_usb, stringResource(R.string.export_title), onExport)
+                    accountMenu()
+                },
+            )
+        },
         bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {

@@ -92,25 +92,72 @@ class ExportPlannerTest {
 
     @Test
     fun renderedFileRecordedInStateIsSkippedWithoutReading() {
-        val exportedAt = "2026-12-01T20:00:00Z"
-        val at = java.time.Instant.parse(exportedAt).toEpochMilli()
-        val st = state(emptyList(), files = mapOf(anlz.usbPath to FileRecord(anlz.size, "00000000000000a3")), exportedAt = exportedAt)
+        val st = state(emptyList(), files = mapOf(anlz.usbPath to FileRecord(anlz.size, "00000000000000a3", 60_000)))
         val fake = Fake(full = matchingHashes)
-        val listing = upToDate + (anlz.usbPath to UsbFile(anlz.size, at - 60_000))
+        val listing = upToDate + (anlz.usbPath to UsbFile(anlz.size, 60_000))
         val p = plan(listing, fake, state = st)
         assertEquals(Reason.RecordedInState, p.step(anlz.usbPath).reason)
         assertFalse(anlz.usbPath in fake.reads)
     }
 
     @Test
-    fun recordedFileTouchedAfterExportIsReadAgain() {
-        val exportedAt = "2026-12-01T20:00:00Z"
-        val at = java.time.Instant.parse(exportedAt).toEpochMilli()
-        val st = state(emptyList(), files = mapOf(anlz.usbPath to FileRecord(anlz.size, "00000000000000a3")), exportedAt = exportedAt)
-        val fake = Fake(full = matchingHashes)
-        val p = plan(upToDate + (anlz.usbPath to UsbFile(anlz.size, at + 3_600_000)), fake, state = st)
-        assertEquals(Reason.VerifiedHash, p.step(anlz.usbPath).reason)
-        assertTrue(anlz.usbPath in fake.reads)
+    fun recordedFileWithAnotherTimeIsReadAgain() {
+        val st = state(emptyList(), files = mapOf(anlz.usbPath to FileRecord(anlz.size, "00000000000000a3", 60_000)))
+        // Also an earlier one: players without a clock write whatever they have.
+        for (modified in listOf(0L, 90_000L)) {
+            val fake = Fake(full = matchingHashes)
+            val p = plan(upToDate + (anlz.usbPath to UsbFile(anlz.size, modified)), fake, state = st)
+            assertEquals(Reason.VerifiedHash, p.step(anlz.usbPath).reason)
+            assertTrue(anlz.usbPath in fake.reads)
+        }
+    }
+
+    @Test
+    fun analysisChangedByAPlayerIsKeptUnlessToldOtherwise() {
+        val st = state(emptyList(), files = mapOf(anlz.usbPath to FileRecord(anlz.size, "00000000000000a3", 1)))
+        val sameSize = upToDate to Fake(full = matchingHashes + (anlz.usbPath to "00000000000000ff"))
+        val grown = upToDate + (anlz.usbPath to UsbFile(anlz.size + 40, 0)) to Fake(full = matchingHashes)
+        for ((listing, fake) in listOf(sameSize, grown)) {
+            val kept = plan(listing, fake, state = st)
+            assertEquals(listOf(anlz.usbPath), kept.changedOutside)
+            assertEquals(Kind.Skip, kept.step(anlz.usbPath).kind)
+            assertEquals(Reason.ChangedOutside, kept.step(anlz.usbPath).reason)
+            assertEquals(0, kept.bytesToWrite)
+
+            val replaced = plan(listing, fake, state = st, options = ExportPlanner.Options(overwriteChangedOutside = true))
+            assertEquals(listOf(anlz.usbPath), replaced.changedOutside)
+            assertEquals(Kind.Rewrite, replaced.step(anlz.usbPath).kind)
+        }
+    }
+
+    @Test
+    fun ourOwnOldAnalysisIsReplacedWithoutAsking() {
+        val st = state(emptyList(), files = mapOf(anlz.usbPath to FileRecord(anlz.size, "00000000000000ee", 1)))
+        val p = plan(upToDate, Fake(full = matchingHashes + (anlz.usbPath to "00000000000000ee")), state = st)
+        assertEquals(Kind.Rewrite, p.step(anlz.usbPath).kind)
+        assertTrue(p.changedOutside.isEmpty())
+    }
+
+    @Test
+    fun analysisWeWereReplacingWhenInterruptedIsNotTakenForAChange() {
+        val st = state(emptyList(), files = mapOf(anlz.usbPath to FileRecord(anlz.size, "00000000000000ee", 1)))
+        val listing = upToDate + mapOf(
+            anlz.usbPath to UsbFile(10, 5),
+            anlz.usbPath + UsbLayout.TMP_SUFFIX to UsbFile(anlz.size, 5),
+        )
+        val p = plan(listing, state = st)
+        assertEquals(Kind.Rewrite, p.step(anlz.usbPath).kind)
+        assertTrue(p.changedOutside.isEmpty())
+    }
+
+    @Test
+    fun theBackupOfThePreviousExportIsDeletedButNotOneOfSomebodyElse() {
+        val old = "PIONEER/DeviceLibBackup/rbDevLibBaInfo_1.json"
+        val notOurs = "PIONEER/DeviceLibBackup/rbDevLibBaInfo_2.json"
+        val st = state(emptyList(), files = mapOf(old to FileRecord(60)))
+        val p = plan(upToDate + mapOf(old to UsbFile(60), notOurs to UsbFile(60)), state = st)
+        assertEquals(listOf(old), p.of(Kind.Delete).map { it.path })
+        assertEquals("after the new database is in place", old, p.steps.last().path)
     }
 
     @Test

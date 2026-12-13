@@ -1,5 +1,6 @@
 package com.beatvault.core.network
 
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -8,6 +9,7 @@ import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 /** Retrofit surface of the gateway. Paths are relative to the server base URL. */
 interface BeatVaultApi {
@@ -83,4 +85,25 @@ interface BeatVaultApi {
     /** URLs downloaded successfully, ever. */
     @GET("ingest/ytdlp/completed")
     suspend fun completedDownloads(): List<String>
+
+    @GET("playlists/{id}/hashes")
+    suspend fun playlistHashes(@Path("id") id: String): List<String>
+
+    @POST("exports")
+    suspend fun createExport(@Body export: CreateExportDto): ExportAcceptedDto
+
+    @GET("exports/{id}")
+    suspend fun exportStatus(@Path("id") id: String): ExportStatusDto
+
+    /** [path] as the manifest gives it, slashes included. */
+    @Streaming
+    @GET("exports/{id}/files/{path}")
+    suspend fun exportFile(@Path("id") id: String, @Path("path", encoded = true) path: String): ResponseBody
+
+    @DELETE("exports/{id}")
+    suspend fun deleteExport(@Path("id") id: String)
+
+    /** What the `export.pdb` of a stick contains. */
+    @POST("exports/inspect")
+    suspend fun inspectUsb(@Body pdb: RequestBody): InspectionDto
 }
