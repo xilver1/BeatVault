@@ -52,6 +52,23 @@ class UsbMergerTest {
     }
 
     @Test
+    fun updateTakesTheNewNameUnlessAnotherHasIt() {
+        val b = UsbPlaylist("pb", "B", serverB.hashes)
+        fun renamedTo(name: String, removeB: Boolean = false) = ok(
+            Input(
+                OWNER, state(listOf(a, b)),
+                actions = mapOf("A" to Action.Update) + if (removeB) mapOf("B" to Action.Remove) else emptyMap(),
+                serverPlaylists = mapOf("pa" to serverA.copy(name = name)),
+            ),
+        )
+        assertEquals(listOf("C", "B"), renamedTo("C").names())
+        assertEquals("A", renamedTo("C").change("C").renamedFrom)
+        assertEquals(listOf("B (2)", "B"), renamedTo("B").names())
+        assertEquals("the other one is leaving", listOf("B"), renamedTo("B", removeB = true).names())
+        assertNull(renamedTo("A").change("A").renamedFrom)
+    }
+
+    @Test
     fun keptPlaylistIgnoresServerChangesButReportsThem() {
         val grown = ServerPlaylist("pa", "A", listOf(h(1), h(2), h(9)))
         val r = ok(Input(OWNER, state(listOf(a)), serverPlaylists = mapOf("pa" to grown)))

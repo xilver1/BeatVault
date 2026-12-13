@@ -36,6 +36,9 @@ data class TrackDto(
 )
 
 @Serializable
+data class LookupDto(val hashes: List<String>)
+
+@Serializable
 data class PlaylistDto(
     val id: String,
     val name: String,

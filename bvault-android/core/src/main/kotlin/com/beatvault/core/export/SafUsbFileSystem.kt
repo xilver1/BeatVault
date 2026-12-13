@@ -83,6 +83,7 @@ class SafUsbFileSystem(
 
     override fun freeBytes(): Long {
         // There is no asking a provider; only the file system, through one of its files.
+        remove(root, PROBE) // left behind if the stick was pulled out right here
         val probe = create(root, PROBE)
         try {
             return guarded("measure") { descriptor(probe.id, "r").use { freeBytesAt(it.fileDescriptor) } }

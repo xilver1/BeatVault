@@ -10,6 +10,8 @@ import com.beatvault.core.session.SessionManager
 import com.beatvault.core.session.StoredSession
 import com.beatvault.core.testScope
 import com.beatvault.engine.export.UsbLayout
+import com.beatvault.engine.export.UsbMerger.ChangeKind
+import com.beatvault.engine.export.UsbMerger.PlaylistChange
 import com.beatvault.engine.export.UsbStateCodec
 import com.beatvault.engine.hash.ContentHash
 import kotlinx.coroutines.CoroutineStart
@@ -42,7 +44,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Milestone M8: whole exports, from a server to a stick (Robolectric, MockWebServer). */
+/** Milestones M8 and M9: whole exports, from a server to a stick (Robolectric, MockWebServer). */
 @RunWith(AndroidJUnit4::class)
 class UsbExportsTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -55,6 +57,8 @@ class UsbExportsTest {
         private val answers = HashMap<String, String>()
         private val asked = HashMap<String, Int>()
         val requests = mutableListOf<JsonObject>()
+        val flac = mutableSetOf<String>()
+        var knowsTitles = true
         var inspection = """{"tracks": [], "playlists": []}"""
         var refuse: (String) -> Boolean = { false }
         private var created = 0
@@ -72,6 +76,7 @@ class UsbExportsTest {
                     """{"id": "$id", "name": "${p.first}", "created_at": "2026-01-01T00:00:00Z", "track_count": ${p.second.size}}"""
                 })
                 parts[0] == "playlists" -> json(playlists.getValue(parts[1]).second.joinToString(",", "[", "]") { "\"$it\"" })
+                parts == listOf("tracks", "lookup") -> if (knowsTitles) lookup(body) else MockResponse(404)
                 parts == listOf("exports") -> create(body)
                 parts == listOf("exports", "inspect") -> json(inspection)
                 parts[0] != "exports" || parts[1] !in exports -> MockResponse(404)
@@ -84,6 +89,12 @@ class UsbExportsTest {
             }
         }
 
+        private fun lookup(body: String) = json(
+            ApiProvider.defaultJson.parseToJsonElement(body).jsonObject.getValue("hashes").jsonArray.joinToString(",", "[", "]") {
+                """{"hash": ${it}, "title": "Song ${songs[it.jsonPrimitive.content]}", "added_at": "2026-01-01T00:00:00Z"}"""
+            },
+        )
+
         private fun create(body: String): MockResponse {
             val request = ApiProvider.defaultJson.parseToJsonElement(body).jsonObject
             requests += request
@@ -93,10 +104,11 @@ class UsbExportsTest {
                 p.jsonObject.getValue("hashes").jsonArray.map { it.jsonPrimitive.content }
             }.toSet()
             val tracks = (wanted - unavailable).associateWith(ids::getValue)
+            if (tracks.isEmpty()) return MockResponse(400, body = """{"error": "no analyzed tracks to export"}""")
             val id = "e${++created}"
             val files = buildMap {
                 for ((hash, n) in tracks) {
-                    put("Contents/$hash.mp3", audio(hash))
+                    put("Contents/$hash.${if (hash in flac) "flac" else "mp3"}", audio(hash))
                     put("PIONEER/USBANLZ/P000/%08X/ANLZ0000.DAT".format(n), "analysis of $hash".encodeToByteArray())
                 }
                 put("PIONEER/rekordbox/exportLibrary.db", "library $id".encodeToByteArray())
@@ -148,9 +160,11 @@ class UsbExportsTest {
     private var free = 1_000_000_000L
     private val usb = "the stick"
 
-    private suspend fun export(vararg ids: String): ExportPreview {
-        val preview = exports.prepare(usb, ids.toList())
-        exports.confirm(preview.job)
+    private suspend fun export(vararg ids: String) = export(ExportChoice(add = ids.toSet()))
+
+    private suspend fun export(choice: ExportChoice, change: (ExportJob) -> ExportJob = { it }): ExportPreview {
+        val preview = exports.prepare(usb, choice)
+        exports.confirm(change(preview.job))
         exports.runPending()
         return preview
     }
@@ -177,19 +191,19 @@ class UsbExportsTest {
     fun aPlaylistReachesAnEmptyStick() = test {
         server.unavailable += song(2)
         val heard = mutableListOf<Pair<Int, Int>>()
-        val preview = exports.prepare(usb, listOf("p1")) { done, total -> heard += done to total }
+        val preview = exports.prepare(usb, ExportChoice(add = setOf("p1"))) { done, total -> heard += done to total }
         assertEquals(listOf(1 to 3), heard)
         assertEquals(1, preview.newTracks)
-        assertEquals(1, preview.notAnalyzed)
+        assertEquals(listOf(song(2)), preview.notAnalyzed)
         assertEquals(0, preview.bytesMissing)
         assertTrue("nothing is written before confirming", stick.files.isEmpty())
 
         val files = server.exports.getValue("e1")
         exports.confirm(preview.job)
         exports.runPending()
-        assertEquals(ExportStatus.Done, exports.status.value)
+        assertTrue("${exports.status.value}", exports.status.value is ExportStatus.Done)
         assertHolds(files)
-        assertEquals(listOf(UsbPlaylistInfo("Warm up", 1, "p1")), exports.playlistsOn(usb))
+        assertEquals(listOf(UsbPlaylistInfo("Warm up", 1, "p1", ServerCopy.Changed(added = 1, removed = 0))), exports.contentsOf(usb).playlists)
         assertTrue("the server is told it is over", server.exports.isEmpty())
         assertNull(jobs.load())
     }
@@ -204,16 +218,133 @@ class UsbExportsTest {
         assertEquals(1, preview.newTracks)
         assertEquals(2, preview.knownTracks)
         assertEquals(ids + (song(3) to 3), state().tracks.mapValues { it.value.id })
-        assertEquals(listOf("Warm up" to 2, "Peak" to 2), exports.playlistsOn(usb).map { it.name to it.trackCount })
+        assertEquals(listOf("Warm up" to 2, "Peak" to 2), exports.contentsOf(usb).playlists.map { it.name to it.trackCount })
 
         // Picking it again brings it up to date.
         export("p1")
-        assertEquals(listOf("Warm up" to 3, "Peak" to 2), exports.playlistsOn(usb).map { it.name to it.trackCount })
+        assertEquals(listOf("Warm up" to 3, "Peak" to 2), exports.contentsOf(usb).playlists.map { it.name to it.trackCount })
+    }
+
+    @Test
+    fun eachPlaylistIsComparedWithTheServers() = test {
+        export("p1", "p2")
+        assertEquals(listOf(ServerCopy.Same, ServerCopy.Same), exports.contentsOf(usb).playlists.map { it.onServer })
+
+        server.playlists["p1"] = "Warm up 2" to listOf(song(2), song(3), song(4))
+        server.playlists.remove("p2")
+        val contents = exports.contentsOf(usb)
+        assertEquals(listOf(ServerCopy.Changed(added = 2, removed = 1, newName = "Warm up 2"), ServerCopy.Gone), contents.playlists.map { it.onServer })
+        assertEquals(free, contents.freeBytes)
+    }
+
+    @Test
+    fun updatingOneLeavesTheOthersAlone() = test {
+        export("p1", "p2")
+        val before = state()
+        server.playlists["p1"] = "Warmer" to listOf(song(2), song(4))
+        server.playlists["p2"] = "Peak" to listOf(song(4))
+
+        val preview = export(ExportChoice(update = setOf("Warm up")))
+        assertEquals(
+            listOf(
+                PlaylistChange("Warmer", ChangeKind.Updated, added = 1, removed = 1, renamedFrom = "Warm up"),
+                PlaylistChange("Peak", ChangeKind.Kept),
+            ),
+            preview.changes,
+        )
+        val after = state()
+        assertEquals(listOf("Warmer" to listOf(song(2), song(4)), "Peak" to listOf(song(2), song(3))), after.playlists.map { it.name to it.hashes })
+        assertEquals("only what was brought up to date says so", before.playlists[1].syncedAt, after.playlists[1].syncedAt)
+        assertEquals(ServerCopy.Same, exports.contentsOf(usb).playlists[0].onServer)
+        assertEquals(ExportStatus.Done(playlists = 2, tracks = 3), exports.status.value)
+    }
+
+    @Test
+    fun removingAPlaylistKeepsItsTracksUnlessAskedTo() = test {
+        export("p1", "p2")
+        stick.folder.resolve("Contents/Artist").mkdirs()
+        stick.folder.resolve("Contents/Artist/mine.mp3").writeText("put here by the user")
+        val ids = state().tracks.mapValues { it.value.id }
+        val choice = ExportChoice(remove = setOf("Warm up"))
+
+        val preview = exports.prepare(usb, choice)
+        assertEquals(1, preview.orphanTracks)
+        assertEquals(ids - song(1), preview.job.trackIds)
+
+        export(choice)
+        assertEquals(listOf("Peak"), state().playlists.map { it.name })
+        assertTrue("Contents/${song(1)}.mp3" in stick.files)
+
+        // Bringing it back costs nothing but its analysis.
+        assertEquals(0, export("p1").newTracks)
+        export(choice) { it.copy(removeOrphans = true) }
+        assertEquals(setOf(song(2), song(3)), stick.files.keys.filter { it.startsWith("Contents/") && it.count { c -> c == '/' } == 1 }.map { it.substring(9, 25) }.toSet())
+        assertEquals("analyses go with their tracks", 2, stick.files.keys.count { it.startsWith(UsbLayout.ANLZ) })
+        assertTrue("what BeatVault did not put there is never deleted", "Contents/Artist/mine.mp3" in stick.files)
+    }
+
+    @Test
+    fun cleaningThatIsCutShortIsFinishedLater() = test {
+        export("p1", "p2")
+        exports.confirm(exports.prepare(usb, ExportChoice(remove = setOf("Warm up"))).job.copy(removeOrphans = true))
+        val orphan = "Contents/${song(1)}.mp3"
+        // Pulled out further on each time, so also between the new library and the cleaning.
+        for (writes in 0..60) {
+            stick.writesLeft = writes
+            exports = newApp()
+            exports.runPending()
+            stick.unplugged = false
+            stick.writesLeft = Int.MAX_VALUE
+            if (exports.status.value is ExportStatus.Done) break
+            assertTrue("every track of the library is there", state().tracks.values.all { it.path in stick.files })
+        }
+        assertTrue("${exports.status.value}", exports.status.value is ExportStatus.Done)
+        assertEquals(setOf(song(2), song(3)), state().tracks.keys)
+        assertTrue(orphan !in stick.files)
+    }
+
+    @Test
+    fun warnsOfWhatPlayersCannotRead() = test {
+        server.flac += song(2)
+        server.unavailable += song(1)
+        val preview = exports.prepare(usb, ExportChoice(add = setOf("p1", "p2")))
+        assertEquals(listOf(song(2)), preview.unplayable)
+        assertEquals(listOf(song(1)), preview.notAnalyzed)
+        assertEquals(mapOf(song(1) to "Song 1", song(2) to "Song 2"), preview.titles)
+
+        // A server that doesn't know the question yet.
+        server.knowsTitles = false
+        assertEquals(emptyMap<String, String>(), exports.prepare(usb, ExportChoice(add = setOf("p1"))).titles)
+    }
+
+    @Test
+    fun withNothingAnalyzedThereIsNothingToExport() = test {
+        server.unavailable += listOf(song(1), song(2))
+        assertEquals(ExportProblem.NothingToExport, problemOf { exports.prepare(usb, ExportChoice(add = setOf("p1"))) })
+    }
+
+    @Test
+    fun aStickCannotBeLeftWithoutPlaylists() = test {
+        export("p1")
+        assertEquals(ExportProblem.NothingToExport, problemOf { exports.prepare(usb, ExportChoice(remove = setOf("Warm up"))) })
+    }
+
+    @Test
+    fun theTimeLeftComesFromHowItIsGoing() {
+        var now = 0L
+        val pace = Pace { now }
+        assertNull(pace.secondsLeft(0, 100_000))
+        now = 4_000
+        assertNull("too soon to say", pace.secondsLeft(10_000, 100_000))
+        now = 10_000
+        assertEquals(30L, pace.secondsLeft(25_000, 100_000))
+        assertEquals(0L, pace.secondsLeft(100_000, 100_000))
+        assertNull("started over", pace.secondsLeft(0, 100_000))
     }
 
     @Test
     fun itGoesOnByItselfWhenTheStickIsBack() = test {
-        val preview = exports.prepare(usb, listOf("p1"))
+        val preview = exports.prepare(usb, ExportChoice(add = setOf("p1")))
         val files = server.exports.getValue("e1")
         exports.confirm(preview.job)
         stick.writesLeft = 12
@@ -225,13 +356,13 @@ class UsbExportsTest {
             }
             exports.runPending()
         }
-        assertEquals(ExportStatus.Done, exports.status.value)
+        assertTrue("${exports.status.value}", exports.status.value is ExportStatus.Done)
         assertHolds(files)
     }
 
     @Test
     fun itWaitsForSomeTimeAndThenLeavesItToTheUser() = test {
-        exports.confirm(exports.prepare(usb, listOf("p1")).job)
+        exports.confirm(exports.prepare(usb, ExportChoice(add = setOf("p1"))).job)
         stick.unplugged = true
         exports.runPending()
         assertEquals(ExportStatus.Stopped(ExportProblem.UsbGone), exports.status.value)
@@ -242,7 +373,7 @@ class UsbExportsTest {
         exports = newApp()
         assertEquals(ExportStatus.Stopped(null), exports.status.value)
         exports.runPending()
-        assertEquals(ExportStatus.Done, exports.status.value)
+        assertTrue("${exports.status.value}", exports.status.value is ExportStatus.Done)
         assertEquals("with the same ids", server.requests[0], server.requests[1])
         assertEquals(setOf(song(1), song(2)), state().tracks.keys)
     }
@@ -251,16 +382,16 @@ class UsbExportsTest {
     fun aFileTheServerWontGiveStopsItWithoutBreakingTheStick() = test {
         export("p1")
         val before = stick.files
-        exports.confirm(exports.prepare(usb, listOf("p2")).job)
+        exports.confirm(exports.prepare(usb, ExportChoice(add = setOf("p2"))).job)
         server.refuse = { "/files/Contents/${song(3)}" in it }
         exports.runPending()
         assertEquals(ExportStatus.Stopped(ExportProblem.FilesFailed(1)), exports.status.value)
         assertArrayEquals(before[UsbLayout.EXPORT_PDB], stick.files[UsbLayout.EXPORT_PDB])
-        assertEquals(listOf("Warm up"), exports.playlistsOn(usb).map { it.name })
+        assertEquals(listOf("Warm up"), exports.contentsOf(usb).playlists.map { it.name })
 
         server.refuse = { false }
         exports.runPending()
-        assertEquals(ExportStatus.Done, exports.status.value)
+        assertTrue("${exports.status.value}", exports.status.value is ExportStatus.Done)
     }
 
     @Test
@@ -269,21 +400,21 @@ class UsbExportsTest {
         stick.folder.resolve(UsbLayout.EXPORT_PDB).writeText("from rekordbox")
         server.inspection = """{"tracks": [{"id": 1, "path": "/Contents/Artist/Album/a.mp3", "title": "A", "hash": null}], "playlists": []}"""
         val before = stick.files.keys
-        assertEquals(ExportProblem.ForeignLibrary, problemOf { exports.prepare(usb, listOf("p1")) })
-        assertEquals(ExportProblem.ForeignLibrary, problemOf { exports.playlistsOn(usb) })
+        assertEquals(ExportProblem.ForeignLibrary, problemOf { exports.prepare(usb, ExportChoice(add = setOf("p1"))) })
+        assertEquals(ExportProblem.ForeignLibrary, problemOf { exports.contentsOf(usb).playlists })
         assertEquals(before, stick.files.keys)
         assertTrue(server.requests.isEmpty())
     }
 
     @Test
     fun norIsTheOneOfAnotherAccountEvenIfItAppearsHalfway() = test {
-        exports.confirm(exports.prepare(usb, listOf("p1")).job)
+        exports.confirm(exports.prepare(usb, ExportChoice(add = setOf("p1"))).job)
         val mine = session
         session = session.copy(userId = "u2")
         val others = jobs
         jobs = FileExportJobStore(File(tmp.root, "other.json"))
         newApp().run {
-            confirm(prepare(usb, listOf("p1")).job)
+            confirm(prepare(usb, ExportChoice(add = setOf("p1"))).job)
             runPending()
         }
         session = mine
@@ -300,7 +431,7 @@ class UsbExportsTest {
         stick.folder.resolve(UsbLayout.EXPORT_PDB).writeText("from the cli")
         server.inspection = """{"tracks": [{"id": 7, "path": "/Contents/${song(1)}.mp3", "title": "A", "hash": "${song(1)}"}],
             "playlists": [{"id": 1, "name": "Warm up", "track_ids": [7]}]}"""
-        assertEquals(listOf(UsbPlaylistInfo("Warm up", 1, "p1")), exports.playlistsOn(usb))
+        assertEquals(listOf(UsbPlaylistInfo("Warm up", 1, "p1", ServerCopy.Changed(added = 1, removed = 0))), exports.contentsOf(usb).playlists)
         export("p2")
         assertEquals(7, state().tracks.getValue(song(1)).id)
         assertEquals(listOf("Warm up", "Peak"), state().playlists.map { it.name })
@@ -312,7 +443,7 @@ class UsbExportsTest {
         val id = state().tracks.getValue(song(1)).id
         stick.folder.resolve(UsbLayout.EXPORT_PDB).appendText(" and its history")
         server.inspection = """{"tracks": [{"id": $id, "path": "/Contents/${song(1)}.mp3", "title": "A", "hash": null}], "playlists": []}"""
-        assertEquals(listOf("Warm up"), exports.playlistsOn(usb).map { it.name })
+        assertEquals(listOf("Warm up"), exports.contentsOf(usb).playlists.map { it.name })
     }
 
     @Test
@@ -321,10 +452,11 @@ class UsbExportsTest {
         val path = "PIONEER/USBANLZ/P000/%08X/ANLZ0000.DAT".format(state().tracks.getValue(song(1)).id)
         stick.folder.resolve(path).appendText(" with a cue")
         val preview = export("p2")
-        assertEquals(1, preview.changedOnPlayer)
+        assertEquals(listOf(song(1)), preview.changedOnPlayer)
+        assertEquals("Song 1", preview.titles[song(1)])
         assertTrue(stick.files.getValue(path).decodeToString().endsWith("with a cue"))
 
-        val again = exports.prepare(usb, listOf("p2"))
+        val again = exports.prepare(usb, ExportChoice(add = setOf("p2")))
         exports.confirm(again.job.copy(overwriteChangedOutside = true))
         exports.runPending()
         assertEquals("analysis of ${song(1)}", stick.files.getValue(path).decodeToString())
@@ -333,7 +465,7 @@ class UsbExportsTest {
     @Test
     fun saysHowMuchSpaceIsMissing() = test {
         free = 100
-        val preview = exports.prepare(usb, listOf("p1"))
+        val preview = exports.prepare(usb, ExportChoice(add = setOf("p1")))
         assertEquals(preview.bytesToWrite - 100, preview.bytesMissing)
         exports.confirm(preview.job)
         exports.runPending()
@@ -343,7 +475,7 @@ class UsbExportsTest {
 
     @Test
     fun cancellingForgetsIt() = runBlocking {
-        exports.confirm(exports.prepare(usb, listOf("p1")).job)
+        exports.confirm(exports.prepare(usb, ExportChoice(add = setOf("p1"))).job)
         stick.unplugged = true
         val running = launch(Dispatchers.Default) { exports.runPending() }
         exports.status.first { it is ExportStatus.Waiting }
@@ -359,7 +491,7 @@ class UsbExportsTest {
     fun anExpiredSessionIsTheServersProblem() = test {
         session = session.copy(token = "old")
         exports = newApp()
-        assertEquals(ExportProblem.Server(AppError.Unauthorized), problemOf { exports.prepare(usb, listOf("p1")) })
+        assertEquals(ExportProblem.Server(AppError.Unauthorized), problemOf { exports.prepare(usb, ExportChoice(add = setOf("p1"))) })
     }
 
     private companion object {

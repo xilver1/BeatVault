@@ -23,6 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -56,21 +60,29 @@ import com.beatvault.app.ui.components.BvEmptyState
 import com.beatvault.app.ui.components.BvIconButton
 import com.beatvault.app.ui.components.BvLoading
 import com.beatvault.app.ui.theme.BvTheme
+import com.beatvault.core.export.ExportChoice
 import com.beatvault.core.export.ExportPreview
 import com.beatvault.core.export.ExportProblem
 import com.beatvault.core.export.ExportStatus
+import com.beatvault.core.export.ServerCopy
+import com.beatvault.core.export.UsbContents
 import com.beatvault.core.export.UsbPlaylistInfo
 import com.beatvault.core.library.Playlist
+import com.beatvault.engine.export.UsbMerger.ChangeKind
+import com.beatvault.engine.export.UsbMerger.PlaylistChange
 
 /** What the user can do on the export screen. */
 class ExportActions(
     val onBack: () -> Unit = {},
     val onPickUsb: () -> Unit = {},
     val onReadUsb: () -> Unit = {},
-    val onToggle: (String) -> Unit = {},
+    val onAdd: (id: String) -> Unit = {},
+    val onUpdate: (name: String) -> Unit = {},
+    val onRemove: (name: String) -> Unit = {},
+    val onUpdateAll: () -> Unit = {},
     val onPrepare: () -> Unit = {},
     val onBackToChoosing: () -> Unit = {},
-    val onConfirm: (replaceChangedOnPlayer: Boolean) -> Unit = {},
+    val onConfirm: (replaceChangedOnPlayer: Boolean, removeOrphans: Boolean) -> Unit = { _, _ -> },
     val onResume: () -> Unit = {},
     val onFinish: () -> Unit = {},
 )
@@ -93,12 +105,15 @@ fun ExportRoute(onBack: () -> Unit, bottomBar: @Composable () -> Unit, viewModel
                 }
             },
             onReadUsb = viewModel::onReadUsb,
-            onToggle = viewModel::onToggle,
+            onAdd = viewModel::onAdd,
+            onUpdate = viewModel::onUpdate,
+            onRemove = viewModel::onRemove,
+            onUpdateAll = viewModel::onUpdateAll,
             onPrepare = viewModel::onPrepare,
             onBackToChoosing = viewModel::onBackToChoosing,
-            onConfirm = {
+            onConfirm = { replaceChanged, removeOrphans ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                viewModel.onConfirm(it)
+                viewModel.onConfirm(replaceChanged, removeOrphans)
             },
             onResume = viewModel::onResume,
             onFinish = viewModel::onFinish,
@@ -123,11 +138,11 @@ fun ExportScreen(state: ExportUiState, actions: ExportActions, bottomBar: @Compo
         },
         bottomBar = bottomBar,
         floatingActionButton = {
-            if (choosing != null && choosing.selected.isNotEmpty()) {
+            if (choosing != null && choosing.choice.size > 0 && !choosing.leavesNothing) {
                 BvActionButton(
                     icon = R.drawable.ic_usb,
                     label = choosing.preparing?.let { preparingText(it) }
-                        ?: pluralStringResource(R.plurals.export_prepare, choosing.selected.size, choosing.selected.size),
+                        ?: pluralStringResource(R.plurals.export_prepare, choosing.choice.size, choosing.choice.size),
                     onClick = actions.onPrepare,
                     busy = choosing.preparing != null,
                 )
@@ -168,35 +183,138 @@ private fun Problem(problem: ExportProblem, actions: ExportActions, modifier: Mo
 
 @Composable
 private fun Choosing(state: ExportUiState.Choosing, actions: ExportActions, modifier: Modifier) {
-    val onUsb = state.onUsb.mapNotNull { it.sourceId }.toSet()
+    val context = LocalContext.current
+    val enabled = state.preparing == null
     LazyColumn(modifier.fillMaxSize(), contentPadding = BvTheme.spacing.belowFab) {
         item {
-            Column(Modifier.padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s)) {
+            SectionTitle(
+                stringResource(R.string.export_on_usb),
+                stringResource(R.string.export_free, Formatter.formatShortFileSize(context, state.usb.freeBytes)),
+            )
+        }
+        if (state.usb.playlists.isEmpty()) item { Note(stringResource(R.string.export_usb_empty)) }
+        items(state.usb.playlists, key = { "usb:" + it.name }) { playlist ->
+            UsbPlaylistRow(
+                playlist, enabled,
+                updating = playlist.name in state.choice.update,
+                removing = playlist.name in state.choice.remove,
+                onUpdate = { actions.onUpdate(playlist.name) },
+                onRemove = { actions.onRemove(playlist.name) },
+            )
+        }
+        item {
+            Row(Modifier.padding(horizontal = BvTheme.spacing.s)) {
+                if (state.usb.playlists.count { it.onServer is ServerCopy.Changed } > 1) {
+                    TextButton(onClick = actions.onUpdateAll, enabled = enabled) { Text(stringResource(R.string.export_update_all)) }
+                }
+                TextButton(onClick = actions.onPickUsb, enabled = enabled) { Text(stringResource(R.string.export_pick_other_usb)) }
+            }
+            if (state.leavesNothing) {
                 Text(
-                    if (state.onUsb.isEmpty()) stringResource(R.string.export_usb_empty)
-                    else stringResource(R.string.export_usb_has, state.onUsb.joinToString { it.name }),
+                    stringResource(R.string.export_leaves_nothing),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                Text(
-                    stringResource(R.string.export_choose),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = actions.onPickUsb) { Text(stringResource(R.string.export_pick_other_usb)) }
             }
         }
-        items(state.playlists, key = { it.id }) { playlist ->
+        item { SectionTitle(stringResource(R.string.export_add_title)) }
+        if (state.others.isEmpty()) item { Note(stringResource(R.string.export_all_there)) }
+        items(state.others, key = { it.id }) { playlist ->
             CheckRow(
                 title = playlist.name,
-                detail = pluralStringResource(R.plurals.track_count, playlist.trackCount, playlist.trackCount) +
-                    if (playlist.id in onUsb) " · " + stringResource(R.string.export_already_there) else "",
-                checked = playlist.id in state.selected,
-                enabled = state.preparing == null && playlist.trackCount > 0,
-                onToggle = { actions.onToggle(playlist.id) },
+                detail = pluralStringResource(R.plurals.track_count, playlist.trackCount, playlist.trackCount),
+                checked = playlist.id in state.choice.add,
+                enabled = enabled && playlist.trackCount > 0,
+                onToggle = { actions.onAdd(playlist.id) },
             )
         }
     }
 }
+
+@Composable
+private fun SectionTitle(title: String, detail: String? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        if (detail != null) {
+            Text(detail, style = BvTheme.type.numericSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) = Text(
+    text,
+    style = MaterialTheme.typography.bodyMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(horizontal = BvTheme.spacing.l),
+)
+
+/** With neither chip chosen, the playlist stays as it is. */
+@Composable
+private fun UsbPlaylistRow(
+    playlist: UsbPlaylistInfo,
+    enabled: Boolean,
+    updating: Boolean,
+    removing: Boolean,
+    onUpdate: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s)) {
+        Text(playlist.name, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            pluralStringResource(R.plurals.track_count, playlist.trackCount, playlist.trackCount) + " · " + playlist.onServer.text(),
+            style = BvTheme.type.numericSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.s)) {
+            if (playlist.onServer is ServerCopy.Changed) {
+                Choice(R.string.export_update, R.string.export_update_this, playlist.name, updating, enabled, onUpdate)
+            }
+            Choice(R.string.export_remove, R.string.export_remove_this, playlist.name, removing, enabled, onRemove)
+        }
+    }
+}
+
+@Composable
+private fun Choice(label: Int, description: Int, name: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val spoken = stringResource(description, name)
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        label = { Text(stringResource(label)) },
+        leadingIcon = if (selected) {
+            { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+        } else {
+            null
+        },
+        modifier = Modifier.semantics { contentDescription = spoken },
+    )
+}
+
+@Composable
+private fun ServerCopy.text(): String = when (this) {
+    ServerCopy.Same -> stringResource(R.string.export_same)
+    ServerCopy.Gone -> stringResource(R.string.export_gone)
+    is ServerCopy.Changed -> listOfNotNull(
+        deltaText(added, removed),
+        newName?.let { stringResource(R.string.export_now_called, it) },
+    ).joinToString(" · ")
+}
+
+/** Null if nothing came or went. */
+@Composable
+private fun deltaText(added: Int, removed: Int): String? = listOfNotNull(
+    if (added > 0) pluralStringResource(R.plurals.export_added, added, added) else null,
+    if (removed > 0) pluralStringResource(R.plurals.export_removed, removed, removed) else null,
+).joinToString(" · ").ifEmpty { null }
 
 @Composable
 private fun CheckRow(title: String, detail: String?, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
@@ -222,6 +340,7 @@ private fun CheckRow(title: String, detail: String?, checked: Boolean, enabled: 
 @Composable
 private fun Confirming(preview: ExportPreview, actions: ExportActions, modifier: Modifier) {
     var replaceChanged by rememberSaveable { mutableStateOf(false) }
+    var removeOrphans by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val size = { bytes: Long -> Formatter.formatShortFileSize(context, bytes) }
     Column(
@@ -234,44 +353,84 @@ private fun Confirming(preview: ExportPreview, actions: ExportActions, modifier:
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(horizontal = BvTheme.spacing.l),
         )
-        val known = preview.knownTracks.takeIf { it > 0 }
-        val notAnalyzed = preview.notAnalyzed.takeIf { it > 0 }
-        val notInLibrary = preview.notInLibrary.takeIf { it > 0 }
-        listOfNotNull(
-            known?.let { pluralStringResource(R.plurals.export_known_tracks, it, it) },
-            notAnalyzed?.let { pluralStringResource(R.plurals.export_not_analyzed, it, it) },
-            notInLibrary?.let { pluralStringResource(R.plurals.export_not_in_library, it, it) },
-        ).forEach {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = BvTheme.spacing.l),
-            )
+        val (kept, changed) = preview.changes.partition { it.kind == ChangeKind.Kept }
+        changed.forEach { change ->
+            Column(Modifier.padding(horizontal = BvTheme.spacing.l)) {
+                Text(change.name, style = MaterialTheme.typography.bodyLarge)
+                Text(change.text(), style = BvTheme.type.numericSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        if (preview.changedOnPlayer > 0) {
+        if (kept.isNotEmpty()) Note(pluralStringResource(R.plurals.export_kept, kept.size, kept.size))
+        if (preview.knownTracks > 0) Note(pluralStringResource(R.plurals.export_known_tracks, preview.knownTracks, preview.knownTracks))
+        TrackNote(R.plurals.export_unplayable, preview.unplayable, preview.titles)
+        TrackNote(R.plurals.export_not_analyzed, preview.notAnalyzed, preview.titles)
+        if (preview.notInLibrary > 0) Note(pluralStringResource(R.plurals.export_not_in_library, preview.notInLibrary, preview.notInLibrary))
+        if (preview.changedOnPlayer.isNotEmpty()) {
             CheckRow(
                 title = stringResource(R.string.export_replace_changed),
-                detail = pluralStringResource(R.plurals.export_changed_on_player, preview.changedOnPlayer, preview.changedOnPlayer),
+                detail = withTitles(R.plurals.export_changed_on_player, preview.changedOnPlayer, preview.titles),
                 checked = replaceChanged,
                 enabled = true,
                 onToggle = { replaceChanged = !replaceChanged },
             )
         }
+        if (preview.orphanTracks > 0) {
+            CheckRow(
+                title = stringResource(R.string.export_remove_orphans, size(preview.orphanBytes)),
+                detail = pluralStringResource(R.plurals.export_orphans, preview.orphanTracks, preview.orphanTracks),
+                checked = removeOrphans,
+                enabled = true,
+                onToggle = { removeOrphans = !removeOrphans },
+            )
+        }
         if (preview.bytesMissing > 0) {
             Text(
-                stringResource(R.string.export_no_space, size(preview.bytesMissing)),
+                stringResource(R.string.export_no_space, size(preview.bytesMissing)) +
+                    if (preview.orphanTracks > 0) " " + stringResource(R.string.export_no_space_orphans) else "",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = BvTheme.spacing.l),
             )
         }
         Button(
-            onClick = { actions.onConfirm(replaceChanged) },
+            onClick = { actions.onConfirm(replaceChanged, removeOrphans) },
             enabled = preview.bytesMissing == 0L,
             modifier = Modifier.padding(horizontal = BvTheme.spacing.l).fillMaxWidth(),
         ) { Text(stringResource(R.string.export_copy)) }
     }
+}
+
+@Composable
+private fun PlaylistChange.text(): String {
+    val before = renamedFrom
+    return when (kind) {
+        ChangeKind.Added -> listOfNotNull(
+            pluralStringResource(R.plurals.export_playlist_added, added, added),
+            before?.let { stringResource(R.string.export_name_taken, it) },
+        )
+        ChangeKind.Updated -> listOfNotNull(
+            deltaText(added, removed) ?: stringResource(R.string.export_same_tracks),
+            before?.let { stringResource(R.string.export_called_before, it) },
+        )
+        ChangeKind.Removed -> listOf(stringResource(R.string.export_playlist_removed))
+        ChangeKind.Kept -> emptyList()
+    }.joinToString(" · ")
+}
+
+@Composable
+private fun TrackNote(text: Int, hashes: List<String>, titles: Map<String, String>) {
+    if (hashes.isNotEmpty()) Note(withTitles(text, hashes, titles))
+}
+
+/** Names as many tracks as there are titles for, and says how many more there are. */
+@Composable
+private fun withTitles(text: Int, hashes: List<String>, titles: Map<String, String>): String {
+    val message = pluralStringResource(text, hashes.size, hashes.size)
+    val named = hashes.mapNotNull(titles::get)
+    if (named.isEmpty()) return message
+    val more = hashes.size - named.size
+    val list = named.joinToString(" · ") + if (more > 0) " " + stringResource(R.string.export_and_more, more) else ""
+    return message + "\n" + list
 }
 
 @Composable
@@ -293,6 +452,14 @@ private fun Running(status: ExportStatus, actions: ExportActions, modifier: Modi
             stringResource(R.string.export_keep_plugged),
             announce = false,
         ) {
+            status.secondsLeft?.let {
+                val minutes = ((it + 59) / 60).toInt()
+                Text(
+                    if (minutes <= 1) stringResource(R.string.export_almost_done)
+                    else stringResource(R.string.export_minutes_left, minutes),
+                    style = BvTheme.type.numericSmall,
+                )
+            }
             if (known) {
                 LinearProgressIndicator(progress = { status.bytesDone.toFloat() / status.bytesTotal }, modifier = Modifier.fillMaxWidth())
             } else {
@@ -317,7 +484,15 @@ private fun Running(status: ExportStatus, actions: ExportActions, modifier: Modi
         Button(onClick = actions.onResume) { Text(stringResource(R.string.export_resume)) }
         TextButton(onClick = actions.onFinish) { Text(stringResource(R.string.export_discard)) }
     }
-    ExportStatus.Done -> Panel(modifier, R.drawable.ic_check, stringResource(R.string.export_done), stringResource(R.string.export_done_body)) {
+    is ExportStatus.Done -> Panel(
+        modifier, R.drawable.ic_check, stringResource(R.string.export_done),
+        stringResource(
+            R.string.export_done_contents,
+            pluralStringResource(R.plurals.track_count, status.tracks, status.tracks),
+            pluralStringResource(R.plurals.playlist_count, status.playlists, status.playlists),
+        ),
+        stringResource(R.string.export_done_body),
+    ) {
         Button(onClick = actions.onFinish) { Text(stringResource(R.string.export_close)) }
     }
 }
@@ -387,9 +562,13 @@ private fun ExportProblem.message(): String = when (this) {
 @Preview
 @Composable
 private fun ChoosingPreview() {
-    val playlists = listOf(Playlist("1", "Techno Peak", 42), Playlist("2", "Warm up", 12), Playlist("3", "Vacía", 0))
+    val usb = UsbContents(
+        listOf(UsbPlaylistInfo("Warm up", 12, "2", ServerCopy.Changed(5, 1)), UsbPlaylistInfo("Cierre", 8, "4", ServerCopy.Same)),
+        freeBytes = 12_000_000_000,
+    )
+    val others = listOf(Playlist("1", "Techno Peak", 42), Playlist("3", "Vacía", 0))
     BvTheme {
-        ExportScreen(ExportUiState.Choosing(listOf(UsbPlaylistInfo("Warm up", 12, "2")), playlists, setOf("1")), ExportActions())
+        ExportScreen(ExportUiState.Choosing(usb, others, ExportChoice(add = setOf("1"), update = setOf("Warm up"))), ExportActions())
     }
 }
 

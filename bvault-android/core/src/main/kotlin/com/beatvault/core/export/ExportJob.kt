@@ -18,6 +18,8 @@ data class ExportJob(
     val playlists: List<JobPlaylist>,
     val trackIds: Map<String, Int>,
     val overwriteChangedOutside: Boolean = false,
+    /** Delete the tracks that no playlist uses any more. */
+    val removeOrphans: Boolean = false,
 )
 
 @Serializable

@@ -124,7 +124,7 @@ class ExportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private fun showResult(status: ExportStatus) {
         val title = when (status) {
-            ExportStatus.Done -> R.string.export_done
+            is ExportStatus.Done -> R.string.export_done
             is ExportStatus.Stopped -> R.string.export_stopped
             else -> return
         }

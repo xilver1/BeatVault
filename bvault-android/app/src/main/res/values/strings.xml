@@ -210,13 +210,33 @@
     <string name="export_pick_usb">Elegir el USB</string>
     <string name="export_pick_other_usb">Elegir otro USB</string>
     <string name="export_usb_empty">Este USB aún no tiene música de BeatVault.</string>
-    <string name="export_usb_has">En este USB: %1$s</string>
-    <string name="export_choose">Elige qué playlists añadir o actualizar. Las demás del USB se quedan como están.</string>
-    <string name="export_already_there">ya en el USB</string>
+    <string name="export_on_usb">En este USB</string>
+    <string name="export_free">%1$s libres</string>
+    <string name="export_same">al día</string>
+    <string name="export_gone">ya no está entre tus playlists</string>
+    <string name="export_now_called">ahora se llama «%1$s»</string>
+    <plurals name="export_added">
+        <item quantity="one">%1$d nueva</item>
+        <item quantity="many">%1$d nuevas</item>
+        <item quantity="other">%1$d nuevas</item>
+    </plurals>
+    <plurals name="export_removed">
+        <item quantity="one">%1$d quitada</item>
+        <item quantity="many">%1$d quitadas</item>
+        <item quantity="other">%1$d quitadas</item>
+    </plurals>
+    <string name="export_update">Actualizar</string>
+    <string name="export_update_this">Actualizar %1$s</string>
+    <string name="export_remove">Quitar</string>
+    <string name="export_remove_this">Quitar %1$s del USB</string>
+    <string name="export_update_all">Actualizar todas</string>
+    <string name="export_leaves_nothing">El USB necesita al menos una playlist. Añade otra o, si quieres vaciarlo, formatéalo.</string>
+    <string name="export_add_title">Añadir</string>
+    <string name="export_all_there">Todas tus playlists están ya en el USB.</string>
     <plurals name="export_prepare">
-        <item quantity="one">Preparar %1$d playlist</item>
-        <item quantity="many">Preparar %1$d playlists</item>
-        <item quantity="other">Preparar %1$d playlists</item>
+        <item quantity="one">Revisar %1$d cambio</item>
+        <item quantity="many">Revisar %1$d cambios</item>
+        <item quantity="other">Revisar %1$d cambios</item>
     </plurals>
     <string name="export_preparing">Preparando…</string>
     <string name="export_preparing_count">Preparando %1$d de %2$d</string>
@@ -226,6 +246,26 @@
         <item quantity="other">Se copiarán %1$d pistas (%2$s)</item>
     </plurals>
     <string name="export_nothing_new">Todas las pistas están ya en el USB. Solo se actualizarán las listas.</string>
+    <plurals name="export_playlist_added">
+        <item quantity="one">Se añade · %1$d pista</item>
+        <item quantity="many">Se añade · %1$d pistas</item>
+        <item quantity="other">Se añade · %1$d pistas</item>
+    </plurals>
+    <string name="export_playlist_removed">Se quita del USB</string>
+    <string name="export_same_tracks">Las mismas pistas</string>
+    <string name="export_name_taken">con otro nombre, porque ya hay una «%1$s»</string>
+    <string name="export_called_before">antes se llamaba «%1$s»</string>
+    <plurals name="export_kept">
+        <item quantity="one">%1$d playlist se queda como está.</item>
+        <item quantity="many">%1$d playlists se quedan como están.</item>
+        <item quantity="other">%1$d playlists se quedan como están.</item>
+    </plurals>
+    <plurals name="export_unplayable">
+        <item quantity="one">%1$d pista está en un formato que muchos reproductores no leen, como el CDJ-2000 con los FLAC. Se copia igualmente.</item>
+        <item quantity="many">%1$d pistas están en un formato que muchos reproductores no leen, como el CDJ-2000 con los FLAC. Se copian igualmente.</item>
+        <item quantity="other">%1$d pistas están en un formato que muchos reproductores no leen, como el CDJ-2000 con los FLAC. Se copian igualmente.</item>
+    </plurals>
+    <string name="export_and_more">y %1$d más</string>
     <plurals name="export_known_tracks">
         <item quantity="one">%1$d pista ya está en el USB y no se vuelve a copiar.</item>
         <item quantity="many">%1$d pistas ya están en el USB y no se vuelven a copiar.</item>
@@ -247,11 +287,20 @@
         <item quantity="many">%1$d pistas tienen cambios, como cue points, que no puso BeatVault. Si no lo marcas, se conservan.</item>
         <item quantity="other">%1$d pistas tienen cambios, como cue points, que no puso BeatVault. Si no lo marcas, se conservan.</item>
     </plurals>
+    <string name="export_remove_orphans">Borrar lo que ya no se usa (%1$s)</string>
+    <plurals name="export_orphans">
+        <item quantity="one">%1$d pista ya no estará en ninguna playlist del USB. Se borra con sus cue points, también los puestos en un reproductor.</item>
+        <item quantity="many">%1$d pistas ya no estarán en ninguna playlist del USB. Se borran con sus cue points, también los puestos en un reproductor.</item>
+        <item quantity="other">%1$d pistas ya no estarán en ninguna playlist del USB. Se borran con sus cue points, también los puestos en un reproductor.</item>
+    </plurals>
+    <string name="export_no_space_orphans">Lo que ya no se usa se borra al final: haz primero una copia que solo quite playlists.</string>
     <string name="export_no_space">No cabe: faltan %1$s. Libera espacio en el USB o elige menos playlists.</string>
     <string name="export_copy">Copiar al USB</string>
     <string name="export_copying">Copiando al USB</string>
     <string name="export_checking">Comprobando qué falta…</string>
     <string name="export_progress">%1$s de %2$s</string>
+    <string name="export_minutes_left">Quedan unos %1$d min</string>
+    <string name="export_almost_done">Queda un minuto o menos</string>
     <string name="export_keep_plugged">Puedes usar el móvil o bloquearlo, pero no desconectes el USB.</string>
     <string name="export_waiting_usb">Vuelve a conectar el USB</string>
     <string name="export_waiting_network">Esperando al servidor</string>
@@ -262,6 +311,12 @@
     <string name="export_resume">Continuar</string>
     <string name="export_discard">Dejarlo así</string>
     <string name="export_done">USB listo</string>
+    <plurals name="playlist_count">
+        <item quantity="one">%1$d playlist</item>
+        <item quantity="many">%1$d playlists</item>
+        <item quantity="other">%1$d playlists</item>
+    </plurals>
+    <string name="export_done_contents">Contiene %1$s en %2$s.</string>
     <string name="export_done_body">Expúlsalo desde la notificación de Android antes de desconectarlo.</string>
     <string name="export_close">Hecho</string>
     <string name="export_cannot">No se puede exportar</string>
@@ -272,7 +327,7 @@
     <string name="export_foreign_library">La música de este USB no la puso BeatVault, y exportar la borraría del reproductor. Usa otro USB.</string>
     <string name="export_other_account">Lo preparó otra cuenta de BeatVault. Usa otro USB.</string>
     <string name="export_newer_app">Lo preparó una versión más nueva de la app. Actualízala para usarlo.</string>
-    <string name="export_nothing">Ninguna de esas pistas se puede exportar todavía.</string>
+    <string name="export_nothing">Ninguna de esas pistas se puede exportar todavía. Puede que aún se estén analizando.</string>
     <string name="export_build_failed">El servidor no ha podido preparar la exportación. Inténtalo de nuevo más tarde.</string>
     <plurals name="export_files_failed">
         <item quantity="one">%1$d archivo no se ha podido descargar.</item>

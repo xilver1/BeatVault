@@ -42,6 +42,10 @@ interface BeatVaultApi {
     @GET("tracks")
     suspend fun tracks(@Query("limit") limit: Int, @Query("offset") offset: Int): List<TrackDto>
 
+    /** Those of [hashes] in the user's library. */
+    @POST("tracks/lookup")
+    suspend fun lookupTracks(@Body hashes: LookupDto): List<TrackDto>
+
     @GET("tracks/{hash}/waveform")
     suspend fun waveform(@Path("hash") hash: String): WaveformDto
 

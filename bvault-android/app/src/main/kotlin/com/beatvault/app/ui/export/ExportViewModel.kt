@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatvault.app.export.ExportRunner
 import com.beatvault.app.export.UsbAccess
+import com.beatvault.core.export.ExportChoice
 import com.beatvault.core.export.ExportPreview
 import com.beatvault.core.export.ExportProblem
 import com.beatvault.core.export.ExportStatus
 import com.beatvault.core.export.ExportStopped
 import com.beatvault.core.export.Exports
-import com.beatvault.core.export.UsbPlaylistInfo
+import com.beatvault.core.export.ServerCopy
+import com.beatvault.core.export.UsbContents
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.library.PlaylistRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,12 +36,16 @@ sealed interface ExportUiState {
     data class Problem(val problem: ExportProblem) : ExportUiState
 
     data class Choosing(
-        val onUsb: List<UsbPlaylistInfo>,
-        val playlists: List<Playlist>,
-        val selected: Set<String> = emptySet(),
+        val usb: UsbContents,
+        /** Those of the user that aren't on the stick. */
+        val others: List<Playlist>,
+        val choice: ExportChoice = ExportChoice(),
         /** Set while the server works on it. */
         val preparing: Preparing? = null,
-    ) : ExportUiState
+    ) : ExportUiState {
+        /** A library needs at least one playlist. */
+        val leavesNothing: Boolean get() = choice.add.isEmpty() && choice.remove.isNotEmpty() && choice.remove.size == usb.playlists.size
+    }
 
     data class Confirming(val preview: ExportPreview) : ExportUiState
 
@@ -61,9 +67,9 @@ class ExportViewModel @Inject constructor(
     private data class Screen(
         val stick: String? = null,
         val wrongPlace: Boolean = false,
-        val onUsb: List<UsbPlaylistInfo>? = null,
+        val contents: UsbContents? = null,
         val problem: ExportProblem? = null,
-        val selected: Set<String> = emptySet(),
+        val choice: ExportChoice = ExportChoice(),
         val preparing: Preparing? = null,
         val preview: ExportPreview? = null,
     )
@@ -77,8 +83,11 @@ class ExportViewModel @Inject constructor(
             screen.problem != null -> ExportUiState.Problem(screen.problem)
             screen.stick == null -> ExportUiState.NoUsb(screen.wrongPlace)
             screen.preview != null -> ExportUiState.Confirming(screen.preview)
-            screen.onUsb == null -> ExportUiState.Loading
-            else -> ExportUiState.Choosing(screen.onUsb, playlists, screen.selected, screen.preparing)
+            screen.contents == null -> ExportUiState.Loading
+            else -> {
+                val onUsb = screen.contents.playlists.mapNotNullTo(HashSet()) { it.sourceId }
+                ExportUiState.Choosing(screen.contents, playlists.filter { it.id !in onUsb }, screen.choice, screen.preparing)
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExportUiState.Loading)
 
@@ -102,19 +111,33 @@ class ExportViewModel @Inject constructor(
     fun onReadUsb() {
         val stick = screen.value.stick ?: return
         screen.value = Screen(stick = stick)
-        attempt { screen.update { it.copy(onUsb = exports.playlistsOn(stick)) } }
+        attempt { screen.update { it.copy(contents = exports.contentsOf(stick)) } }
     }
 
-    fun onToggle(id: String) = screen.update {
-        if (it.preparing != null) it else it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id)
+    /** [id] is the server's; the names below are the ones on the stick. */
+    fun onAdd(id: String) = choose { it.copy(add = it.add.toggle(id)) }
+
+    fun onUpdate(name: String) = choose { it.copy(update = it.update.toggle(name), remove = it.remove - name) }
+
+    fun onRemove(name: String) = choose { it.copy(remove = it.remove.toggle(name), update = it.update - name) }
+
+    fun onUpdateAll() {
+        val changed = screen.value.contents?.playlists.orEmpty().filter { it.onServer is ServerCopy.Changed }.map { it.name }
+        choose { it.copy(update = it.update + changed, remove = it.remove - changed.toSet()) }
     }
+
+    private fun choose(change: (ExportChoice) -> ExportChoice) = screen.update {
+        if (it.preparing != null) it else it.copy(choice = change(it.choice))
+    }
+
+    private fun Set<String>.toggle(value: String) = if (value in this) this - value else this + value
 
     fun onPrepare() {
         val now = screen.value
-        if (now.stick == null || now.selected.isEmpty() || now.preparing != null) return
+        if (now.stick == null || now.choice.size == 0 || now.preparing != null) return
         screen.update { it.copy(preparing = Preparing()) }
         attempt {
-            val preview = exports.prepare(now.stick, now.selected.toList()) { done, total ->
+            val preview = exports.prepare(now.stick, now.choice) { done, total ->
                 screen.update { it.copy(preparing = Preparing(done, total)) }
             }
             screen.update { it.copy(preview = preview, preparing = null) }
@@ -127,9 +150,9 @@ class ExportViewModel @Inject constructor(
         screen.update { it.copy(preview = null, preparing = null) }
     }
 
-    fun onConfirm(replaceChangedOnPlayer: Boolean) {
+    fun onConfirm(replaceChangedOnPlayer: Boolean, removeOrphans: Boolean) {
         val preview = screen.value.preview ?: return
-        exports.confirm(preview.job.copy(overwriteChangedOutside = replaceChangedOnPlayer))
+        exports.confirm(preview.job.copy(overwriteChangedOutside = replaceChangedOnPlayer, removeOrphans = removeOrphans))
         runner.start()
         screen.value = Screen(stick = screen.value.stick)
     }

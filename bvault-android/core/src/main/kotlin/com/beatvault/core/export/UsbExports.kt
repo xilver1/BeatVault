@@ -6,6 +6,7 @@ import com.beatvault.core.network.CreateExportDto
 import com.beatvault.core.network.ExportPlaylistDto
 import com.beatvault.core.network.ExportStatusDto
 import com.beatvault.core.network.InspectionDto
+import com.beatvault.core.network.LookupDto
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.network.SessionApi
 import com.beatvault.core.session.SessionManager
@@ -22,6 +23,7 @@ import com.beatvault.engine.export.UsbFileSystem
 import com.beatvault.engine.export.UsbFullException
 import com.beatvault.engine.export.UsbLayout
 import com.beatvault.engine.export.UsbMerger
+import com.beatvault.engine.export.UsbMerger.Action
 import com.beatvault.engine.export.UsbPlaylist
 import com.beatvault.engine.export.UsbReader
 import com.beatvault.engine.export.UsbState
@@ -48,14 +50,11 @@ import java.time.Instant
 interface Exports {
     val status: StateFlow<ExportStatus>
 
-    /** The BeatVault playlists on the stick. Empty if there is no library on it. */
-    suspend fun playlistsOn(usb: String): List<UsbPlaylistInfo>
+    /** The BeatVault playlists on the stick, compared with the server's. None if there is no library on it. */
+    suspend fun contentsOf(usb: String): UsbContents
 
-    /**
-     * Works out what adding (or bringing up to date) these playlists of the server
-     * takes. What is already on the stick stays. Writes nothing.
-     */
-    suspend fun prepare(usb: String, playlistIds: List<String>, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): ExportPreview
+    /** Works out what [choice] takes. Writes nothing. */
+    suspend fun prepare(usb: String, choice: ExportChoice, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): ExportPreview
 
     /** From here on it can be resumed. The copy itself is [UsbExports.runPending]. */
     fun confirm(job: ExportJob)
@@ -73,6 +72,7 @@ class UsbExports(
     private val jobs: ExportJobStore,
     private val appVersion: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     private val usbAt: (String) -> UsbFileSystem,
 ) : Exports {
 
@@ -82,47 +82,91 @@ class UsbExports(
     /** Two copies at once on the same stick would ruin it. */
     private val copying = Mutex()
 
-    override suspend fun playlistsOn(usb: String): List<UsbPlaylistInfo> = onUsb(usb) { stick ->
-        libraryOn(stick)?.playlists.orEmpty().map { UsbPlaylistInfo(it.name, it.hashes.size, it.sourceId) }
+    override suspend fun contentsOf(usb: String): UsbContents = onUsb(usb) { stick ->
+        val playlists = libraryOn(stick)?.playlists.orEmpty()
+        val onServer = serverPlaylists(playlists.mapNotNull { it.sourceId })
+        UsbContents(
+            playlists = playlists.map { playlist ->
+                val names = playlists.mapNotNullTo(HashSet()) { other -> other.name.takeIf { other !== playlist } }
+                UsbPlaylistInfo(playlist.name, playlist.hashes.size, playlist.sourceId, compare(playlist, onServer[playlist.sourceId], names))
+            },
+            freeBytes = stick.freeBytes(),
+        )
+    }
+
+    private fun compare(playlist: UsbPlaylist, server: UsbMerger.ServerPlaylist?, otherNames: Set<String>): ServerCopy {
+        if (server == null) return ServerCopy.Gone
+        val delta = UsbMerger.delta(playlist.hashes, server.hashes)
+        val newName = UsbMerger.uniqueName(server.name, otherNames).takeIf { it != playlist.name }
+        return if (delta.added + delta.removed == 0 && newName == null) ServerCopy.Same
+        else ServerCopy.Changed(delta.added, delta.removed, newName)
+    }
+
+    /** By id. Those the server no longer has are left out. */
+    private suspend fun serverPlaylists(ids: Collection<String>): Map<String, UsbMerger.ServerPlaylist> {
+        if (ids.isEmpty()) return emptyMap()
+        val names = call { playlists() }.associate { it.id to it.name }
+        return ids.filter { it in names }.associateWith { id ->
+            UsbMerger.ServerPlaylist(id, names.getValue(id), call { playlistHashes(id) })
+        }
     }
 
     override suspend fun prepare(
         usb: String,
-        playlistIds: List<String>,
+        choice: ExportChoice,
         onProgress: (Int, Int) -> Unit,
     ): ExportPreview = onUsb(usb) { stick ->
         val owner = owner()
         val current = libraryOn(stick)
-        val names = call { playlists() }.associate { it.id to it.name }
-        val additions = playlistIds.mapNotNull { id ->
-            names[id]?.let { UsbMerger.ServerPlaylist(id, it, call { playlistHashes(id) }) }
-        }
-        val merged = when (val outcome = UsbMerger.merge(UsbMerger.Input(owner, current, additions = additions))) {
+        val toUpdate = current?.playlists.orEmpty().filter { it.name in choice.update }.mapNotNull { it.sourceId }
+        val fromServer = serverPlaylists(choice.add + toUpdate)
+        val input = UsbMerger.Input(
+            owner, current,
+            actions = choice.update.associateWith { Action.Update } + choice.remove.associateWith { Action.Remove },
+            additions = choice.add.mapNotNull(fromServer::get),
+            serverPlaylists = fromServer,
+        )
+        val merged = when (val outcome = UsbMerger.merge(input)) {
             is UsbMerger.Outcome.Ok -> outcome.result
             is UsbMerger.Outcome.Failed -> stop(
                 if (outcome.error is UsbMerger.Error.ForeignOwner) ExportProblem.OtherAccount else ExportProblem.NothingToExport,
             )
         }
-        val added = additions.mapTo(HashSet()) { it.id }
         val playlists = merged.playlists.map { playlist ->
             val known = current?.playlists.orEmpty().find { it.name == playlist.name }
-            JobPlaylist(playlist.name, playlist.hashes, playlist.sourceId, known?.syncedAt.takeIf { playlist.sourceId !in added })
+            JobPlaylist(playlist.name, playlist.hashes, playlist.sourceId, known?.syncedAt.takeIf { playlist.sourceId !in fromServer })
         }
         val (id, export) = build(playlists, merged.trackIds, onProgress)
         val job = ExportJob(owner.server, owner.userId, usb, id, playlists, export.trackIds)
 
         val plan = plan(stick, checkNotNull(export.manifest), stick.list(), current, job)
         val audio = plan.steps.filter { it.entry?.source is Source.Raw }
+        val hashes = export.trackIds.entries.associate { it.value to it.key }
+        val changed = plan.changedOutside.mapNotNull { hashes[UsbLayout.trackIdOf(it)] }.distinct()
+        val notAnalyzed = export.skipped.filter { it.reason == "not_analyzed" }.map { it.hash }
+        val unplayable = audio.filterNot { UsbLayout.isPlayable(it.path) }.map { (it.entry?.source as Source.Raw).hash }
         ExportPreview(
             job = job,
+            changes = merged.changes,
             newTracks = audio.count { it.kind != Kind.Skip },
             knownTracks = audio.count { it.kind == Kind.Skip },
             bytesToWrite = plan.bytesToWrite,
             bytesMissing = maxOf(0, plan.bytesRequired - plan.freeBytes),
-            notAnalyzed = export.skipped.count { it.reason == "not_analyzed" },
-            notInLibrary = export.skipped.count { it.reason != "not_analyzed" },
-            changedOnPlayer = plan.changedOutside.distinctBy { it.substringBeforeLast('/') }.size,
+            notAnalyzed = notAnalyzed,
+            notInLibrary = export.skipped.size - notAnalyzed.size,
+            unplayable = unplayable,
+            changedOnPlayer = changed,
+            orphanTracks = plan.orphans.count { it.startsWith(UsbLayout.CONTENTS) },
+            orphanBytes = plan.orphanBytes,
+            titles = titles(listOf(notAnalyzed, unplayable, changed).flatMap { it.take(MAX_TITLES) }),
         )
+    }
+
+    /** Only to be clearer, so doing without them is not a problem. */
+    private suspend fun titles(hashes: List<String>): Map<String, String> {
+        if (hashes.isEmpty()) return emptyMap()
+        val found = api.call { lookupTracks(LookupDto(hashes.distinct())) } as? Outcome.Success ?: return emptyMap()
+        return found.value.mapNotNull { track -> track.title?.let { track.hash to it } }.toMap()
     }
 
     override fun confirm(job: ExportJob) {
@@ -151,9 +195,9 @@ class UsbExports(
             val job = jobs.load() ?: return
             _status.value = ExportStatus.Copying()
             val problem = try {
-                copy(job)
+                val done = copy(job)
                 jobs.clear()
-                _status.value = ExportStatus.Done
+                _status.value = done
                 return
             } catch (e: ExportStopped) {
                 e.problem
@@ -183,7 +227,7 @@ class UsbExports(
         return false
     }
 
-    private suspend fun copy(start: ExportJob) = onUsb(start.usb) { stick ->
+    private suspend fun copy(start: ExportJob): ExportStatus.Done = onUsb(start.usb) { stick ->
         var job = start
         val owner = owner()
         if (owner.server != job.server || owner.userId != job.userId) stop(ExportProblem.OtherAccount)
@@ -200,22 +244,26 @@ class UsbExports(
         val plan = plan(stick, manifest, listing, previous, job)
         if (!plan.fits) stop(ExportProblem.UsbFull)
 
+        val pace = Pace(nowMillis)
         val result = UsbTransfer(stick, source(id)).run(
             plan = plan,
             listing = listing,
             previous = previous,
             describe = { files -> describe(job, manifest, export.trackIds, files) },
-            onProgress = { _status.value = ExportStatus.Copying(it.bytesDone, it.bytesTotal) },
+            onProgress = {
+                _status.value = ExportStatus.Copying(it.bytesDone, it.bytesTotal, pace.secondsLeft(it.bytesDone, it.bytesTotal))
+            },
         )
         if (result.failed.isNotEmpty()) stop(ExportProblem.FilesFailed(result.failed.size))
         // The server would drop it on its own tomorrow, so a failure here is nobody's problem.
         api.call { deleteExport(id) }
+        ExportStatus.Done(job.playlists.size, export.trackIds.size)
     }
 
     private fun plan(stick: UsbFileSystem, manifest: Manifest, listing: Map<String, ExportPlanner.UsbFile>, state: UsbState?, job: ExportJob) =
         ExportPlanner.plan(
             manifest, listing, state, stick.freeBytes(), Verifier(stick),
-            ExportPlanner.Options(overwriteChangedOutside = job.overwriteChangedOutside),
+            ExportPlanner.Options(removeOrphans = job.removeOrphans, overwriteChangedOutside = job.overwriteChangedOutside),
         )
 
     private fun describe(job: ExportJob, manifest: Manifest, trackIds: Map<String, Int>, files: Map<String, FileRecord>): UsbState {
@@ -309,7 +357,13 @@ class UsbExports(
         val request = CreateExportDto(playlists.map { ExportPlaylistDto(it.name, it.hashes) }, trackIds, background = true)
         // Twice: if the server restarts, it forgets what it was preparing.
         repeat(2) {
-            val id = call { createExport(request) }.id
+            val id = when (val answer = api.call { createExport(request) }) {
+                is Outcome.Success -> answer.value.id
+                // None of these tracks is analyzed. The server says it in English.
+                is Outcome.Failure -> stop(
+                    if (answer.error is AppError.BadRequest) ExportProblem.NothingToExport else ExportProblem.Server(answer.error),
+                )
+            }
             ready(id, onProgress)?.let { return it }
         }
         stop(ExportProblem.BuildFailed)
@@ -384,5 +438,8 @@ class UsbExports(
 
         /** Of the same copy. A stick that fails this often is broken, not unplugged. */
         const val MAX_STUMBLES = 5
+
+        /** Of each kind. There is no room on the screen for more. */
+        const val MAX_TITLES = 3
     }
 }

@@ -44,6 +44,19 @@ object UsbLayout {
     const val STATE_PENDING = "BVAULT/state.json.pending"
     const val TMP_SUFFIX = ".bvault-tmp"
 
-    /** Files BeatVault owns and may delete when nothing references them. */
-    fun isManagedForCleanup(path: String): Boolean = path.startsWith(CONTENTS) || path.startsWith(ANLZ)
+    /** What both the CDJ-2000 and the XDJ-700 read (technical design §16.1). */
+    private val PLAYABLE = setOf("mp3", "m4a", "aac", "wav", "aif", "aiff")
+
+    fun isPlayable(path: String): Boolean = path.substringAfterLast('.').lowercase() in PLAYABLE
+
+    /** Of an analysis file, which is in a folder named after it. */
+    fun trackIdOf(anlzPath: String): Int? = anlzPath.substringBeforeLast('/').substringAfterLast('/').toIntOrNull(16)
+
+    private val OWN_FILES = Regex("""Contents/[0-9a-f]{16}\.\w+|PIONEER/USBANLZ/P\d{3}/[0-9A-F]{8}/ANLZ0000\.\w+""")
+
+    /**
+     * Files BeatVault may delete when nothing references them. Only with the names it
+     * gives: other programs keep their music in `Contents/` too.
+     */
+    fun isManagedForCleanup(path: String): Boolean = OWN_FILES.matches(path)
 }

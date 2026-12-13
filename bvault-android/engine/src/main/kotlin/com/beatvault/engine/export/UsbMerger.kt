@@ -36,7 +36,10 @@ object UsbMerger {
         val removed: Int = 0,
         /** For Kept: how the server copy differs from the stick (`null` = unknown or same). */
         val serverDelta: Delta? = null,
-        /** Renamed to avoid a clash, e.g. "Warm Up (2)". */
+        /**
+         * For Added: its name on the server, if it clashed and became "Warm Up (2)".
+         * For Updated: its previous name on the stick.
+         */
         val renamedFrom: String? = null,
     )
 
@@ -96,8 +99,13 @@ object UsbMerger {
                 } else {
                     val next = onServer.hashes.distinct()
                     val d = delta(pl.hashes, next)
-                    out += ExportPlaylist(pl.name, next, pl.sourceId)
-                    changes += PlaylistChange(pl.name, ChangeKind.Updated, added = d.added, removed = d.removed)
+                    val others = current?.playlists.orEmpty().filter { it !== pl && input.actions[it.name] != Action.Remove }.map { it.name }
+                    val name = uniqueName(onServer.name, (others + out.map { it.name }).toSet())
+                    out += ExportPlaylist(name, next, pl.sourceId)
+                    changes += PlaylistChange(
+                        name, ChangeKind.Updated, added = d.added, removed = d.removed,
+                        renamedFrom = pl.name.takeIf { it != name },
+                    )
                 }
                 Action.Keep -> {
                     out += ExportPlaylist(pl.name, pl.hashes.distinct(), pl.sourceId)
@@ -139,13 +147,13 @@ object UsbMerger {
         return ids
     }
 
-    private fun delta(from: List<String>, to: List<String>): Delta {
+    fun delta(from: List<String>, to: List<String>): Delta {
         val a = from.toSet()
         val b = to.toSet()
         return Delta(added = (b - a).size, removed = (a - b).size)
     }
 
-    private fun uniqueName(name: String, taken: Set<String>): String {
+    fun uniqueName(name: String, taken: Set<String>): String {
         if (name !in taken) return name
         var n = 2
         while ("$name ($n)" in taken) n++
