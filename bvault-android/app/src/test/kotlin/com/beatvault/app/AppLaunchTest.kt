@@ -2,6 +2,7 @@ package com.beatvault.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -10,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.beatvault.app.ui.welcome.WelcomeTags
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +26,12 @@ class AppLaunchTest {
 
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
+
+    /** It first reads the session from disk, which Compose doesn't know to wait for. */
+    @Before
+    fun waitForTheStart() = compose.waitUntil(10_000) {
+        compose.onAllNodesWithTag(WelcomeTags.SERVER_FIELD).fetchSemanticsNodes().isNotEmpty()
+    }
 
     @Test
     fun showsWelcomeWithDefaultServer() {

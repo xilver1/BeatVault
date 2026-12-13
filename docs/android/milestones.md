@@ -26,9 +26,11 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | ✅ En tu móvil, con tu cuenta (2026-12-13) |
 | Ondas y beatgrid como los de rekordbox | ✅ Desplegado; comparado con 129 canciones (técnico §19.31). Las ya importadas se rehacen al volver a importar su playlist (§19.21) |
 | Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, lo siguiente |
-| Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
+| Soulseek: describir lo que buscas, elegir entre los candidatos y descargar | 🟡 Probado en el emulador con la red real y la IA real (2026-12-13). Falta desplegar y tu prueba con música que conoces (M15 y M16) |
+| Subir canciones del móvil o de Google Drive | 🟡 Del móvil, probado en el emulador; de Drive, falta en tu móvil. Con la app abierta y hasta 200 MB por archivo; lo demás es M11 |
+| Spotify | ⬜ Fase 5 |
 
-Última verificación completa: app, 284 tests de 284; backend, 127 de 128. El que falla es un ejemplo
+Última verificación completa: app, 314 tests de 314; backend, 153 de 154. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
@@ -78,21 +80,21 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | **M20** | 2 | **Cue points y beatgrid**: editor en la app | M5, M19 | ⬜ |
 | M21 | 2 | Traer al servidor los cue points puestos en el CDJ | M19 | ⬜ |
 | M10 | 3 | Tiempo real (WebSocket) | M3 | ⬜ |
-| M11 | 3 | Subida reanudable de hasta 2 GB | M10 | ⬜ |
+| M11 | 3 | Subida reanudable de hasta 2 GB | M10 | 🟡 Solo una primera versión: con la app abierta y hasta 200 MB |
 | **M12a** | 3 | **YouTube**: buscar, pegar o compartir un enlace y descargar | M4 | 🟡 Automático y emulador hechos, con YouTube real y contra el clúster; falta en tu móvil |
 | **M12b** | 3 | **YouTube**: playlists y cookies (retira Connect) | M12a | ✅ Hecho, también en tu móvil con tu cuenta |
 | M13 | 4 | Distribución: release firmado, actualizador | M1 | ⬜ |
-| M14 | 5 | Pistas buscadas: base común para las fuentes nuevas | M12a | ⬜ |
-| **M15** | 5 | **Soulseek**: conexión, elección manual y verificación | M14 | ⬜ |
-| **M16** | 5 | **Soulseek**: elección con IA | M15 | ⬜ |
+| M14 | 5 | Pistas buscadas: base común para importar listas | M12a | ⬜ Soulseek ya no lo necesita |
+| **M15** | 5 | **Soulseek**: conexión, descarga y verificación | M12a | 🟡 Hecho en el emulador con la red real; falta desplegar y tu móvil |
+| **M16** | 5 | **Soulseek**: búsqueda con IA | M15 | 🟡 Funciona en la red real; falta medir el acierto con tus búsquedas |
 | M17 | 5 | Spotify: investigación | — | ⬜ |
 | M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
 
-**Orden recomendado** (tras M8): M9 → M19 → M20 → M14 → M15 → M16, e intercalar el
+**Orden**: M15 y M16 se adelantaron el 2026-12-13, a petición tuya. Después, M19 → M20, e intercalar el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
 
-**Siguiente: M19.** Su primer paso es la muestra de rekordbox con cue points, que hay que exportar a mano a un USB:
+**Siguiente:** poner en marcha Soulseek con tu cuenta, y M19. El primer paso de M19 es la muestra de rekordbox con cue points, que hay que exportar a mano a un USB:
 los análisis que rekordbox guarda en el PC no llevan ninguno.
 
 Aparte, en investigación: [pinchar con el móvil y una controladora](../dj/research.md). Necesita M19 y M20.
@@ -369,6 +371,10 @@ Diseño en técnico §11.1. Va después de M9 para no mezclar dos causas si algo
 
 ## M11 — Subida reanudable
 
+**Primera versión (2026-12-13):** las tarjetas "Este móvil" y "Google Drive" de la pantalla Añadir suben
+archivos por `POST /ingest/upload`, de 200 MB como mucho y solo mientras la app sigue abierta. Lo que
+sigue es lo que falta.
+
 - `/uploads` (crear, PUT por trozos, estado, completar, cancelar), barrido de subidas
   abandonadas, ingress con `proxy-request-buffering: off`.
 - **Rust**: offset incorrecto → 409 con el `received` real; un trozo repetido es idempotente;
@@ -467,8 +473,8 @@ su playlist.
 
 ## M14 — Pistas buscadas (base común)
 
-Hoy se pide *una URL*. Soulseek y Spotify necesitan pedir *una canción*, y que el servidor se
-encargue de encontrarla.
+Hoy se pide *una URL*. Importar una lista de Spotify necesita pedir *una canción*, y que el servidor se
+encargue de encontrarla. Soulseek se ha hecho sin esto: una búsqueda es un trabajo, y cada descarga, otro.
 
 - Nueva entidad **pista buscada**: artista, título, versión ("Extended Mix"), duración esperada e
   ISRC si se conocen, calidad mínima y playlist de destino. Estados: `buscando` →
@@ -479,72 +485,82 @@ encargue de encontrarla.
 - **Rust (Postgres)**: transiciones de estado; pedir dos veces la misma canción no la duplica; una
   pista buscada es privada de su usuario.
 
-## M15 — Soulseek: conexión y elección manual
+## M15 — Soulseek: conexión, descarga y verificación
 
-Primero que funcione con una persona eligiendo. Da valor enseguida y genera los datos con los que
-se medirá la IA en M16.
+Cómo funciona por dentro: [técnico §12.5](technical-design.md#125-soulseek).
 
-- Servicio `soulseek-ingest` sobre un cliente Soulseek sin interfaz con API HTTP (candidato:
-  [slskd](https://github.com/slskd/slskd)), en el clúster, con sus credenciales en SSM y accesible
-  solo desde dentro.
-- Búsqueda → candidatos normalizados: usuario, ruta completa (la carpeta suele decir más que el
-  nombre), tamaño, formato, bitrate, duración, si tiene hueco libre, velocidad y cola. Son datos
-  que declara el otro usuario: pueden faltar o ser falsos.
-- La app muestra los candidatos y tú eliges. Si el usuario se desconecta o la cola no avanza, se
-  ofrece el siguiente.
-- **Verificación tras descargar, siempre y sin IA:** el archivo se decodifica entero, la duración
-  cuadra con la esperada y el espectro corresponde a la calidad que dice (un "320" o un FLAC
-  hecho desde 128 kbps se corta hacia los 16 kHz). Si no pasa, se descarta y se prueba otro.
-- Cada búsqueda guarda sus candidatos y cuál elegiste: es el **conjunto de evaluación** de M16.
-- **Pruebas**: normalización con respuestas reales grabadas; detección de falsos 320 y falsos FLAC
-  con archivos generados; un usuario que desaparece a mitad de la descarga.
+**Hecho (2026-12-13), sin desplegar:**
 
-**Decisiones previas tuyas:** qué carpeta compartes (la red espera reciprocidad y hay usuarios
-que bloquean a quien no comparte), si el tráfico sale por VPN y qué material vas a descargar:
-tener una copia en la red no da derechos sobre ella.
+- Servicio `soulseek-ingest`, en el mismo pod que [slskd](https://github.com/slskd/slskd), el cliente de
+  Soulseek. Solo él puede hablar con slskd.
+- La pantalla Añadir enseña las fuentes en tarjetas: YouTube, Soulseek, Google Drive y Este móvil.
+- Búsqueda por palabras exactas, sin IA. Los archivos iguales de varios usuarios salen como una sola
+  canción, con cuántos la tienen.
+- Nada se descarga solo: eliges tú, y a qué playlist va.
+- Si un usuario no envía el archivo, se prueba con el siguiente, sin perder el puesto en la mejor cola. Las que
+  hacen cola no frenan a las demás.
+- **Verificación tras descargar, siempre y sin IA**: se decodifica entero, la duración cuadra y el espectro
+  llega hasta donde debe para la calidad que dice. Si no pasa, se descarta y se prueba con otro usuario.
 
-## M16 — Soulseek: elección con IA
+**Límites de la verificación**, medidos con 99 MP3 de 320 kbps y con falsos hechos a propósito:
 
-**El problema.** Los nombres no siguen ningún formato (`01 - trk.mp3`, `Artist_-_Title_(Ext)-GRP`,
-la información en la carpeta, idiomas mezclados), y un error no se nota hasta que suena la versión
-equivocada en la cabina. Unas reglas fijas no cubren esa variedad; interpretar texto ambiguo es
-justo lo que hace bien un modelo de lenguaje.
+- Un "320" o un FLAC hecho desde 128, 160 o 192 kbps se detecta: se corta en 16,5, 17,5 y 18,75 kHz.
+- Hecho desde 256 kbps o desde Opus (YouTube) **no se distingue** de uno bueno.
+- 8 de los 99 se rechazarían. Parecen falsos de verdad, pero no está confirmado.
 
-**Reparto del trabajo.** La IA decide solo lo que exige interpretar. Lo que se puede calcular se
-calcula, porque sale más barato, es repetible y no se equivoca:
+**Probado con la red real (2026-12-13)**, con una cuenta creada para esto y música de licencia libre: las
+descargas sin cola llegaron en 4–40 s. La verificación rechazó tres "320" que se cortaban en 15,8–16,2 kHz.
+Tres que hacían cola seguían esperando al acabar la prueba.
 
-| Paso | Quién | Qué hace |
-|------|-------|----------|
-| 1. Consultas | IA | Convierte la pista buscada en 2–4 búsquedas (sin "feat.", sin paréntesis, con transliteración…) y las reformula si no hay resultados |
-| 2. Filtro | Código | Descarta formatos no admitidos, calidad declarada por debajo del mínimo, duraciones imposibles y archivos bloqueados. De miles de resultados quedan unas decenas |
-| 3. Elección | **IA** | Para cada candidato: ¿es esta canción?, ¿es esta *versión*? Devuelve los candidatos ordenados, con confianza y motivo |
-| 4. Desempate | Código | Entre los equivalentes: calidad, hueco libre, velocidad y cola |
-| 5. Verificación | Código | La de M15, más la huella acústica (Chromaprint/AcoustID) cuando la pista sea conocida |
+**Falta:**
 
-**Condiciones de diseño:**
+- **Decisiones tuyas**: qué carpeta compartes (ahora ninguna, y hay usuarios que bloquean a quien no comparte),
+  si el tráfico sale por VPN (ahora no: los demás ven tu dirección) y si abres el puerto 50300 en el router. Tener
+  una copia en la red no da derechos sobre ella.
+- Desplegar.
+- Mientras espera en una cola, la app dice "Descargando". Debería decir "En cola".
 
-- Con confianza baja **no descarga**: pasa a `necesita_revisión` con los mejores candidatos y el
-  motivo. Es preferible preguntar a meter una pista equivocada en un set.
-- Los nombres de archivo los escriben desconocidos: son datos, nunca instrucciones. El modelo no
-  tiene herramientas, solo puede devolver identificadores de la lista que recibió, y el código
-  rechaza cualquier otra respuesta.
-- El modelo está detrás de una interfaz. Con cuál empezar (en la nube o local en el clúster) se
-  decide **midiendo**, no de antemano. Límite de gasto mensual configurable; al alcanzarlo, o si
-  el modelo no responde, se vuelve a la elección manual de M15.
-- Cada decisión guarda candidatos, respuesta, modelo y versión de las instrucciones, para poder
-  explicarla y repetirla.
+## M16 — Soulseek: búsqueda con IA
 
-**Hecho cuando**, sobre al menos 150 búsquedas reales etiquetadas en M15 (con remixes, directos,
-títulos no latinos y canciones que *no* están):
+**Cambio de diseño (2026-12-13).** El plan era que la IA eligiera sola y descargara. Ahora el buscador es una
+petición con tus palabras, la IA busca en Soulseek y **te enseña los candidatos más fiables; siempre eliges
+tú**. Sirve cuando no sabes qué quieres, cuando no recuerdas el nombre, para un artista entero o para una
+versión concreta.
 
-- De las que descarga sola, **≥ 98 %** son la canción y la versión correctas.
-- Resuelve sola **≥ 80 %** de las que tienen un candidato válido.
-- Supera claramente a unas reglas sencillas (similitud de texto + duración) sobre las mismas
-  búsquedas. Si no lo hace, la IA no compensa y se replantea.
-- Coste y tiempo por pista, medidos y anotados aquí.
-- La evaluación se ejecuta con un comando, y se repite al cambiar el modelo o las instrucciones.
+**Hecho (2026-12-13), sin desplegar:**
 
-Los porcentajes son una propuesta inicial: se ajustan con los datos de M15.
+- El modelo (DeepSeek, a través de tu LiteLLM) tiene tres herramientas: buscar en Soulseek, consultar YouTube
+  para averiguar nombres, y presentar los candidatos. No puede descargar ni tocar nada más.
+- Los nombres de archivo los escriben desconocidos: son datos, nunca instrucciones. Solo puede presentar
+  archivos que hayan salido en sus búsquedas; el código rechaza cualquier otro.
+- El formato y la calidad que pides los comprueba el código, no el modelo. Lo que no cumple se puede enseñar,
+  pero marcado como "Otra calidad o formato".
+- Cada candidato lleva confianza, formato, duración, cuántos lo tienen y, si hace falta, una nota.
+- Se ven las búsquedas mientras se hacen, y puedes salir: sigue en el servidor.
+- Si se gasta el presupuesto o la IA no responde, la app lo dice y ofrece buscar por palabras.
+- Cada búsqueda guarda lo que se pidió, lo que buscó, lo que encontró y lo que elegiste, para poder medirlo.
+
+**Medido** con `evaluate` y `evaluation/cases.json` (17 peticiones sobre un catálogo inventado, con la IA real):
+**17 de 17**, 4 s y 0,005 € por petición. Se repite al cambiar el modelo, las instrucciones o las herramientas:
+
+```
+cargo run -p bvault-soulseek-ingest -- evaluate services/soulseek-ingest/evaluation/cases.json
+```
+
+**En la red real** cuesta más, porque hay miles de archivos por artista: siete peticiones salieron a 0,014 € de media
+(de 0,005 a 0,027), y tardaron de 4 a 60 s; una llegó a 2 min por hacer muchas seguidas. Con un límite de 5 son unas
+360 búsquedas. (LiteLLM escribe USD, pero sus precios están en euros.)
+
+Lo que enseñó y la red simulada no podía:
+
+- **El formato es una palabra más de la búsqueda.** "ozuna extended" no enseñaba ningún WAV entre miles de MP3;
+  "ozuna extended wav" encontró 24. Ahora el código la añade.
+- Sin razonar antes de responder acierta lo mismo, en la mitad de tiempo (`LLM_REASONING_EFFORT=none`).
+- Si lo que pides no está, ofrece lo más parecido, como "Dudosa" y diciendo en qué se diferencia.
+
+**Hecho cuando**, con búsquedas tuyas en la red real: la correcta sale la primera en **≥ 90 %** de las que
+piden una canción concreta y está compartida, y nunca se presenta como "Muy probable" una versión que no
+es. Solo puede juzgarlo quien conoce la música. Los porcentajes son una propuesta.
 
 ## M17 — Spotify: investigación
 

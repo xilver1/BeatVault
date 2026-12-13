@@ -4,13 +4,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.beatvault.app.download
 import com.beatvault.app.ui.add.AddActions
@@ -19,9 +22,10 @@ import com.beatvault.app.ui.add.AddTags
 import com.beatvault.app.ui.add.AddUiState
 import com.beatvault.app.ui.add.SearchState
 import com.beatvault.app.ui.theme.BvTheme
+import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.network.AppError
-import com.beatvault.core.youtube.DownloadStage
+import com.beatvault.core.upload.FileUpload
 import com.beatvault.core.youtube.Video
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +45,8 @@ class AddScreenTest {
     private fun show(state: AddUiState, query: String = "", actions: AddActions = AddActions()) =
         compose.setContent { BvTheme { AddScreen(state, query, actions) } }
 
+    private fun scrollTo(text: String) = compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true))
+
     private fun shows(text: String) = compose.onNodeWithText(text, substring = true).assertIsDisplayed()
 
     @Test
@@ -50,8 +56,9 @@ class AddScreenTest {
         var connecting = false
         show(
             AddUiState(downloads = listOf(failed)),
-            actions = AddActions(onRetry = { retried = it == failed }, onOpenYouTube = { connecting = true }),
+            actions = AddActions(onRetry = { retried = it == failed }, onOpenYouTubeAccount = { connecting = true }),
         )
+        scrollTo("Reintentar")
         shows("Fallida")
         shows("YouTube desconfía de la descarga")
         compose.onNodeWithText("Ver mi cuenta de YouTube").performClick()
@@ -66,7 +73,7 @@ class AddScreenTest {
         val techno = Playlist("p1", "Techno", 3)
         val chosen = mutableListOf<Playlist?>()
         show(
-            AddUiState(results, selection = setOf(a), playlists = listOf(techno)),
+            AddUiState(results, selection = setOf(a), playlists = listOf(techno), youTubeOpen = true),
             actions = AddActions(onDownload = { chosen += it }),
         )
         shows("6:12 · Label")
@@ -80,7 +87,7 @@ class AddScreenTest {
 
     @Test
     fun noButtonWithoutASelectionAndOwnedVideosAreDisabled() {
-        show(AddUiState(results, downloadedBefore = setOf(a)))
+        show(AddUiState(results, downloadedBefore = setOf(a), youTubeOpen = true))
         compose.onNodeWithTag(AddTags.DOWNLOAD).assertDoesNotExist()
         compose.onNodeWithText("Solar Drift").assertIsNotEnabled()
         shows("Ya la tienes")
@@ -89,15 +96,15 @@ class AddScreenTest {
     @Test
     fun theKeyboardStartsTheSearch() {
         var searches = 0
-        show(AddUiState(downloads = emptyList()), query = "solar", actions = AddActions(onSearch = { searches++ }))
-        shows("Añade música desde YouTube")
+        show(AddUiState(youTubeOpen = true), query = "solar", actions = AddActions(onSearch = { searches++ }))
+        shows("Tus playlists de YouTube")
         compose.onNode(hasSetTextAction()).performImeAction()
         assertEquals(1, searches)
     }
 
     @Test
     fun choosingAResultPutsTheKeyboardAway() {
-        show(AddUiState(results), query = "solar")
+        show(AddUiState(results, youTubeOpen = true), query = "solar")
         compose.onNode(hasSetTextAction()).performClick()
         compose.onNode(hasSetTextAction()).assertIsFocused()
         compose.onNodeWithText("Solar Drift").performClick()
@@ -107,7 +114,38 @@ class AddScreenTest {
     @Test
     fun neverShowsAnEmptyListWhenItCouldNotBeRead() {
         show(AddUiState(downloads = null, downloadsError = AppError.Network))
-        shows("No se ha podido cargar")
+        scrollTo("No se puede conectar")
+        shows("No se puede conectar")
+    }
+
+    @Test
+    fun everySourceIsOffered() {
+        val opened = mutableListOf<String>()
+        show(
+            AddUiState(downloads = emptyList()),
+            actions = AddActions(
+                onYouTube = { opened += "youtube" },
+                onSoulseek = { opened += "soulseek" },
+                onDrive = { opened += "drive" },
+                onPhone = { opened += "phone" },
+            ),
+        )
+        for (source in listOf("YouTube", "Soulseek", "Google Drive", "Este móvil")) compose.onNodeWithText(source).performClick()
+        assertEquals(listOf("youtube", "soulseek", "drive", "phone"), opened)
+        scrollTo("Aquí verás cómo van")
+    }
+
+    @Test
+    fun uploadsSayHowTheyEnded() {
+        val uploads = listOf(
+            FileUpload(1, "Solar Drift.mp3", FileUpload.State.Uploading),
+            FileUpload(2, "Low Tide.ogg", FileUpload.State.Failed(FileUpload.Problem.Unsupported)),
+        )
+        show(AddUiState(downloads = emptyList(), uploads = uploads))
+        scrollTo("Deja la app abierta")
+        scrollTo("Solar Drift.mp3")
+        shows("Subiendo")
+        scrollTo("Ese formato no se puede usar")
     }
 
     @Test
@@ -115,7 +153,7 @@ class AddScreenTest {
         var created = ""
         var all = 0
         show(
-            AddUiState(results.copy(playlist = "Verano"), selection = setOf(a), downloadedBefore = setOf(b)),
+            AddUiState(results.copy(playlist = "Verano"), selection = setOf(a), downloadedBefore = setOf(b), youTubeOpen = true),
             actions = AddActions(onDownloadToNew = { created = it }, onToggleAll = { all++ }),
         )
         shows("2 vídeos · 1 ya lo tienes")
@@ -130,7 +168,7 @@ class AddScreenTest {
     @Test
     fun aPrivatePlaylistLeadsToTheAccount() {
         var opened = false
-        show(AddUiState(SearchState.Failed(AppError.YouTubeSignIn)), actions = AddActions(onOpenYouTube = { opened = true }))
+        show(AddUiState(SearchState.Failed(AppError.YouTubeSignIn), youTubeOpen = true), actions = AddActions(onOpenYouTubeAccount = { opened = true }))
         shows("No se puede ver esa playlist")
         compose.onNodeWithText("Ver mi cuenta de YouTube").performClick()
         assertTrue(opened)

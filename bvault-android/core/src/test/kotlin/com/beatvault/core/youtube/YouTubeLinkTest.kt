@@ -1,5 +1,6 @@
 package com.beatvault.core.youtube
 
+import com.beatvault.core.downloads.DownloadProblem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

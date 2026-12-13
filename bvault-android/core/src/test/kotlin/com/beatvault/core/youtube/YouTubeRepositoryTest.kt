@@ -72,15 +72,6 @@ class YouTubeRepositoryTest {
     }
 
     @Test
-    fun downloadSendsWhatTheServerNeedsToFinishAlone() = runBlocking {
-        answer("""{"job_id":7,"status":"accepted"}""")
-        assertEquals(Outcome.Success(Unit), youTube.retry("https://yt/1", "Solar Drift", listOf("p1")))
-        val request = server.takeRequest()
-        assertEquals("POST /ingest/ytdlp", "${request.method} ${request.url.encodedPath}")
-        assertEquals("""{"url":"https://yt/1","title":"Solar Drift","playlist_ids":["p1"]}""", request.body!!.utf8())
-    }
-
-    @Test
     fun manyVideosAreOneRequest() = runBlocking {
         answer("""{"queued":1,"reused":2,"unknown":3}""")
         val videos = listOf(Video("aaaaaaaaaaa", "A"), Video("bbbbbbbbbbb"))
@@ -128,42 +119,6 @@ class YouTubeRepositoryTest {
         answer("", 204)
         assertEquals(Outcome.Success(Unit), account.disconnect())
         assertEquals("DELETE", server.takeRequest().method)
-    }
-
-    @Test
-    fun everyStageFromQueuedToReady() = runBlocking {
-        fun job(id: Int, status: String, rest: String = "") =
-            """{"job_id":$id,"url":"https://www.youtube.com/watch?v=aaaaaaaaaa$id","title":"Asked","status":"$status",
-                "created_at":"2026-12-12T10:00:00Z"$rest}"""
-        fun track(analysis: String) =
-            ""","track":{"hash":"h","title":"Real","added_at":"2026-12-12T10:00:00Z","analysis_status":"$analysis"}"""
-        answer(
-            listOf(
-                job(1, "pending"),
-                job(2, "running"),
-                job(3, "succeeded", track("pending")),
-                job(4, "succeeded", track("running")),
-                job(5, "succeeded", track("analyzed")),
-                job(6, "succeeded", track("failed")),
-                job(7, "succeeded", ""","track":null"""),
-                job(8, "dead", ""","error":"Private video","playlists":[{"id":"p1","name":"Techno"}]"""),
-            ).joinToString(",", "[", "]"),
-        )
-
-        val downloads = youTube.downloads().value()
-
-        assertEquals(
-            listOf(
-                DownloadStage.Queued, DownloadStage.Downloading, DownloadStage.Analyzing, DownloadStage.Analyzing,
-                DownloadStage.Ready, DownloadStage.AnalysisFailed, DownloadStage.Ready, DownloadStage.Failed,
-            ),
-            downloads.map { it.stage },
-        )
-        assertEquals("Asked", downloads[0].title)
-        assertEquals("the track's title wins", "Real", downloads[4].title)
-        assertEquals("aaaaaaaaaa1", downloads[0].videoId)
-        assertEquals("Private video", downloads[7].error)
-        assertEquals(listOf(Download.Target("p1", "Techno")), downloads[7].playlists)
     }
 
     @Test

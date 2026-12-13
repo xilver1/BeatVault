@@ -1,12 +1,15 @@
 package com.beatvault.core.network
 
+import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
@@ -76,11 +79,28 @@ interface BeatVaultApi {
     @POST("ingest/ytdlp/batch")
     suspend fun startDownloads(@Body request: BatchRequestDto): BatchResultDto
 
-    @POST("ingest/ytdlp")
-    suspend fun startDownload(@Body request: DownloadRequestDto): DownloadAcceptedDto
-
-    @GET("ingest/ytdlp")
+    /** From any source. */
+    @GET("downloads")
     suspend fun downloads(@Query("limit") limit: Int): List<DownloadDto>
+
+    @POST("downloads/{id}/retry")
+    suspend fun retryDownload(@Path("id") jobId: Long): DownloadAcceptedDto
+
+    @Multipart
+    @POST("ingest/upload")
+    suspend fun upload(@Part title: MultipartBody.Part, @Part file: MultipartBody.Part): UploadedDto
+
+    @GET("soulseek/searches")
+    suspend fun soulseekSearches(): List<SoulseekSummaryDto>
+
+    @POST("soulseek/searches")
+    suspend fun startSoulseekSearch(@Body request: SoulseekRequestDto): SearchIdDto
+
+    @GET("soulseek/searches/{id}")
+    suspend fun soulseekSearch(@Path("id") id: Long): SoulseekSearchDto
+
+    @POST("soulseek/searches/{id}/downloads")
+    suspend fun downloadFromSoulseek(@Path("id") id: Long, @Body request: SoulseekDownloadDto): SoulseekQueuedDto
 
     /** URLs downloaded successfully, ever. */
     @GET("ingest/ytdlp/completed")

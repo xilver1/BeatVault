@@ -48,3 +48,14 @@ The `bvault-app/services/` directory contains the deployable applications that f
 - Reports the outcome to the gateway, including the hash of the resulting track.
 - **Retries:** a failed download is retried with a random backoff, each time with another mix of YouTube player clients: up to 11 attempts (`MAX_RETRIES`, default 10, plus the first), but only 3 for a video YouTube reports as unavailable (`UNAVAILABLE_ATTEMPTS`). Private or age-restricted videos fail at once.
 - Uses advanced techniques (e.g., impersonation, PO tokens) to bypass bot-detection measures on streaming platforms. Limits concurrency internally to prevent memory/CPU starvation.
+
+## `soulseek-ingest`
+**Responsibility:** Finds music on the Soulseek network and downloads what the user picks.
+
+**Key Technical Details:**
+- Claims two kinds of jobs from the PostgreSQL queue: searches and downloads. It shares its pod with [slskd](https://github.com/slskd/slskd), the Soulseek client, whose API listens only inside the pod.
+- A search in the user's own words goes to a language model through an OpenAI-compatible gateway. The model can search Soulseek, look names up on YouTube and present results; it can't download. Code, not the model, checks the format and bitrate, and only files that really came up can be presented. A search by exact words needs no model.
+- Equal files of several users are one track with several sources. A download tries them in turn.
+- Every file is decoded whole before it is uploaded to the `gateway`: its length and its spectrum must match what was promised.
+- Runs as a single pod, because an account allows one session.
+- `evaluate` measures the model on requests with a known answer, and `simulate` stands in for slskd, to develop without an account.

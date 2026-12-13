@@ -4,13 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.app.ui.components.VideoStatus
+import com.beatvault.core.downloads.Download
+import com.beatvault.core.downloads.DownloadStage
+import com.beatvault.core.downloads.Downloads
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.library.PlaylistRepository
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.network.map
-import com.beatvault.core.youtube.Download
-import com.beatvault.core.youtube.DownloadStage
+import com.beatvault.core.upload.FileUpload
+import com.beatvault.core.upload.Uploads
 import com.beatvault.core.youtube.Video
 import com.beatvault.core.youtube.YouTubeLink
 import com.beatvault.core.youtube.YouTubeRepository
@@ -18,6 +21,8 @@ import com.beatvault.core.youtube.findYouTubeLink
 import com.beatvault.core.youtube.watchUrl
 import com.beatvault.core.youtube.withoutLinks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,11 +34,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import javax.inject.Inject
-import kotlin.time.Duration.Companion.seconds
 
 sealed interface SearchState {
-    /** Not searching: the downloads are on screen instead. */
+    /** Nothing has been searched for. */
     data object None : SearchState
     data object Running : SearchState
     data class Found(
@@ -58,6 +61,10 @@ data class AddUiState(
     /** Ids of every video downloaded in the past, including those no longer in [downloads]. */
     val downloadedBefore: Set<String> = emptySet(),
     val playlists: List<Playlist> = emptyList(),
+    /** Files on their way from the phone. */
+    val uploads: List<FileUpload> = emptyList(),
+    /** Adding from YouTube. Otherwise, the sources and the downloads are on screen. */
+    val youTubeOpen: Boolean = false,
 ) {
     fun statusOf(videoId: String): VideoStatus {
         // Only the latest attempt counts, and the list has one entry per URL.
@@ -73,6 +80,8 @@ data class AddUiState(
 @HiltViewModel
 class AddViewModel @Inject constructor(
     private val youTube: YouTubeRepository,
+    private val downloads: Downloads,
+    private val uploads: Uploads,
     private val playlists: PlaylistRepository,
 ) : ViewModel() {
 
@@ -85,13 +94,27 @@ class AddViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(AddUiState())
     val state: StateFlow<AddUiState> =
-        combine(_state, playlists.playlists()) { state, playlists -> state.copy(playlists = playlists) }
+        combine(_state, playlists.playlists(), uploads.uploads) { state, playlists, uploads -> state.copy(playlists = playlists, uploads = uploads) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddUiState())
 
     private var searching: Job? = null
 
     /** Cuts short the wait for the next look at the downloads. */
     private val lookNow = Channel<Unit>(Channel.CONFLATED)
+
+    // ---- sources
+
+    fun onOpenYouTube() = _state.update { it.copy(youTubeOpen = true) }
+
+    fun onCloseYouTube() {
+        onLeaveSearch()
+        _state.update { it.copy(youTubeOpen = false) }
+    }
+
+    /** Files from the phone or Drive, for the playlist with that name if there is one. */
+    fun onFilesChosen(uris: List<String>, playlist: String?) = uploads.start(uris, playlist)
+
+    fun onClearUploads() = uploads.clearEnded()
 
     // ---- search
 
@@ -151,6 +174,7 @@ class AddViewModel @Inject constructor(
 
     /** Text from another app: a YouTube link to download, or something to search for. */
     fun onShared(text: String) {
+        onOpenYouTube()
         when (val link = findYouTubeLink(text)) {
             null -> {
                 // Not searched yet: it's likely to need editing.
@@ -221,7 +245,7 @@ class AddViewModel @Inject constructor(
                     _message.value = UiMessage.DownloadsStarted(result.value)
                     _state.update { it.copy(selection = it.selection - chosen.mapTo(HashSet()) { video -> video.id }) }
                     // Unless the user is already on to something else.
-                    if (_state.value.search is SearchState.Found && _state.value.selection.isEmpty()) onLeaveSearch()
+                    if (_state.value.search is SearchState.Found && _state.value.selection.isEmpty()) onCloseYouTube()
                 }
             }
         }
@@ -229,7 +253,7 @@ class AddViewModel @Inject constructor(
 
     fun onRetry(download: Download) {
         viewModelScope.launch {
-            val result = youTube.retry(download.url, download.title, download.playlists.map { it.id })
+            val result = downloads.retry(download.jobId)
             if (result is Outcome.Failure) _message.value = UiMessage.Failed(result.error)
             lookNow.trySend(Unit)
         }
@@ -244,7 +268,7 @@ class AddViewModel @Inject constructor(
     suspend fun followDownloads() {
         playlists.refresh()
         while (true) {
-            val result = youTube.downloads()
+            val result = downloads.recent()
             _state.update {
                 when (result) {
                     is Outcome.Success -> it.copy(downloads = result.value, downloadsError = null, refreshing = false)

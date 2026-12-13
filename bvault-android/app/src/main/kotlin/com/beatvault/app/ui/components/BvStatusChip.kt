@@ -18,8 +18,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.beatvault.app.R
 import com.beatvault.app.ui.theme.BvTheme
+import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.library.AnalysisStatus
-import com.beatvault.core.youtube.DownloadStage
+import com.beatvault.core.soulseek.Confidence
+import com.beatvault.core.upload.FileUpload
 
 @Composable
 fun BvStatusChip(status: AnalysisStatus, modifier: Modifier = Modifier) = when (status) {
@@ -44,6 +46,31 @@ fun BvStatusChip(stage: DownloadStage, modifier: Modifier = Modifier) = when (st
 @Composable
 fun BvOwnedChip(modifier: Modifier = Modifier) =
     Chip(R.string.add_owned, R.drawable.ic_check, BvTheme.colors.statusAnalyzed, modifier)
+
+@Composable
+fun BvStatusChip(state: FileUpload.State, modifier: Modifier = Modifier) = when (state) {
+    FileUpload.State.Waiting -> Chip(R.string.stage_queued, R.drawable.ic_schedule, BvTheme.colors.statusPending, modifier)
+    FileUpload.State.Uploading -> Chip(R.string.upload_uploading, R.drawable.ic_sync, BvTheme.colors.statusRunning, modifier)
+    FileUpload.State.Done -> Chip(R.string.upload_done, R.drawable.ic_check, BvTheme.colors.statusAnalyzed, modifier)
+    is FileUpload.State.Failed -> Chip(R.string.status_failed, R.drawable.ic_error, BvTheme.colors.statusFailed, modifier)
+}
+
+@Composable
+fun BvConfidenceChip(confidence: Confidence, modifier: Modifier = Modifier) = when (confidence) {
+    Confidence.High -> Chip(R.string.soulseek_sure, R.drawable.ic_check, BvTheme.colors.statusAnalyzed, modifier)
+    Confidence.Medium -> Chip(R.string.soulseek_likely, R.drawable.ic_search, BvTheme.colors.statusRunning, modifier)
+    Confidence.Low -> Chip(R.string.soulseek_doubtful, R.drawable.ic_error, BvTheme.colors.statusPending, modifier)
+}
+
+/** For a track that isn't in the quality or format asked for. */
+@Composable
+fun BvNotAsAskedChip(modifier: Modifier = Modifier) =
+    Chip(R.string.soulseek_not_as_asked, R.drawable.ic_error, BvTheme.colors.statusFailed, modifier)
+
+/** For a track that nobody can send right now. */
+@Composable
+fun BvQueueChip(modifier: Modifier = Modifier) =
+    Chip(R.string.soulseek_queue, R.drawable.ic_schedule, BvTheme.colors.statusPending, modifier)
 
 /** A state as icon + text; colour only reinforces it (visual design §4.1). */
 @Composable

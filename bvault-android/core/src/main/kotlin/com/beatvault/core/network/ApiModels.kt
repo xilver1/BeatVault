@@ -71,13 +71,6 @@ data class SearchResultDto(
     @SerialName("duration_secs") val durationSecs: Double? = null,
 )
 
-@Serializable
-data class DownloadRequestDto(
-    val url: String,
-    val title: String?,
-    @SerialName("playlist_ids") val playlistIds: List<String>,
-)
-
 /** A whole YouTube playlist at once. */
 @Serializable
 data class BatchRequestDto(val videos: List<BatchVideoDto>, @SerialName("playlist_ids") val playlistIds: List<String>)
@@ -112,7 +105,10 @@ data class DownloadAcceptedDto(@SerialName("job_id") val jobId: Long)
 @Serializable
 data class DownloadDto(
     @SerialName("job_id") val jobId: Long,
-    val url: String,
+    /** `youtube` or `soulseek`. */
+    val source: String,
+    /** Only from YouTube. */
+    val url: String? = null,
     val title: String? = null,
     /** `pending`, `running`, `succeeded`, `failed` or `dead`. */
     val status: String,
@@ -123,3 +119,66 @@ data class DownloadDto(
 
 @Serializable
 data class PlaylistRefDto(val id: String, val name: String)
+
+@Serializable
+data class UploadedDto(val hash: String)
+
+/** [mode] is `ai` or `words`. */
+@Serializable
+data class SoulseekRequestDto(val prompt: String, val mode: String)
+
+@Serializable
+data class SearchIdDto(val id: Long)
+
+@Serializable
+data class SoulseekSummaryDto(
+    val id: Long,
+    val prompt: String,
+    /** As in [DownloadDto]. */
+    val status: String,
+    @SerialName("track_count") val trackCount: Int,
+)
+
+@Serializable
+data class SoulseekSearchDto(
+    val id: Long,
+    val prompt: String,
+    val mode: String,
+    val status: String,
+    val error: String? = null,
+    val steps: List<SoulseekStepDto> = emptyList(),
+    val reply: String? = null,
+    val tracks: List<SoulseekTrackDto> = emptyList(),
+)
+
+@Serializable
+data class SoulseekStepDto(val query: String, val files: Int? = null)
+
+@Serializable
+data class SoulseekTrackDto(
+    val id: Int,
+    val title: String,
+    val artist: String? = null,
+    val version: String? = null,
+    val note: String? = null,
+    /** `high`, `medium` or `low`. */
+    val confidence: String? = null,
+    @SerialName("meets_request") val meetsRequest: Boolean,
+    val format: String,
+    val kbps: Int? = null,
+    @SerialName("duration_secs") val durationSecs: Double? = null,
+    @SerialName("size_bytes") val sizeBytes: Long,
+    val sources: Int,
+    @SerialName("available_now") val availableNow: Boolean,
+    /** Status of its latest download, if any. */
+    val download: String? = null,
+)
+
+@Serializable
+data class SoulseekDownloadDto(
+    @SerialName("track_ids") val trackIds: List<Int>,
+    @SerialName("playlist_ids") val playlistIds: List<String>,
+)
+
+@Serializable
+data class SoulseekQueuedDto(val queued: Int)

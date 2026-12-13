@@ -17,6 +17,7 @@ fun AppError.message(): String = when (this) {
     is AppError.GoogleUnreachable -> stringResource(R.string.error_google_unreachable, reason)
     is AppError.Google -> stringResource(R.string.error_google, listOf(code.toString(), detail).filter { it.isNotEmpty() }.joinToString(": "))
     AppError.GoogleUnavailable -> stringResource(R.string.error_google_unavailable)
+    AppError.NotSetUp -> stringResource(R.string.error_not_set_up)
     AppError.Protocol -> stringResource(R.string.error_protocol)
     is AppError.BadRequest -> message
     is AppError.Conflict -> message

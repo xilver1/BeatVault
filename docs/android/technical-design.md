@@ -958,17 +958,51 @@ La CLI importa una carpeta de Drive desde el servidor (OAuth `drive.readonly`, u
 `DocumentsProvider`: el usuario elige ficheros de Drive con `ACTION_OPEN_DOCUMENT`
 (multi-selección) y la app los sube con el flujo del §8. No hay OAuth ni cliente de Google.
 
+- **Hecho (2026-12-13)**, con `ACTION_GET_CONTENT` en lugar de `OPEN_DOCUMENT`: dirigido a la app de Drive, abre
+  directamente sus archivos. Si Drive no está instalada, se abre el selector del sistema. Límites: M11.
 - Pega: el móvil descarga y vuelve a subir (doble tráfico). Para importar carpetas grandes
   sigue estando `bvault ingest gdrive` en la CLI.
 - Las carpetas de Drive no se pueden elegir con `OPEN_DOCUMENT_TREE`, porque el proveedor de
   Drive no lo soporta. Se eligen ficheros (con "Seleccionar todo" dentro de la carpeta).
 
-### 12.5 Más fuentes: Soulseek y Spotify
+### 12.5 Soulseek
 
-YouTube sigue descargándose como hoy, en el servidor. Soulseek (con un modelo de IA que elige el
-archivo) y Spotify (como origen de listas, no de audio) están planteados en los hitos
-[M14–M18](milestones.md#fase-5--más-fuentes-de-música). Se diseñarán aquí en detalle al llegar a
-ellos.
+```
+app → gateway → cola (Postgres) → soulseek-ingest → slskd → red Soulseek
+                                        ├→ LiteLLM → DeepSeek
+                                        ├→ yt-dlp-ingest (/search, para averiguar nombres)
+                                        └→ gateway (sube el archivo, como las demás fuentes)
+```
+
+**API** (contrato en `bvault-app/api/openapi.yaml`):
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /soulseek/searches {prompt, mode}` | Empieza una búsqueda. `mode`: `ai` o `words` |
+| `GET /soulseek/searches` | Las recientes del usuario |
+| `GET /soulseek/searches/{id}` | Pasos, respuesta, candidatos y el estado de cada descarga |
+| `POST /soulseek/searches/{id}/downloads {track_ids, playlist_ids}` | Descarga los elegidos |
+| `GET /downloads`, `POST /downloads/{id}/retry` | Descargas de todas las fuentes |
+
+- Con `SOULSEEK_ENABLED` sin activar, el gateway responde 503 con un mensaje, y la app dice que el servidor
+  aún no lo tiene.
+- La app consulta cada segundo mientras se busca y cada 3 s mientras se descarga, hasta que haya tiempo real (M10).
+- **Límites por búsqueda**: 8 turnos del modelo, 12 búsquedas y 150 s. slskd: 30 búsquedas cada 220 s, porque el
+  servidor de Soulseek expulsa a quien hace más.
+- **Descarga**: hasta 60 s en la cola de un usuario, y se prueba con los demás sin dejar el puesto en la mejor. Si
+  nadie más la envía, se esperan 45 min en ella. 16 a la vez, casi todas esperando; se decodifican de dos en dos.
+- **Un solo pod** (`Recreate`): una cuenta admite una sola sesión, y otra echaría a la primera.
+- **Seguridad**: la API de slskd escucha solo dentro del pod. Las claves están en SSM
+  (`/lab/compute/{soulseek_username,soulseek_password,slskd_api_key,litellm_api_key}`). Al modelo le llegan la
+  petición y nombres de archivo, nunca quién la hace.
+- **Desarrollo**: `python dev/local_stack.py --soulseek` levanta una red simulada, sin cuenta; `--soulseek real` usa
+  la de verdad. Con las variables `LLM_*` usa la IA; sin ellas, solo se busca por palabras. **La simulada no basta**
+  para dar por bueno un cambio en la búsqueda.
+
+### 12.6 Spotify
+
+Servirá como origen de listas, no de audio. Está planteado en los hitos
+[M17 y M18](milestones.md#m17--spotify-investigación).
 
 ---
 
@@ -1032,8 +1066,8 @@ El diseño visual va aparte; este es el inventario funcional del que parte ese p
    selección múltiple → añadir a playlist / descargar.
 4. **Playlists:** lista, detalle (pistas, duración total, estado de análisis), crear, renombrar,
    borrar, "Analizar", "Exportar", "Descargar".
-5. **Ingestar:** pestañas YouTube (búsqueda / URL / mis playlists) y Ficheros (selector local o
-   Drive).
+5. **Añadir:** una tarjeta por fuente (YouTube, Soulseek, Google Drive y Este móvil), y debajo las subidas y
+   las descargas.
 6. **Actividad:** cola de trabajos en curso y recientes (subidas, descargas de yt-dlp, análisis,
    exportaciones), con progreso en vivo.
 7. **Reproductor:** mini-player persistente y pantalla completa.

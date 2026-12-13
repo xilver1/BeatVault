@@ -33,6 +33,7 @@ import com.beatvault.app.ui.player.MiniPlayer
 import com.beatvault.app.ui.player.PlayerRoute
 import com.beatvault.app.ui.playlists.PlaylistDetailRoute
 import com.beatvault.app.ui.playlists.PlaylistsRoute
+import com.beatvault.app.ui.soulseek.SoulseekRoute
 import com.beatvault.app.ui.start.StartDestination
 import com.beatvault.app.ui.start.StartViewModel
 import com.beatvault.app.ui.welcome.WelcomeRoute
@@ -50,6 +51,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object DevicesDestination
 @Serializable data object YouTubeDestination
 @Serializable data object ExportDestination
+@Serializable data object SoulseekDestination
 
 @Composable
 fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
@@ -134,7 +136,8 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
             AddRoute(
                 sharedText = sharedText,
                 onSharedTextTaken = startViewModel::onSharedTextTaken,
-                onOpenYouTube = openYouTube,
+                onOpenYouTubeAccount = openYouTube,
+                onOpenSoulseek = { navController.navigate(SoulseekDestination) { launchSingleTop = true } },
                 bottomBar = { bottomBar(BvTab.Add) },
                 accountMenu = accountMenu,
             )
@@ -152,6 +155,9 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         }
         composable<YouTubeDestination> {
             YouTubeRoute(onBack = { navController.popBackStack<YouTubeDestination>(inclusive = true) }, bottomBar = player)
+        }
+        composable<SoulseekDestination> {
+            SoulseekRoute(onBack = { navController.popBackStack<SoulseekDestination>(inclusive = true) }, bottomBar = player)
         }
         composable<ExportDestination> {
             ExportRoute(onBack = { navController.popBackStack<ExportDestination>(inclusive = true) }, bottomBar = player)

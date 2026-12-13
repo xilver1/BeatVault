@@ -1,0 +1,80 @@
+package com.beatvault.app
+
+import com.beatvault.core.downloads.Download
+import com.beatvault.core.downloads.Downloads
+import com.beatvault.core.network.AppError
+import com.beatvault.core.network.Outcome
+import com.beatvault.core.soulseek.RecentSearch
+import com.beatvault.core.soulseek.SearchMode
+import com.beatvault.core.soulseek.Soulseek
+import com.beatvault.core.soulseek.SoulseekSearch
+import com.beatvault.core.upload.FileUpload
+import com.beatvault.core.upload.Uploads
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+
+class FakeDownloads : Downloads {
+    var list = emptyList<Download>()
+    var looks = 0
+    val retried = mutableListOf<Long>()
+
+    /** Makes every call fail while set. */
+    var failure: Outcome.Failure? = null
+
+    override suspend fun recent(): Outcome<List<Download>> {
+        looks++
+        return failure ?: Outcome.Success(list)
+    }
+
+    override suspend fun retry(jobId: Long): Outcome<Unit> = failure ?: Outcome.Success(Unit).also { retried += jobId }
+}
+
+class FakeUploads : Uploads {
+    override val uploads = MutableStateFlow(emptyList<FileUpload>())
+    val started = mutableListOf<Pair<List<String>, String?>>()
+
+    override fun start(uris: List<String>, playlist: String?) {
+        started += uris to playlist
+    }
+
+    override fun clearEnded() {
+        uploads.value = emptyList()
+    }
+}
+
+class FakeSoulseek : Soulseek {
+    /** By id. One more is made for each that is started. */
+    val searches = mutableMapOf<Long, SoulseekSearch>()
+    val started = mutableListOf<Pair<String, SearchMode>>()
+    val downloaded = mutableListOf<Pair<Set<Int>, List<String>>>()
+    var looks = 0
+    var failure: Outcome.Failure? = null
+
+    /** When set, starting a search waits for it. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    override suspend fun start(prompt: String, mode: SearchMode): Outcome<Long> {
+        gate?.await()
+        failure?.let { return it }
+        started += prompt to mode
+        val id = started.size.toLong()
+        searches[id] = SoulseekSearch(id, prompt, mode, running = true)
+        return Outcome.Success(id)
+    }
+
+    override suspend fun search(id: Long): Outcome<SoulseekSearch> {
+        looks++
+        return failure ?: searches[id]?.let { Outcome.Success(it) } ?: Outcome.Failure(AppError.NotFound)
+    }
+
+    override suspend fun recent(): Outcome<List<RecentSearch>> {
+        looks++
+        return failure ?: Outcome.Success(searches.values.map { RecentSearch(it.id, it.prompt, it.running, false, it.tracks.size) })
+    }
+
+    override suspend fun download(searchId: Long, trackIds: Collection<Int>, playlistIds: List<String>): Outcome<Int> {
+        failure?.let { return it }
+        downloaded += trackIds.toSet() to playlistIds
+        return Outcome.Success(trackIds.size)
+    }
+}

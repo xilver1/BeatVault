@@ -33,6 +33,9 @@ sealed interface AppError {
     /** This build doesn't carry what Google knows the app by. */
     data object GoogleUnavailable : AppError
 
+    /** The server runs without this source of music. */
+    data object NotSetUp : AppError
+
     data class BadRequest(val message: String) : AppError
 
     /** Any other non-2xx answer. `message` is the server's `{"error"}` text, if any. */

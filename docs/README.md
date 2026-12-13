@@ -21,7 +21,8 @@ For maintainers and contributors working on the application:
   logic: the rekordbox format model (`bvault-core`), audio analysis (`bvault-analysis`),
   content-addressed storage (`bvault-store`), the metadata and job layers, auth, and more.
 - **[Services](technical_services.md)** — the deployable backend services
-  (`gateway`, `analysis-worker`, `export-builder`, `yt-dlp-ingest`) that compose those crates.
+  (`gateway`, `analysis-worker`, `export-builder`, `yt-dlp-ingest`,
+  `soulseek-ingest`) that compose those crates.
 
 ## Android app
 

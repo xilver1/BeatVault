@@ -3,6 +3,7 @@
     python dev/local_stack.py            # start (Ctrl+C stops it)
     python dev/local_stack.py --reset    # same, from an empty library
     python dev/local_stack.py --youtube  # also the YouTube service, see below
+    python dev/local_stack.py --soulseek # also Soulseek, made up (or `--soulseek real`), see below
 
 Then build and install the debug app (Android Studio, or `gradlew installDebug`)
 and sign in to https://10.0.2.2:8443 as demo / beatvault.
@@ -16,6 +17,15 @@ release builds never do.
 --youtube builds and runs the real yt-dlp service with its PO token sidecar, as
 deployed. It searches and downloads from YouTube for real, from this PC's address.
 Building its image takes a few minutes the first time.
+
+--soulseek runs the real soulseek-ingest against a made-up network, with the files of
+its evaluation and no account: what they "share" is a kick drum. With LLM_BASE_URL,
+LLM_API_KEY, LLM_MODEL and, if needed, LLM_CA_FILE in the environment, searches go
+through that model; without them, only searches by words work.
+
+--soulseek real uses the real network instead, through slskd, as deployed. The account is
+in dev/.local/soulseek.json; the first run makes one up, and logging in creates it. Others
+see this PC's address, and nothing is shared. Add --youtube for the model to look names up.
 
 Needs Docker, cargo, ffmpeg and openssl. On Windows, also Strawberry Perl, with
 OPENSSL_SRC_PERL set to its perl.exe if Git's comes first in PATH.
@@ -49,8 +59,12 @@ TLS_PORT = 8443
 GATEWAY_PORT = 18080
 WORKER_PORT = 18090
 EXPORTS_PORT = 18092
+SOULSEEK_PORT = 18093
+SLSKD_PORT = 18094
 POSTGRES_PORT = 55433
 POSTGRES = "bvault-local-pg"
+SLSKD = "bvault-local-slskd"
+SLSKD_IMAGE = "slskd/slskd:0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843"
 YTDLP_PORT = 18091
 YTDLP = "bvault-local-ytdlp"
 POT = "bvault-local-pot"
@@ -163,9 +177,38 @@ def stop_youtube():
     quiet("docker", "rm", "-f", YTDLP, POT)
 
 
-def start_services(internal_key):
+def start_slskd(downloads):
+    """Returns the key of its API, which only this PC can reach."""
+    stop_slskd()
+    account = LOCAL / "soulseek.json"
+    if not account.exists():
+        made_up = {"username": f"crate{secrets.token_hex(4)}", "password": secrets.token_urlsafe(18)}
+        account.write_text(json.dumps(made_up), encoding="utf-8")
+    login = json.loads(account.read_text(encoding="utf-8"))
+    key = secrets.token_hex(16)
+    settings = {
+        "SLSKD_SLSK_USERNAME": login["username"],
+        "SLSKD_SLSK_PASSWORD": login["password"],
+        "SLSKD_API_KEY": f"role=readwrite;cidr=0.0.0.0/0;{key}",
+        "SLSKD_NO_HTTPS": "true",
+        "SLSKD_DOWNLOADS_DIR": "/downloads",
+    }
+    downloads.mkdir(parents=True, exist_ok=True)
+    # By name only: the values would be in sight in the list of processes.
+    names = [part for name in settings for part in ("-e", name)]
+    run("docker", "run", "-d", "--rm", "--name", SLSKD, "-p", f"127.0.0.1:{SLSKD_PORT}:5030", *names,
+        "-v", f"{downloads}:/downloads", SLSKD_IMAGE, env=os.environ | settings, stdout=subprocess.DEVNULL)
+    wait_for("slskd", lambda: up(f"http://127.0.0.1:{SLSKD_PORT}/health"))
+    return key
+
+
+def stop_slskd():
+    quiet("docker", "rm", "-f", SLSKD)
+
+
+def start_services(internal_key, soulseek):
     run("cargo", "build", "--release", "-p", "bvault-gateway", "-p", "bvault-analysis-worker",
-        "-p", "bvault-export-builder", cwd=BACKEND)
+        "-p", "bvault-export-builder", *(["-p", "bvault-soulseek-ingest"] if soulseek else []), cwd=BACKEND)
     (DATA / "raw").mkdir(parents=True, exist_ok=True)
     (DATA / "artifacts").mkdir(parents=True, exist_ok=True)
     env = os.environ | {
@@ -179,17 +222,31 @@ def start_services(internal_key):
         "COOKIE_ENCRYPTION_KEY_HEX": secrets.token_hex(32),
         "INTERNAL_API_KEY": internal_key,
         "YT_DLP_SERVICE_URL": f"http://127.0.0.1:{YTDLP_PORT}",
+        "SOULSEEK_ENABLED": "true" if soulseek else "false",
     }
 
-    def spawn(name, **extra):
-        with open(LOCAL / f"{name}.log", "w", encoding="utf-8") as log:
-            return subprocess.Popen([shutil.which(name, path=str(BACKEND / "target" / "release"))],
+    def spawn(name, *arguments, **extra):
+        with open(LOCAL / f"{'-'.join([name, *arguments[:1]])}.log", "w", encoding="utf-8") as log:
+            return subprocess.Popen([shutil.which(name, path=str(BACKEND / "target" / "release")), *arguments],
                                     env=env | extra, stdout=log, stderr=subprocess.STDOUT)
 
     services = [spawn("gateway")]
     wait_for("The gateway", lambda: up(GATEWAY + "/health"))  # it creates the schema the worker needs
     services.append(spawn("analysis-worker"))
     services.append(spawn("export-builder", BIND_ADDR=f"127.0.0.1:{EXPORTS_PORT}", STAGING_ROOT=str(DATA / "staging")))
+    if soulseek:
+        downloads = DATA / "soulseek"
+        slskd = f"127.0.0.1:{SLSKD_PORT}"
+        if soulseek == "real":
+            key, look_up = start_slskd(downloads), f"http://127.0.0.1:{YTDLP_PORT}"
+        else:
+            key, look_up = "none", f"http://{slskd}"
+            cases = BACKEND / "services" / "soulseek-ingest" / "evaluation" / "cases.json"
+            services.append(spawn("soulseek-ingest", "simulate", str(cases), "--address", slskd,
+                                  "--downloads-dir", str(downloads)))
+        services.append(spawn("soulseek-ingest", BIND_ADDR=f"127.0.0.1:{SOULSEEK_PORT}", GATEWAY_URL=GATEWAY,
+                              SLSKD_URL=f"http://{slskd}", SLSKD_API_KEY=key, DOWNLOADS_DIR=str(downloads),
+                              YT_DLP_SERVICE_URL=look_up))
     return services
 
 
@@ -297,6 +354,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--reset", action="store_true", help="start from an empty database and library")
     parser.add_argument("--youtube", action="store_true", help="also run the YouTube service (real downloads)")
+    parser.add_argument("--soulseek", nargs="?", const="made-up", choices=["made-up", "real"],
+                        help="also run Soulseek, on a made-up network unless told otherwise")
     args = parser.parse_args()
     missing = [tool for tool in ("docker", "cargo", "ffmpeg", "openssl") if not shutil.which(tool)]
     if missing:
@@ -312,7 +371,7 @@ def main():
     services = []
     try:
         internal_key = secrets.token_hex(16)
-        services = start_services(internal_key)
+        services = start_services(internal_key, args.soulseek)
         seed()
         if args.youtube:
             start_youtube(internal_key)
@@ -325,6 +384,7 @@ def main():
         for service in services:
             service.terminate()
         stop_youtube()
+        stop_slskd()
         quiet("docker", "stop", POSTGRES)
 
 

@@ -41,6 +41,8 @@ fun httpError(code: Int, body: String?): AppError {
         404 -> AppError.NotFound
         409 -> AppError.Conflict(message ?: "conflict")
         412 -> AppError.YouTubeSignIn
+        // Without a message it isn't the gateway who speaks, but the proxy when there is no gateway.
+        503 -> if (message != null) AppError.NotSetUp else AppError.Server(code, null)
         else -> AppError.Server(code, message)
     }
 }

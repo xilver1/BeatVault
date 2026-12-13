@@ -1,6 +1,8 @@
 package com.beatvault.app.ui
 
+import com.beatvault.app.FakeDownloads
 import com.beatvault.app.FakePlaylistRepository
+import com.beatvault.app.FakeUploads
 import com.beatvault.app.FakeYouTubeRepository
 import com.beatvault.app.MainDispatcherRule
 import com.beatvault.app.download
@@ -8,10 +10,11 @@ import com.beatvault.app.ui.add.AddViewModel
 import com.beatvault.app.ui.add.SearchState
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.app.ui.components.VideoStatus
+import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
-import com.beatvault.core.youtube.DownloadStage
+import com.beatvault.core.upload.FileUpload
 import com.beatvault.core.youtube.DownloadSummary
 import com.beatvault.core.youtube.Video
 import com.beatvault.core.youtube.VideoList
@@ -23,6 +26,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,12 +40,14 @@ class AddViewModelTest {
     private val a = "aaaaaaaaaaa"
     private val b = "bbbbbbbbbbb"
     private val youTube = FakeYouTubeRepository().apply { found = listOf(Video(a, "A"), Video(b, "B")) }
+    private val downloads = FakeDownloads()
+    private val uploads = FakeUploads()
     private val playlists = FakePlaylistRepository()
     private val offline = Outcome.Failure(AppError.Network)
 
     private fun url(id: String) = "https://www.youtube.com/watch?v=$id"
 
-    private fun TestScope.viewModel() = AddViewModel(youTube, playlists).also { vm ->
+    private fun TestScope.viewModel() = AddViewModel(youTube, downloads, uploads, playlists).also { vm ->
         backgroundScope.launch { vm.state.collect {} }
         runCurrent()
     }
@@ -103,7 +109,7 @@ class AddViewModelTest {
     @Test
     fun whatIsAlreadyHereCannotBeChosen() = runTest(main.dispatcher) {
         youTube.downloadedBefore = setOf(a)
-        youTube.downloads = listOf(download(b, DownloadStage.Downloading))
+        downloads.list = listOf(download(b, DownloadStage.Downloading))
         val vm = viewModel()
         backgroundScope.launch { vm.followDownloads() }
         search(vm, "solar drift")
@@ -116,7 +122,7 @@ class AddViewModelTest {
 
     @Test
     fun aFailedDownloadCanBeChosenAgain() = runTest(main.dispatcher) {
-        youTube.downloads = listOf(download(a, DownloadStage.Failed))
+        downloads.list = listOf(download(a, DownloadStage.Failed))
         val vm = viewModel()
         backgroundScope.launch { vm.followDownloads() }
         runCurrent()
@@ -243,55 +249,78 @@ class AddViewModelTest {
     @Test
     fun downloadsAreFollowedWhileTheyMoveAndNotAfter() = runTest(main.dispatcher) {
         val vm = viewModel()
-        youTube.downloads = listOf(download(a, DownloadStage.Queued))
+        downloads.list = listOf(download(a, DownloadStage.Queued))
         val following = backgroundScope.launch { vm.followDownloads() }
         runCurrent()
         for (stage in listOf(DownloadStage.Downloading, DownloadStage.Analyzing, DownloadStage.Ready)) {
-            youTube.downloads = listOf(download(a, stage))
+            downloads.list = listOf(download(a, stage))
             advanceTimeBy(AddViewModel.POLL_EVERY)
             runCurrent()
             assertEquals(stage, vm.state.value.downloads!!.single().stage)
         }
-        val looks = youTube.looks
+        val looks = downloads.looks
         advanceTimeBy(AddViewModel.POLL_EVERY * 100)
-        assertEquals("nothing left to follow", looks, youTube.looks)
+        assertEquals("nothing left to follow", looks, downloads.looks)
 
         vm.onRefresh()
         runCurrent()
-        assertEquals(looks + 1, youTube.looks)
+        assertEquals(looks + 1, downloads.looks)
 
-        youTube.downloads = listOf(download(a, DownloadStage.Queued))
+        downloads.list = listOf(download(a, DownloadStage.Queued))
         vm.onRefresh()
         runCurrent()
         following.cancel() // the screen went out of sight
-        val seen = youTube.looks
+        val seen = downloads.looks
         advanceTimeBy(AddViewModel.POLL_EVERY * 10)
-        assertEquals(seen, youTube.looks)
+        assertEquals(seen, downloads.looks)
     }
 
     @Test
     fun offlineKeepsTheListAndRecoversAlone() = runTest(main.dispatcher) {
-        youTube.downloads = listOf(download(a, DownloadStage.Downloading))
+        downloads.list = listOf(download(a, DownloadStage.Downloading))
         val vm = viewModel()
         backgroundScope.launch { vm.followDownloads() }
         runCurrent()
-        youTube.failure = offline
+        downloads.failure = offline
         advanceTimeBy(AddViewModel.POLL_EVERY)
         runCurrent()
         assertEquals(AppError.Network, vm.state.value.downloadsError)
         assertEquals(1, vm.state.value.downloads!!.size)
 
-        youTube.failure = null
+        downloads.failure = null
         advanceTimeBy(AddViewModel.RETRY_EVERY)
         runCurrent()
         assertNull(vm.state.value.downloadsError)
     }
 
     @Test
-    fun retryAsksForTheSameThing() = runTest(main.dispatcher) {
+    fun theServerIsAskedToRetry() = runTest(main.dispatcher) {
         val vm = viewModel()
-        vm.onRetry(download(a, DownloadStage.Failed, "p1", "p2"))
+        val failed = download(a, DownloadStage.Failed, "p1")
+        vm.onRetry(failed)
         runCurrent()
-        assertEquals(listOf(FakeYouTubeRepository.Request(url(a), "Video $a", listOf("p1", "p2"))), youTube.requests)
+        assertEquals(listOf(failed.jobId), downloads.retried)
+    }
+
+    @Test
+    fun youTubeOpensForWhatIsSharedAndClosesOnceItIsOnItsWay() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        assertFalse(vm.state.value.youTubeOpen)
+        vm.onShared("https://youtu.be/$a")
+        runCurrent()
+        assertTrue(vm.state.value.youTubeOpen)
+        vm.onDownload(null)
+        runCurrent()
+        assertFalse("back to see the downloads", vm.state.value.youTubeOpen)
+    }
+
+    @Test
+    fun filesAreUploadedToThePlaylist() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        vm.onFilesChosen(listOf("content://a"), "Verano")
+        assertEquals(listOf(listOf("content://a") to "Verano"), uploads.started)
+        uploads.uploads.value = listOf(FileUpload(1, "a.mp3", FileUpload.State.Uploading))
+        runCurrent()
+        assertEquals(1, vm.state.value.uploads.size)
     }
 }

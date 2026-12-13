@@ -13,6 +13,8 @@ import com.beatvault.core.auth.AuthRepository
 import com.beatvault.core.auth.AuthService
 import com.beatvault.core.auth.Devices
 import com.beatvault.core.auth.ServerDevices
+import com.beatvault.core.downloads.Downloads
+import com.beatvault.core.downloads.ServerDownloads
 import com.beatvault.core.export.Exports
 import com.beatvault.core.export.FileExportJobStore
 import com.beatvault.core.export.SafUsbFileSystem
@@ -36,6 +38,11 @@ import com.beatvault.core.session.EncryptedSerializer
 import com.beatvault.core.session.EncryptedSessionSerializer
 import com.beatvault.core.session.SessionManager
 import com.beatvault.core.session.StoredSession
+import com.beatvault.core.soulseek.ServerSoulseek
+import com.beatvault.core.soulseek.Soulseek
+import com.beatvault.core.upload.ContentFiles
+import com.beatvault.core.upload.ServerUploads
+import com.beatvault.core.upload.Uploads
 import com.beatvault.core.youtube.ServerYouTubeAccount
 import com.beatvault.core.youtube.ServerYouTubeRepository
 import com.beatvault.core.youtube.YouTubeAccount
@@ -50,14 +57,14 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
-import javax.inject.Qualifier
-import javax.inject.Singleton
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -126,6 +133,20 @@ object CoreModule {
     @Provides @Singleton
     fun youTubeRepository(api: SessionApi, google: BrowserGoogleAccount): YouTubeRepository =
         ServerYouTubeRepository(api, GoogleYouTube(google, googleClient))
+
+    @Provides @Singleton
+    fun downloads(api: SessionApi): Downloads = ServerDownloads(api)
+
+    @Provides @Singleton
+    fun soulseek(api: SessionApi): Soulseek = ServerSoulseek(api)
+
+    @Provides @Singleton
+    fun uploads(
+        @ApplicationContext context: Context,
+        api: SessionApi,
+        playlists: PlaylistRepository,
+        @ApplicationScope scope: CoroutineScope,
+    ): Uploads = ServerUploads(api, playlists, ContentFiles(context.contentResolver), scope)
 
     @Provides @Singleton
     fun browserGoogleAccount(

@@ -12,5 +12,5 @@ class HttpErrorTest {
     @Test fun conflict() = assertEquals(AppError.Conflict("username already taken"), httpError(409, """{"error":"username already taken"}"""))
     @Test fun serverErrorWithMessage() = assertEquals(AppError.Server(500, "internal error"), httpError(500, """{"error":"internal error"}"""))
     @Test fun serverErrorWithGarbageBody() = assertEquals(AppError.Server(502, null), httpError(502, "<html>bad gateway</html>"))
-    @Test fun unknownFieldsIgnored() = assertEquals(AppError.Server(503, "x"), httpError(503, """{"error":"x","retry":3}"""))
+    @Test fun unknownFieldsIgnored() = assertEquals(AppError.Server(507, "x"), httpError(507, """{"error":"x","retry":3}"""))
 }

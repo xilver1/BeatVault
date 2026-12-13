@@ -1,0 +1,57 @@
+package com.beatvault.core.downloads
+
+import com.beatvault.core.library.AnalysisStatus
+import com.beatvault.core.library.toEntity
+import com.beatvault.core.library.toModel
+import com.beatvault.core.network.DownloadDto
+import com.beatvault.core.network.Outcome
+import com.beatvault.core.network.SessionApi
+import com.beatvault.core.network.map
+import com.beatvault.core.youtube.videoIdOf
+
+/**
+ * What the server is bringing to the library, from any source. It does the work, so
+ * downloads go on with the app closed and include the ones started from the CLI.
+ */
+interface Downloads {
+    /** The unfinished ones first, then the most recent. */
+    suspend fun recent(): Outcome<List<Download>>
+
+    /** Asks again for a failed one, for the same playlists. */
+    suspend fun retry(jobId: Long): Outcome<Unit>
+}
+
+class ServerDownloads(private val api: SessionApi) : Downloads {
+    override suspend fun recent(): Outcome<List<Download>> =
+        api.call { downloads(LIMIT) }.map { found -> found.map(DownloadDto::toModel) }
+
+    override suspend fun retry(jobId: Long): Outcome<Unit> = api.call { retryDownload(jobId) }.map { }
+
+    private companion object {
+        const val LIMIT = 100
+    }
+}
+
+private fun DownloadDto.toModel(): Download {
+    val track = track?.toEntity()?.toModel()
+    return Download(
+        jobId = jobId,
+        source = if (source == "soulseek") DownloadSource.Soulseek else DownloadSource.YouTube,
+        videoId = url?.let(::videoIdOf),
+        title = track?.title ?: title,
+        stage = when (status) {
+            "pending" -> DownloadStage.Queued
+            "running" -> DownloadStage.Downloading
+            "succeeded" -> when (track?.status) {
+                AnalysisStatus.Pending, AnalysisStatus.Running -> DownloadStage.Analyzing
+                AnalysisStatus.Failed -> DownloadStage.AnalysisFailed
+                // Null for downloads made before the server kept track of the result.
+                AnalysisStatus.Analyzed, null -> DownloadStage.Ready
+            }
+            else -> DownloadStage.Failed
+        },
+        error = error,
+        track = track,
+        playlists = playlists.map { Download.Target(it.id, it.name) },
+    )
+}

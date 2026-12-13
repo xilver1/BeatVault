@@ -1,0 +1,66 @@
+package com.beatvault.core.downloads
+
+import com.beatvault.core.library.Track
+
+/** Where a download is on its way to being a track with a BPM. */
+enum class DownloadStage {
+    Queued, Downloading, Analyzing, Ready,
+
+    /** Nothing was downloaded. */
+    Failed,
+
+    /** The track is in the library, but could not be analyzed. */
+    AnalysisFailed;
+
+    val isActive get() = this == Queued || this == Downloading || this == Analyzing
+}
+
+enum class DownloadSource { YouTube, Soulseek }
+
+data class Download(
+    val jobId: Long,
+    val source: DownloadSource,
+    /** Null if it isn't from YouTube: the CLI takes links from other sites. */
+    val videoId: String?,
+    val title: String?,
+    val stage: DownloadStage,
+    /** Why it [DownloadStage.Failed], as the server put it. */
+    val error: String? = null,
+    val track: Track? = null,
+    val playlists: List<Target> = emptyList(),
+) {
+    /** A playlist the track goes to. */
+    data class Target(val id: String, val name: String)
+}
+
+/** The reasons a download fails that the user can understand or act on. */
+enum class DownloadProblem {
+    /** YouTube wants a signed-in session: the cookies are missing or expired. */
+    SignInRequired,
+    Private,
+    Unavailable,
+
+    /** The server has no session with Soulseek. */
+    SoulseekOffline,
+
+    /** Nobody on Soulseek sent it. */
+    NoSource,
+
+    /** What was sent wasn't what it claimed: worse quality, another length or broken. */
+    NotWhatItClaimed,
+    Other,
+    ;
+
+    companion object {
+        fun of(error: String?): DownloadProblem = when {
+            error == null -> Other
+            error.startsWith("soulseek_offline") -> SoulseekOffline
+            error.startsWith("no_source") -> NoSource
+            error.startsWith("bad_") -> NotWhatItClaimed
+            error.contains("Private video", ignoreCase = true) -> Private
+            error.contains("Sign in", ignoreCase = true) || error.contains("cookies", ignoreCase = true) -> SignInRequired
+            error.contains("unavailable", ignoreCase = true) || error.contains("not available", ignoreCase = true) -> Unavailable
+            else -> Other
+        }
+    }
+}

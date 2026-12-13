@@ -84,8 +84,63 @@
     <string name="add_title">Añadir</string>
     <string name="add_search">Busca en YouTube o pega un enlace</string>
     <string name="add_downloads">Descargas</string>
-    <string name="add_empty">Añade música desde YouTube</string>
-    <string name="add_empty_body">Búscala aquí, pega un enlace o usa Compartir desde la app de YouTube. La descarga la hace tu servidor, así que puedes cerrar la app.</string>
+    <string name="add_sources">¿De dónde la traemos?</string>
+    <string name="add_empty_body">Aquí verás cómo van. Las hace tu servidor, así que puedes cerrar la app.</string>
+    <string name="add_youtube_hint">También puedes usar Compartir desde la app de YouTube.</string>
+    <string name="source_youtube">YouTube</string>
+    <string name="source_youtube_body">Busca, pega un enlace o abre tus playlists</string>
+    <string name="source_soulseek">Soulseek</string>
+    <string name="source_soulseek_body">Describe lo que buscas, aunque no sepas el nombre</string>
+    <string name="source_drive">Google Drive</string>
+    <string name="source_drive_body">Elige canciones de tu Drive</string>
+    <string name="source_phone">Este móvil</string>
+    <string name="source_phone_body">Sube archivos que ya tienes aquí</string>
+    <string name="uploads">Subidas</string>
+    <string name="uploads_clear">Quitar las terminadas</string>
+    <string name="uploads_keep_open">Deja la app abierta hasta que terminen.</string>
+    <string name="upload_unnamed">Archivo sin nombre</string>
+    <string name="upload_uploading">Subiendo</string>
+    <string name="upload_done">Subida</string>
+    <string name="upload_unsupported">Ese formato no se puede usar. Sirven MP3, FLAC, WAV, AIFF, M4A y AAC.</string>
+    <string name="upload_too_large">Pesa más de 200 MB, el máximo que admite tu servidor.</string>
+    <string name="upload_unreadable">No se ha podido leer el archivo.</string>
+    <string name="soulseek_prompt">Describe qué música buscas</string>
+    <string name="soulseek_words_prompt">Artista y título, sin nada más</string>
+    <string name="soulseek_described">Con tus palabras</string>
+    <string name="soulseek_words">Palabras exactas</string>
+    <string name="soulseek_search">Buscar</string>
+    <string name="soulseek_why">Cuenta lo que sepas: artista, versión, remix, calidad o formato. La IA busca en Soulseek y te enseña los candidatos más fiables. Tú eliges cuáles descargar.</string>
+    <string name="soulseek_words_why">Busca los archivos que tengan todas esas palabras en el nombre o en la carpeta. No usa la IA.</string>
+    <string name="soulseek_examples">Por ejemplo</string>
+    <string-array name="soulseek_examples">
+        <item>Un tema de Colombo que no recuerdo cómo se llama, pero tiene un remix de Yellowstone. 320 kbps mínimo</item>
+        <item>Todos los temas de Ozuna en versión dirty, extended a poder ser, en WAV</item>
+        <item>Algo de afro house tranquilo para abrir una sesión</item>
+    </string-array>
+    <string name="soulseek_recent">Búsquedas recientes</string>
+    <string name="soulseek_running">Buscando…</string>
+    <string name="soulseek_failed">No se pudo hacer</string>
+    <string name="soulseek_thinking">Pensando qué buscar…</string>
+    <string name="soulseek_judging">Eligiendo los mejores…</string>
+    <string name="soulseek_can_leave">Puedes salir: la búsqueda sigue en tu servidor.</string>
+    <string name="soulseek_nothing">No hay candidatos</string>
+    <string name="soulseek_nothing_body">Soulseek solo encuentra lo que comparten quienes están conectados ahora. Prueba más tarde o pídelo de otra forma.</string>
+    <string name="soulseek_use_words">Buscar por palabras</string>
+    <string name="soulseek_problem_offline">Tu servidor no está conectado a Soulseek. Suele arreglarse solo en unos minutos.</string>
+    <string name="soulseek_problem_budget">Se ha gastado el presupuesto de la IA. Mientras tanto puedes buscar por palabras.</string>
+    <string name="soulseek_problem_model">La IA no responde. Mientras tanto puedes buscar por palabras.</string>
+    <string name="soulseek_problem_other">La búsqueda ha fallado. Inténtalo de nuevo.</string>
+    <string name="soulseek_sure">Muy probable</string>
+    <string name="soulseek_likely">Probable</string>
+    <string name="soulseek_doubtful">Dudosa</string>
+    <string name="soulseek_not_as_asked">Otra calidad o formato</string>
+    <string name="soulseek_queue">Hay que hacer cola</string>
+    <string name="soulseek_not_set_up">Tu servidor aún no tiene Soulseek</string>
+    <string name="soulseek_not_set_up_body">Hay que configurarle una cuenta. Las demás fuentes funcionan igual.</string>
+    <string name="error_not_set_up">Tu servidor no tiene configurada esta fuente de música.</string>
+    <string name="problem_soulseek_offline">El servidor no está conectado a Soulseek. Prueba más tarde.</string>
+    <string name="problem_no_source">Ninguno de los usuarios que la tenían ha llegado a enviarla.</string>
+    <string name="problem_not_what_it_claimed">Lo que enviaban no era lo prometido: peor calidad, otra duración o un archivo dañado.</string>
     <string name="add_no_results_body">Prueba con menos palabras o con otro orden.</string>
     <string name="add_playlist_hidden">No se puede ver esa playlist</string>
     <string name="add_playlist_hidden_body">Puede que sea privada o que ya no exista. Si es tuya, conecta tu cuenta de YouTube.</string>
@@ -171,6 +226,21 @@
         <item quantity="one">Descargar %1$d</item>
         <item quantity="many">Descargar %1$d</item>
         <item quantity="other">Descargar %1$d</item>
+    </plurals>
+    <plurals name="soulseek_users">
+        <item quantity="one">%1$d usuario</item>
+        <item quantity="many">%1$d usuarios</item>
+        <item quantity="other">%1$d usuarios</item>
+    </plurals>
+    <plurals name="soulseek_files">
+        <item quantity="one">%1$d archivo</item>
+        <item quantity="many">%1$d archivos</item>
+        <item quantity="other">%1$d archivos</item>
+    </plurals>
+    <plurals name="soulseek_candidates">
+        <item quantity="one">%1$d candidato</item>
+        <item quantity="many">%1$d candidatos</item>
+        <item quantity="other">%1$d candidatos</item>
     </plurals>
     <plurals name="message_downloads_started">
         <item quantity="one">%1$d descarga en marcha</item>

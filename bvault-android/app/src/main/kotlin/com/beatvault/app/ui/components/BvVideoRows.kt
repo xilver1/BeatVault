@@ -32,9 +32,10 @@ import coil3.compose.AsyncImage
 import com.beatvault.app.R
 import com.beatvault.app.ui.common.formatDuration
 import com.beatvault.app.ui.theme.BvTheme
-import com.beatvault.core.youtube.Download
-import com.beatvault.core.youtube.DownloadProblem
-import com.beatvault.core.youtube.DownloadStage
+import com.beatvault.core.downloads.Download
+import com.beatvault.core.downloads.DownloadProblem
+import com.beatvault.core.downloads.DownloadSource
+import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.youtube.Video
 
 /** What the user already did with a video. */
@@ -102,6 +103,9 @@ private fun DownloadProblem.explanation(): Int = when (this) {
     DownloadProblem.SignInRequired -> R.string.problem_sign_in
     DownloadProblem.Private -> R.string.problem_private
     DownloadProblem.Unavailable -> R.string.problem_unavailable
+    DownloadProblem.SoulseekOffline -> R.string.problem_soulseek_offline
+    DownloadProblem.NoSource -> R.string.problem_no_source
+    DownloadProblem.NotWhatItClaimed -> R.string.problem_not_what_it_claimed
     DownloadProblem.Other -> R.string.problem_other
 }
 
@@ -192,7 +196,7 @@ private fun VideoRowsPreview() {
                 BvVideoRow(video, VideoStatus.New, selected = true, onToggle = {})
                 BvVideoRow(video, VideoStatus.Owned, selected = false, onToggle = {})
                 BvDownloadRow(
-                    Download(1, "", "a", "Solar Drift", DownloadStage.Failed, "Private video", null, listOf(Download.Target("p", "Warm up"))),
+                    Download(1, DownloadSource.YouTube, "a", "Solar Drift", DownloadStage.Failed, "Private video", null, listOf(Download.Target("p", "Warm up"))),
                     onRetry = {},
                     onConnect = {},
                 )
