@@ -1,5 +1,6 @@
 package com.beatvault.core.export
 
+import com.beatvault.core.marks.MarksRepository
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.BeatVaultApi
 import com.beatvault.core.network.CreateExportDto
@@ -68,6 +69,7 @@ interface Exports {
 
 class UsbExports(
     private val api: SessionApi,
+    private val marks: MarksRepository,
     private val sessions: SessionManager,
     private val jobs: ExportJobStore,
     private val appVersion: String,
@@ -354,6 +356,8 @@ class UsbExports(
         trackIds: Map<String, Int>,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Pair<String, ExportStatusDto> {
+        // It is the server that puts them on the stick.
+        (marks.sync() as? Outcome.Failure)?.let { stop(ExportProblem.Server(it.error)) }
         val request = CreateExportDto(playlists.map { ExportPlaylistDto(it.name, it.hashes) }, trackIds, background = true)
         // Twice: if the server restarts, it forgets what it was preparing.
         repeat(2) {

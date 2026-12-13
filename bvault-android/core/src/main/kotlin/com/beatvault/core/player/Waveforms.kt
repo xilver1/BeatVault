@@ -2,15 +2,31 @@ package com.beatvault.core.player
 
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.network.SessionApi
-import com.beatvault.core.network.WaveformDto
+import kotlin.math.sqrt
 
-/** A track at a glance: how loud it is along its length, and what of. All lists have the same size, values from 0 to 1. */
-data class Waveform(
-    val height: List<Float>,
-    val low: List<Float>,
-    val mid: List<Float>,
-    val high: List<Float>,
-)
+/**
+ * A track's sound drawn in columns, [COLUMNS_PER_SECOND] of them: how loud it is, and
+ * how much of that are bass, mids and highs.
+ */
+class Waveform(private val packed: ByteArray) {
+    val size: Int = packed.size / 2
+    val durationMs: Double get() = size * 1000.0 / COLUMNS_PER_SECOND
+
+    private fun column(i: Int) = (packed[2 * i].toInt() and 0xFF shl 8) or (packed[2 * i + 1].toInt() and 0xFF)
+
+    /** From 0 to 1. The file has it squared, and rekordbox's screen doesn't. */
+    fun height(i: Int): Float = HEIGHTS[column(i) shr 2 and 31]
+
+    /** Against each other, from 0 to 7 each: the one that leads has 7. */
+    fun low(i: Int): Int = column(i) shr 13 and 7
+    fun mid(i: Int): Int = column(i) shr 10 and 7
+    fun high(i: Int): Int = column(i) shr 7 and 7
+
+    companion object {
+        const val COLUMNS_PER_SECOND = 150
+        private val HEIGHTS = FloatArray(32) { sqrt(it / 31f) }
+    }
+}
 
 interface Waveforms {
     /** Null if there is none: not analyzed, or no connection. The player works without it. */
@@ -18,28 +34,19 @@ interface Waveforms {
 }
 
 class ServerWaveforms(private val api: SessionApi) : Waveforms {
-    /** Going back and forth in a queue shouldn't ask again. They never change. */
+    /** Going back and forth in a queue shouldn't ask again. About 100 KB each. */
     private val recent = object : LinkedHashMap<String, Waveform>(0, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, Waveform>) = size > KEPT
     }
 
     override suspend fun waveform(hash: String): Waveform? {
         synchronized(recent) { recent[hash] }?.let { return it }
-        val found = (api.call { waveform(hash) } as? Outcome.Success)?.value?.toModel() ?: return null
-        synchronized(recent) { recent[hash] = found }
-        return found
+        val packed = (api.call { waveform(hash).bytes() } as? Outcome.Success)?.value ?: return null
+        if (packed.size < 2) return null
+        return Waveform(packed).also { synchronized(recent) { recent[hash] = it } }
     }
 
     private companion object {
         const val KEPT = 50
     }
-}
-
-private const val FULL_SCALE = 127f
-
-private fun WaveformDto.toModel(): Waveform? {
-    val size = height.size
-    if (size == 0 || low.size != size || mid.size != size || high.size != size) return null
-    fun List<Int>.scaled() = map { (it / FULL_SCALE).coerceIn(0f, 1f) }
-    return Waveform(height.scaled(), low.scaled(), mid.scaled(), high.scaled())
 }

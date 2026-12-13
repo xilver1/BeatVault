@@ -2,6 +2,7 @@ package com.beatvault.core.export
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.beatvault.core.InMemoryDataStore
+import com.beatvault.core.marks.FileMarksRepository
 import com.beatvault.core.network.ApiProvider
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.AuthInterceptor
@@ -152,7 +153,8 @@ class UsbExportsTest {
         val sessions = SessionManager(InMemoryDataStore(session), testScope())
         val client = OkHttpClient.Builder().addInterceptor(AuthInterceptor(sessions)).build()
         val api = SessionApi(ApiProvider(client, ApiProvider.defaultJson, baseUrlFor = { web.url("/") }), sessions)
-        return UsbExports(api, sessions, jobs, "0.1.0", usbAt = {
+        val marks = FileMarksRepository(api, tmp.root.resolve("marks"))
+        return UsbExports(api, marks, sessions, jobs, "0.1.0", usbAt = {
             SafUsbFileSystem(stick.resolver, stick.tree, freeBytesAt = { free })
         })
     }

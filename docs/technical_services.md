@@ -12,7 +12,8 @@ The `bvault-app/services/` directory contains the deployable applications that f
 - **Job Enqueueing:** Accepts requests to analyze tracks or ingest media, creating entries in the `bvault-jobs` queue for worker processes to consume.
 - **YouTube downloads:** `GET /ingest/ytdlp` lists a user's downloads whichever client asked for them, each with the track it became. Destination playlists are stored with the job (`job_playlists`) and applied by the gateway on success, so no client has to stay connected.
 - The HTTP contract is described in [`bvault-app/api/openapi.yaml`](../bvault-app/api/openapi.yaml).
-- **Audio:** `GET /tracks/{hash}/raw` serves byte ranges, so players can seek, and `/waveform` a 400-column picture of the track.
+- **Audio:** `GET /tracks/{hash}/raw` serves byte ranges, so players can seek, `/waveform` a 400-column picture of the track, and `/waveform/detail` all of it (150 columns a second, packed).
+- **Marks:** `GET`/`PUT /tracks/{hash}/marks` keep each user's hot cues and beat grid on top of the shared analysis; exports apply them.
 - **Sessions** are extended while in use, up to a year after login. Users can list their devices and sign one out.
 - Exposes endpoints to create playlists, list tracks, and initiate USB exports (which are forwarded via a job or dedicated service).
 

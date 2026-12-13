@@ -31,6 +31,8 @@ import com.beatvault.core.library.CachedPlaylistRepository
 import com.beatvault.core.library.LibraryCache
 import com.beatvault.core.library.LibraryRepository
 import com.beatvault.core.library.PlaylistRepository
+import com.beatvault.core.marks.FileMarksRepository
+import com.beatvault.core.marks.MarksRepository
 import com.beatvault.core.network.ApiProvider
 import com.beatvault.core.network.AuthInterceptor
 import com.beatvault.core.network.SessionApi
@@ -116,6 +118,7 @@ object CoreModule {
         cache: LibraryCache,
         google: BrowserGoogleAccount,
         monitor: DownloadMonitor,
+        marks: MarksRepository,
     ): AuthService =
         AuthRepository(
             apis = apis,
@@ -125,6 +128,7 @@ object CoreModule {
                 cache.dao().clear()
                 google.forget()
                 monitor.clear()
+                marks.clear()
             },
         )
 
@@ -193,8 +197,18 @@ object CoreModule {
     fun waveforms(api: SessionApi): Waveforms = ServerWaveforms(api)
 
     @Provides @Singleton
-    fun usbExports(@ApplicationContext context: Context, api: SessionApi, sessions: SessionManager): UsbExports = UsbExports(
+    fun marks(@ApplicationContext context: Context, api: SessionApi, cache: LibraryCache): MarksRepository =
+        FileMarksRepository(api, context.filesDir.resolve("marks"), onTempo = cache.dao()::setTempo)
+
+    @Provides @Singleton
+    fun usbExports(
+        @ApplicationContext context: Context,
+        api: SessionApi,
+        sessions: SessionManager,
+        marks: MarksRepository,
+    ): UsbExports = UsbExports(
         api = api,
+        marks = marks,
         sessions = sessions,
         jobs = FileExportJobStore(context.filesDir.resolve("export_job.json")),
         appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty(),

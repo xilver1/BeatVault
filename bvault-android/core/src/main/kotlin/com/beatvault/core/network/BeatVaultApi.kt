@@ -9,6 +9,7 @@ import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -49,8 +50,16 @@ interface BeatVaultApi {
     @POST("tracks/lookup")
     suspend fun lookupTracks(@Body hashes: LookupDto): List<TrackDto>
 
-    @GET("tracks/{hash}/waveform")
-    suspend fun waveform(@Path("hash") hash: String): WaveformDto
+    /** Two bytes for each column. */
+    @GET("tracks/{hash}/waveform/detail")
+    suspend fun waveform(@Path("hash") hash: String): ResponseBody
+
+    @GET("tracks/{hash}/marks")
+    suspend fun marks(@Path("hash") hash: String): MarksDto
+
+    /** 409 if the version isn't the last one any more. */
+    @PUT("tracks/{hash}/marks")
+    suspend fun saveMarks(@Path("hash") hash: String, @Body change: MarksChangeDto): MarksSavedDto
 
     @GET("playlists")
     suspend fun playlists(): List<PlaylistDto>

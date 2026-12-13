@@ -23,6 +23,15 @@ fun formatDuration(seconds: Double): String {
     }
 }
 
+/** `3:21.4`: to place something in the music, seconds are too long. */
+fun formatPosition(ms: Double): String {
+    val tenths = (ms / 100).toLong().coerceAtLeast(0)
+    return String.format(Locale.ROOT, "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
+}
+
+/** Both decimals, as DJ software shows it: `127,50`. */
+fun formatTempo(bpm: Double, locale: Locale = Locale.getDefault()): String = String.format(locale, "%.2f", bpm)
+
 /** One decimal at most, and only when it says something: `128`, `127,5`. */
 fun formatBpm(bpm: Double, locale: Locale = Locale.getDefault()): String =
     NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 }.format(bpm)

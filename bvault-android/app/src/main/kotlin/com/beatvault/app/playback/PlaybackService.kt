@@ -9,7 +9,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.beatvault.app.MainActivity
@@ -33,11 +32,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(
-                    audio.dataSourceFactory(),
-                    // Lets files without an index be seeked too.
-                    DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
-                ),
+                DefaultMediaSourceFactory(audio.dataSourceFactory(), ExactExtractors()),
             )
             // Pauses for calls and for other apps' sound, and when headphones are unplugged.
             .setAudioAttributes(

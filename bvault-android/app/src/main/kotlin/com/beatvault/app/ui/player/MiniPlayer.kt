@@ -110,6 +110,7 @@ internal fun PlaybackProblem.explanation(): String = stringResource(
 object PlayerTags {
     const val MINI = "player.mini"
     const val WAVEFORM = "player.waveform"
+    const val SCROLLING_WAVEFORM = "player.waveform.scrolling"
 }
 
 internal val previewPlaying = PlayerState(

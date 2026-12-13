@@ -46,9 +46,33 @@ data class PlaylistDto(
     @SerialName("track_count") val trackCount: Int = 0,
 )
 
-/** One value per column, 0 to 127. */
 @Serializable
-data class WaveformDto(val height: List<Int>, val low: List<Int>, val mid: List<Int>, val high: List<Int>)
+data class GridDto(val bpm: Double, @SerialName("downbeat_ms") val downbeatMs: Double)
+
+@Serializable
+data class CueDto(
+    val slot: Int,
+    @SerialName("time_ms") val timeMs: Double,
+    val color: Int = 0,
+    val name: String = "",
+)
+
+/** A track's hot cues and beat grid, and the analysis' own grid. */
+@Serializable
+data class MarksDto(
+    val version: Int,
+    val grid: GridDto? = null,
+    val cues: List<CueDto> = emptyList(),
+    val analyzed: GridDto? = null,
+    @SerialName("player_lag_ms") val playerLagMs: Double = 0.0,
+)
+
+/** New marks, and the version they were made on. */
+@Serializable
+data class MarksChangeDto(val version: Int, val grid: GridDto?, val cues: List<CueDto>)
+
+@Serializable
+data class MarksSavedDto(val version: Int)
 
 /** Creates a playlist, or adds [hashes] to the one that already has this [name]. */
 @Serializable

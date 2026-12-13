@@ -26,7 +26,7 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | ✅ En tu móvil, con tu cuenta (2026-12-13) |
 | Ondas y beatgrid como los de rekordbox | ✅ Desplegado; comparado con 129 canciones (técnico §19.31). Las ya importadas se rehacen al volver a importar su playlist (§19.21) |
 | Ver desde cualquier pantalla, y en una notificación, cómo van las descargas y los exports | 🟡 Hecho (M22); falta en tu móvil |
-| Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, lo siguiente |
+| Poner cue points, ajustar el beatgrid y llevarlos al USB | 🟡 Hecho (M19, M20); falta en tu móvil y abrir un USB en rekordbox |
 | Soulseek: describir lo que buscas, elegir entre los candidatos y descargar | 🟡 Contra el clúster, con la red real y la IA real (2026-12-13). Falta tu prueba con música que conoces (M15 y M16) |
 | Subir canciones del móvil o de Google Drive | 🟡 Del móvil, probado en el emulador; de Drive, falta en tu móvil. Con la app abierta y hasta 200 MB por archivo; lo demás es M11 |
 | Spotify | ⬜ Fase 5 |
@@ -78,8 +78,8 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | 🟡 Hecho, y copia a un USB desde tu Pixel; falta desconectarlo a mitad y reanudar |
 | M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | 🟡 El export inicial funciona en rekordbox; faltan otras comprobaciones a mano |
 | **M22** | 3 | **Seguir lo que está en marcha y encontrar lo nuevo**: aviso global, notificación, descargas plegables | M9, M12a | 🟡 Automático y emulador hechos; falta en tu móvil |
-| **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | ⬜ |
-| **M20** | 2 | **Cue points y beatgrid**: editor en la app | M5, M19 | ⬜ |
+| **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | 🟡 Automático hecho; falta abrir un USB en rekordbox |
+| **M20** | 2 | **Cue points y beatgrid**: editor en la app, onda ampliada y vista horizontal | M5, M19 | 🟡 Automático y emulador hechos; falta en tu móvil |
 | M21 | 2 | Traer al servidor los cue points puestos en el CDJ | M19 | ⬜ |
 | M10 | 3 | Tiempo real (WebSocket) | M3 | ⬜ |
 | M11 | 3 | Subida reanudable de hasta 2 GB | M10 | 🟡 Solo una primera versión: con la app abierta y hasta 200 MB |
@@ -92,12 +92,11 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M17 | 5 | Spotify: investigación | — | ⬜ |
 | M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
 
-**Orden**: M15, M16 y M22 se adelantaron el 2026-12-13, a petición tuya. Después, M19 → M20, e intercalar el
+**Orden**: M15, M16 y M22 se adelantaron el 2026-12-13, a petición tuya. Después van M19 y M20, y se intercala el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
 
-**Siguiente:** probar M22 y Soulseek en tu móvil, y M19. El primer paso de M19 es la muestra de rekordbox con cue points, que hay que exportar a mano a un USB:
-los análisis que rekordbox guarda en el PC no llevan ninguno.
+**Siguiente:** probar en tu móvil M19, M20, M22 y Soulseek, y abrir en rekordbox un USB con cue points puestos en la app.
 
 Aparte, en investigación:
 
@@ -328,38 +327,58 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 
 ## M19 — Cue points y beatgrid: guardarlos y exportarlos
 
-Diseño en técnico §11.1. Va después de M9 para no mezclar dos causas si algo falla en el CDJ.
+Diseño en técnico §11.1. Hecho el 2026-12-14, con una exportación tuya de rekordbox como referencia: 14 canciones,
+cuatro de ellas con los ocho hot cues.
 
-- **Referencia de rekordbox, lo primero**: una pista con hot cues A–H, memory cues, un loop, colores y
-  comentarios, exportada a un USB desde rekordbox. Es la muestra con la que se compara cada byte.
-- Reescribir la escritura de cue points de `bvault-core/src/anlz.rs`: la actual no sigue el formato
-  (técnico §19.23).
-- Tabla de marcas por usuario y pista; `GET/PUT /tracks/{hash}/marks`; el export las aplica sobre el
-  análisis. El BPM corregido llega también a la biblioteca, a `export.pdb` y a `exportLibrary.db`.
-- Fijar el cero de tiempo: análisis y rekordbox ya coinciden; falta la app (técnico §19.24).
-- **Rust**: cada etiqueta coincide con la muestra de rekordbox; el `.DAT` lleva A–C y el `.EXT` A–H; sin
-  marcas, la salida es idéntica byte a byte a la de hoy; con el compás movido, la rejilla también cubre
-  lo que hay antes.
-- **Rust (Postgres)**: las marcas de un usuario no las ve otro que tiene la misma canción; un cambio
-  sobre una versión antigua se rechaza; volver a analizar no las borra.
-- **Manual (bloqueante en rekordbox; en un CDJ cuando se pueda)**: cada cue en su sitio, con su color
-  y su nombre, y el beatgrid clavado al final de una canción larga.
+- La escritura de cue points de `bvault-core/src/anlz.rs`, rehecha: el `.DAT` lleva A–C y el `.EXT`, D–H y los
+  ocho con color y nombre.
+- Tabla `track_marks` por usuario y pista; `GET/PUT /tracks/{hash}/marks`. El export aplica las marcas sobre el
+  análisis, y el BPM corregido llega a la biblioteca, a `export.pdb` y a `exportLibrary.db`.
+- El cero de tiempo: el servidor dice cuánto se adelanta el reproductor en cada canción (técnico §19.24).
+- ✅ **Contra los ficheros de rekordbox**: los cues de tres canciones salen **idénticos byte a byte**. En la cuarta, un
+  MP3 de tasa variable, solo cambian los campos optativos con la posición dentro del MP3. Las rejillas
+  llevan la misma numeración y difieren 1 ms como mucho, 5 ms en una.
+- ✅ **Rust**: sin marcas, las listas de cues salen vacías como antes; con el compás movido, la rejilla también cubre lo
+  que hay antes.
+- ✅ **Rust (Postgres)**: las marcas de un usuario no las ve otro con la misma canción; un cambio sobre una
+  versión antigua se rechaza.
+- **Fuera**: memory cues y loops. La muestra no tiene ninguno, y sin ella no hay con qué comparar. El código para
+  escribir memory cues existe, sin comprobar. Tampoco traía colores elegidos ni nombres: se escriben según
+  la descripción pública del formato, y hay que verlos en rekordbox.
+- **Manual (en rekordbox; en un CDJ cuando se pueda)**: cada cue en su sitio, con su color y su nombre, y el
+  beatgrid clavado al final de una canción larga.
 
 ## M20 — Cue points y beatgrid: editor en la app
 
-- Onda ampliada que se desplaza con la canción, con la rejilla encima y zoom. Necesita la onda de
-  detalle (150 columnas por segundo), que el análisis ya guarda y hoy no se sirve.
-- **Cue points**: hot cues A–H y memory cues; poner, mover, saltar, borrar, color y nombre. Con ajuste al
-  pulso más cercano, que se puede desactivar.
-- **Beatgrid**: "aquí va el 1", desplazar en pasos finos, BPM a mano o marcando el ritmo, ×2 y ÷2, y un
-  metrónomo para comprobarlo de oído. Se puede volver al del análisis.
-- Se guarda solo; sin conexión queda pendiente y se envía al volver. Deshacer.
-- El plan de exportación muestra qué pistas cambian por sus marcas.
-- **Fuera de esta versión**: crear loops y rejillas de tempo variable (música tocada en directo).
-- **JVM**: ajuste al pulso, desplazar y cambiar el BPM sin mover el 1, deshacer, cola sin conexión.
-- **Robolectric**: todo se puede hacer con TalkBack y con botones, sin depender de arrastrar.
-- **Manual**: preparar un set entero en el móvil y abrirlo en rekordbox; en un CDJ, cuando se
-  pueda.
+Hecho el 2026-12-14. Pediste además que la onda fuese como la de rekordbox, una vista horizontal y poder
+alternar entre la canción entera y la onda que se desplaza.
+
+- **Ondas como las de rekordbox**: graves en azul, medios en cian y agudos en blanco, sin huecos ni
+  contraste añadido. Antes se promediaban en 400 columnas, se elevaban a 1,6 y usaban los colores de la app.
+- **Entera / Ampliada**: la ampliada corre bajo una aguja fija, con la rejilla (el 1 en rojo), los cues y el
+  compás numerado como en rekordbox. Se arrastra, y se acerca con dos dedos o con botones.
+- **Horizontal**: con la misma onda más ancha y todo lo demás alrededor. Un botón gira la pantalla aunque el móvil la
+  tenga bloqueada, hasta salir del reproductor.
+- **Ir adelante y atrás** de pulso en pulso o de compás en compás.
+- **Cue points**: ocho hot cues A–H. Tocar uno vacío lo pone, tocar uno puesto salta a él, y mantenerlo pulsado
+  permite moverlo, borrarlo, darle nombre y uno de los 16 colores de rekordbox. Se ajustan al pulso, salvo que se desactive.
+- **Beatgrid**: «Aquí va el 1», ±1 y ±10 ms, BPM a mano o marcando el ritmo, ×2, ÷2 y volver al del análisis.
+- Se guarda solo y se puede deshacer. Sin conexión queda en el móvil y se envía al volver. Si otro móvil cambió algo
+  entretanto, se conserva lo de ambos, cue a cue. Exportar envía primero lo pendiente.
+- ✅ **Comparado con tu captura de rekordbox**, en el mismo segundo de la misma canción: mismo compás y misma
+  forma. La mezcla de colores se ajustó con esa canción y otra: queda cerca, no idéntica.
+- ✅ **MP3 de tasa variable**: los saltos caían hasta 1,2 s fuera de donde decía el reproductor. Ahora, 0 ms, medido con
+  un fichero de prueba. A cambio, el primer salto hacia delante lee lo que hay en medio.
+- ✅ **JVM y Robolectric**: ajuste al pulso, numeración de compases, deshacer, cola sin conexión, conflictos; poner,
+  saltar y cambiar sin arrastrar; que en horizontal quepa todo.
+- ✅ **Emulador**, con el backend local: poner cues, mover la rejilla, deshacer, girar y letra al doble. La onda
+  avanza sin retroceder; el emulador no pasa de unos 50 fotogramas por segundo.
+- **Límites**: en las partes muy flojas la onda va a saltos de altura, porque el análisis guarda 32 niveles. Las
+  400 columnas antiguas se siguen sirviendo para las APK ya instaladas.
+- **Fuera de esta versión**: memory cues y loops (M19), metrónomo, rejillas de tempo variable, y que el plan de
+  exportación diga qué pistas cambian por sus marcas.
+- **Manual**: en tu móvil, que la aguja coincida con lo que se oye, también por Bluetooth, y preparar un set
+  y abrirlo en rekordbox.
 
 ## M21 — Traer los cue points del CDJ
 

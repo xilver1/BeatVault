@@ -81,6 +81,9 @@ abstract class LibraryDao {
     @Upsert
     abstract suspend fun upsertTracks(tracks: List<TrackEntity>)
 
+    @Query("UPDATE tracks SET bpm = :bpm WHERE hash = :hash")
+    abstract suspend fun setTempo(hash: String, bpm: Double)
+
     @Query("SELECT hash FROM tracks")
     protected abstract suspend fun trackHashes(): List<String>
 

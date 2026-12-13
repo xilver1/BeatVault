@@ -842,37 +842,42 @@ en directo de la red al USB.
 
 ### 11.1 Cue points y beatgrid editables
 
+**Hecho el 2026-12-14** (M19 y M20).
+
 Comprobado el 2026-12-12 sobre el código y la
 [descripción pública del formato](https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/anlz.html).
 **Es viable**: el formato lo admite, el modelo (`TrackAnalysis.cue_points`, `beat_grid`) ya existe y el
 export se genera entero en el servidor. Hitos M19–M21.
 
-| Pieza | Hoy | Falta |
-|-------|-----|-------|
-| Beatgrid en el USB (`PQTZ`) | Se escribe, pulso a pulso | Que parta de la rejilla del usuario |
-| Cue points en el USB (`PCOB`, `PCO2`) | Siempre vacíos | Reescribir la escritura (§19.23) |
-| `exportLibrary.db` (Device Library Plus) | La tabla `cue` existe, vacía | Rellenarla según la referencia |
-| Guardar cambios | No hay dónde | Tabla y endpoints |
-| Onda ampliada en la app | Se sirven 400 columnas por canción | Servir las 150 por segundo del análisis |
+| Pieza | Cómo queda |
+|-------|------------|
+| Beatgrid en el USB (`PQTZ`) | Parte de la rejilla del usuario, si la hay |
+| Cue points en el USB (`PCOB`, `PCO2`) | Reescritos, con una exportación de rekordbox como referencia |
+| `exportLibrary.db` (Device Library Plus) | **Su tabla `cue` se deja vacía: rekordbox también la deja así** |
+| Guardar cambios | Tabla `track_marks` y sus endpoints |
+| Onda ampliada en la app | `GET /tracks/{hash}/waveform/detail`: 150 columnas por segundo, dos bytes cada una |
 
 **Las marcas no van en el análisis.** El análisis es inmutable y lo comparten todos los usuarios que
 tienen la misma canción. Las marcas se guardan aparte, por usuario y pista, y se aplican encima:
 
 ```
-track_marks(user_id, hash, version, grid jsonb null, cues jsonb, updated_at)
+track_marks(user_id, hash, version, marks jsonb)   # marks = {grid, cues}
 grid = {bpm, downbeat_ms}                 # null = la del análisis
-cue  = {slot: 0 | 1–8, time_ms, loop_ms, color, name}   # 0 = memory cue, 1–8 = hot cues A–H
+cue  = {slot: 1–8, time_ms, color, name}  # hot cues A–H; color = código de rekordbox, 0 = ninguno
 ```
 
 - `GET /tracks/{hash}/marks` devuelve las marcas con su `version`; `PUT` las sustituye enteras y exige la
-  versión leída, para que dos móviles no se pisen. Volver a analizar una canción no las toca.
+  versión leída (409 si ya no es la última), para que dos móviles no se pisen. La app mezcla entonces ambos
+  cambios, cue a cue. Volver a analizar una canción no las toca.
+- Los tiempos son los de rekordbox. `player_lag_ms` es lo que hay que sumar a la posición del reproductor.
+- En el móvil, un fichero por pista en `files/marks`, y no Room, porque esa base es una caché que se rehace.
 - `build_export` aplica las marcas justo después de leer `analysis.json`. Así el BPM corregido llega a los
   ANLZ, a `export.pdb` y a `exportLibrary.db`, y los tres coinciden.
 - En el USB solo cambian los ANLZ de esa pista y las bases de datos. El audio no se vuelve a copiar.
 - Las marcas son de la pista, no de la playlist: al sincronizar van siempre las últimas, también en las
   playlists que se mantienen.
-- **El `.DAT` lleva los hot cues A–C y el `.EXT` los A–H con color y nombre**, así que un CDJ-2000,
-  que tiene tres botones, verá solo los tres primeros.
+- **El `.DAT` lleva los hot cues A–C y el `.EXT`, los D–H (`PCOB`) y los ocho con color y nombre (`PCO2`)**, así
+  que un CDJ-2000, que tiene tres botones, verá solo los tres primeros.
 
 **Cue points puestos en el CDJ.** El reproductor los guarda en los ANLZ del USB (por
 confirmar en uno real), y una exportación los pisaría. Por eso M8 compara cada ANLZ con el hash de `state.json` antes de
@@ -1342,18 +1347,19 @@ arreglarlos.
     CLI, o con `POST /analyze`. Mientras tanto se usa la anterior. Después hay que volver a exportar los USB.
 22. ✅ **Las búsquedas esperaban a las descargas.** `yt-dlp-ingest` usaba los mismos dos hilos para
     ambas. Desde M12b, buscar y leer playlists tienen los suyos.
-23. **La escritura de cue points no sigue el formato de rekordbox** (`bvault-core/src/anlz.rs`). No
+23. ✅ **La escritura de cue points no seguía el formato de rekordbox** (`bvault-core/src/anlz.rs`). Rehecha en M19. No
     afecta a ningún USB porque el análisis nunca genera cue points y la lista va siempre vacía. Con
     datos fallaría: las entradas de `PCOB` llevan otra marca (`PCP\x01` en vez de `PCPT`) y miden 24
     bytes en vez de 56; `PCO2` declara mal su cabecera y el número de cues; los nombres van en UTF-8 en
     vez de UTF-16; memory y hot cues se mezclan; y el `.DAT` no los recibe. Los tests solo miran que la
-    etiqueta exista. Se rehace en M19.
-24. **El análisis y el reproductor cuentan el tiempo desde puntos distintos.** Medido el 2026-12-13 contra
+    etiqueta exista. De paso se corrigió otro fallo: `export.pdb` truncaba los BPM en vez de redondearlos (64,07 → 64,06).
+24. ✅ **El análisis y el reproductor cuentan el tiempo desde puntos distintos.** Medido el 2026-12-13 contra
     los análisis de rekordbox de 48 canciones. rekordbox conserva el relleno inicial de un MP3 (1105
     muestras, unos 23–25 ms), igual que `symphonia`. Además, si la cabecera del MP3 la firma `LAME`,
     la cuenta como audio: otras 1152 muestras, 26 ms. Con `Lavc` (YouTube) o `Lame`, no. Se cumple en las
-    48. Desde la revisión 3 el análisis usa el tiempo de rekordbox. **Falta la app**: Media3 suele quitar
-    el relleno, así que M19 y M20 deben restarlo al dibujar la rejilla o colocar un cue.
+    48. Desde la revisión 3 el análisis usa el tiempo de rekordbox. Media3 quita parte
+    de ese relleno: el servidor calcula cuánto (`bvault-core/src/mp3.rs`) y la app lo suma. Media3 quita 576 muestras
+    más al empezar de cero que tras un salto; se usa el punto medio, con un error de ±7 ms.
 25. ✅ **El beatgrid suponía que el primer golpe es el 1 del compás.** Corregido en la revisión 3: el 1 se
     busca donde cambia la música. Coincide con rekordbox en 86 de las 99 canciones con la rejilla en su
     sitio. Las demás se corrigen a mano (M20).

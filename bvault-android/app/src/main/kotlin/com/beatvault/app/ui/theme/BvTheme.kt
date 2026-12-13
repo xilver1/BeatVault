@@ -34,10 +34,19 @@ data class BvColors(
     val connectionOk: Color,
     val connectionDegraded: Color,
     val connectionOffline: Color,
-    /** What dominates a stretch of the waveform: bass, voices and melody, or cymbals. */
+    /**
+     * What dominates a stretch of the waveform: bass, voices and melody, or cymbals.
+     * Measured on rekordbox's screen, so that a track is recognised in both.
+     */
     val waveformLow: Color,
     val waveformMid: Color,
     val waveformHigh: Color,
+    /** The beat grid: any beat, and the first of each bar. */
+    val beat: Color,
+    val downbeat: Color,
+    /** A hot cue without a colour of its own, and what is written on any of them. */
+    val cue: Color,
+    val onCue: Color,
 )
 
 @Immutable
@@ -56,9 +65,10 @@ data class BvSpacing(
     /** Width of a 16:9 video thumbnail in a list. */
     val thumbnail: Dp = 96.dp,
     val waveform: Dp = 200.dp,
-    /** One bar of the waveform, and the gap after it. */
-    val waveformBar: Dp = 2.dp,
-    val waveformGap: Dp = 1.dp,
+    /** The whole track above the part being worked on. */
+    val waveformStrip: Dp = 48.dp,
+    /** The letter of a hot cue, on the waveform. */
+    val cueFlag: Dp = 14.dp,
     /** The play button of the full player: the one hit without looking. */
     val playButton: Dp = 80.dp,
     /** The line of a small circular progress. */
@@ -118,9 +128,13 @@ private val DarkBvColors = BvColors(
     connectionOk = Color(0xFF7BD88F),
     connectionDegraded = Color(0xFFFFB020),
     connectionOffline = Color(0xFFFF7A70),
-    waveformLow = Color(0xFFFFB020),
-    waveformMid = Color(0xFFFF7A59),
-    waveformHigh = Color(0xFFFFF1D6),
+    waveformLow = Color(0xFF4C74D6),
+    waveformMid = Color(0xFF00E0E0),
+    waveformHigh = Color(0xFFF2F8FF),
+    beat = Color(0xFF8A8A8A),
+    downbeat = Color(0xFFFF1A1A),
+    cue = Color(0xFF00E63C),
+    onCue = Color(0xFF0A0A0B),
 )
 
 private val LocalBvColors = staticCompositionLocalOf { DarkBvColors }
