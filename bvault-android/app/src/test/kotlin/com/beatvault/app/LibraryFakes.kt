@@ -33,7 +33,8 @@ class FakeLibraryRepository(vararg tracks: Track) : LibraryRepository {
     override fun tracks(filter: TrackFilter): Flow<List<Track>> = cached.map { tracks ->
         tracks.filter {
             it.title.orEmpty().contains(filter.query, ignoreCase = true) &&
-                (!filter.onlyUnanalyzed || it.status != AnalysisStatus.Analyzed)
+                (!filter.onlyUnanalyzed || it.status != AnalysisStatus.Analyzed) &&
+                (!filter.onlyRecent || it.addedAt > Instant.EPOCH)
         }
     }
 

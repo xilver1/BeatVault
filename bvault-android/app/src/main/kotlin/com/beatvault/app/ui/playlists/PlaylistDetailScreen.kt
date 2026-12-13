@@ -44,6 +44,8 @@ import com.beatvault.app.ui.components.BvSelectionBar
 import com.beatvault.app.ui.components.BvStaleBanner
 import com.beatvault.app.ui.components.BvTrackRow
 import com.beatvault.app.ui.components.previewTracks
+import com.beatvault.app.ui.ongoing.BvFloating
+import com.beatvault.app.ui.ongoing.belowFloating
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.library.Playlist
 
@@ -140,6 +142,7 @@ fun PlaylistDetailScreen(
         },
         bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = { BvFloating() },
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = state.sync.running && state.sync.requestedByUser,
@@ -152,7 +155,7 @@ fun PlaylistDetailScreen(
                 state.tracks.isNotEmpty() -> Column {
                     if (error != null) BvStaleBanner(error)
                     Summary(state)
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = belowFloating()) {
                         items(state.tracks, key = { it.hash }) { track ->
                             BvTrackRow(
                                 track = track,

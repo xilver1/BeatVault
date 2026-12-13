@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.beatvault.app.FakePlaylistRepository
 import com.beatvault.app.FakeSoulseek
 import com.beatvault.app.MainDispatcherRule
+import com.beatvault.app.monitor
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.app.ui.soulseek.SoulseekViewModel
 import com.beatvault.core.downloads.DownloadStage
@@ -36,7 +37,7 @@ class SoulseekViewModelTest {
     private val playlists = FakePlaylistRepository()
     private val saved = SavedStateHandle()
 
-    private fun TestScope.viewModel() = SoulseekViewModel(soulseek, playlists, saved).also { vm ->
+    private fun TestScope.viewModel() = SoulseekViewModel(soulseek, playlists, monitor(), saved).also { vm ->
         backgroundScope.launch { vm.state.collect {} }
         backgroundScope.launch { vm.follow() }
         runCurrent()

@@ -13,7 +13,9 @@ import com.beatvault.core.auth.AuthRepository
 import com.beatvault.core.auth.AuthService
 import com.beatvault.core.auth.Devices
 import com.beatvault.core.auth.ServerDevices
+import com.beatvault.core.downloads.DownloadMonitor
 import com.beatvault.core.downloads.Downloads
+import com.beatvault.core.downloads.FileCountedDownloads
 import com.beatvault.core.downloads.ServerDownloads
 import com.beatvault.core.export.Exports
 import com.beatvault.core.export.FileExportJobStore
@@ -108,7 +110,13 @@ object CoreModule {
     fun apiProvider(client: OkHttpClient, json: Json): ApiProvider = ApiProvider(client, json)
 
     @Provides @Singleton
-    fun authService(apis: ApiProvider, sessions: SessionManager, cache: LibraryCache, google: BrowserGoogleAccount): AuthService =
+    fun authService(
+        apis: ApiProvider,
+        sessions: SessionManager,
+        cache: LibraryCache,
+        google: BrowserGoogleAccount,
+        monitor: DownloadMonitor,
+    ): AuthService =
         AuthRepository(
             apis = apis,
             sessions = sessions,
@@ -116,6 +124,7 @@ object CoreModule {
             cache = {
                 cache.dao().clear()
                 google.forget()
+                monitor.clear()
             },
         )
 
@@ -136,6 +145,10 @@ object CoreModule {
 
     @Provides @Singleton
     fun downloads(api: SessionApi): Downloads = ServerDownloads(api)
+
+    @Provides @Singleton
+    fun downloadMonitor(@ApplicationContext context: Context, downloads: Downloads, uploads: Uploads): DownloadMonitor =
+        DownloadMonitor(downloads, uploads.uploads, FileCountedDownloads(context.filesDir.resolve("counted_downloads")))
 
     @Provides @Singleton
     fun soulseek(api: SessionApi): Soulseek = ServerSoulseek(api)

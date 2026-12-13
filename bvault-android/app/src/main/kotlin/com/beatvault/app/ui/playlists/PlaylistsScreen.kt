@@ -34,6 +34,8 @@ import com.beatvault.app.ui.components.BvLoading
 import com.beatvault.app.ui.components.BvPlaylistCard
 import com.beatvault.app.ui.components.BvPlaylistNameDialog
 import com.beatvault.app.ui.components.BvStaleBanner
+import com.beatvault.app.ui.ongoing.BvFloating
+import com.beatvault.app.ui.ongoing.belowFloating
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.library.Playlist
 
@@ -91,7 +93,9 @@ fun PlaylistsScreen(
         bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            BvActionButton(R.drawable.ic_add, stringResource(R.string.playlist_new), onClick = { creating = true })
+            BvFloating {
+                BvActionButton(R.drawable.ic_add, stringResource(R.string.playlist_new), onClick = { creating = true })
+            }
         },
     ) { padding ->
         PullToRefreshBox(
@@ -105,7 +109,7 @@ fun PlaylistsScreen(
                 playlists == null -> BvLoading()
                 playlists.isNotEmpty() -> Column {
                     if (error != null) BvStaleBanner(error)
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = BvTheme.spacing.belowFab) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = belowFloating(button = true)) {
                         items(playlists, key = { it.id }) { BvPlaylistCard(it, onClick = { onOpen(it.id) }) }
                     }
                 }

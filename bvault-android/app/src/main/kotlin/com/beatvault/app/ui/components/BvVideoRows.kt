@@ -2,6 +2,7 @@ package com.beatvault.app.ui.components
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,8 +78,15 @@ fun BvVideoRow(
     }
 }
 
+/** [onOpen] goes to the track, once there is one. */
 @Composable
-fun BvDownloadRow(download: Download, onRetry: () -> Unit, onConnect: () -> Unit, modifier: Modifier = Modifier) {
+fun BvDownloadRow(
+    download: Download,
+    onRetry: () -> Unit,
+    onConnect: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     MediaRow(
         videoId = download.videoId,
@@ -89,7 +97,7 @@ fun BvDownloadRow(download: Download, onRetry: () -> Unit, onConnect: () -> Unit
             formatDay(download.date),
             download.playlists.joinToString { it.name }.ifEmpty { null },
         ).joinToString(" · "),
-        modifier = modifier,
+        modifier = if (onOpen == null) modifier else modifier.clickable(onClickLabel = stringResource(R.string.download_open), onClick = onOpen),
     ) {
         BvStatusChip(download.stage)
         if (download.stage == DownloadStage.Failed) {

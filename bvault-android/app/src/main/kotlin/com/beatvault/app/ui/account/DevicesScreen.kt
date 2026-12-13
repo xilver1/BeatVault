@@ -37,6 +37,8 @@ import com.beatvault.app.ui.common.UiMessageEffect
 import com.beatvault.app.ui.components.BvErrorState
 import com.beatvault.app.ui.components.BvIconButton
 import com.beatvault.app.ui.components.BvLoading
+import com.beatvault.app.ui.ongoing.BvFloating
+import com.beatvault.app.ui.ongoing.belowFloating
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.auth.Device
 import com.beatvault.core.auth.Devices
@@ -121,12 +123,13 @@ fun DevicesScreen(
         },
         bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = { BvFloating() },
     ) { padding ->
         Column(Modifier.padding(padding)) {
             when {
                 state.error != null -> BvErrorState(state.error, onRetry)
                 state.devices == null -> BvLoading()
-                else -> LazyColumn {
+                else -> LazyColumn(contentPadding = belowFloating()) {
                     items(state.devices, key = { it.id }) { DeviceRow(it, onSignOut = { asking = it }) }
                 }
             }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.beatvault.app.Place
 import com.beatvault.app.ui.account.AccountMenu
 import com.beatvault.app.ui.account.DevicesRoute
 import com.beatvault.app.ui.add.AddRoute
@@ -30,6 +32,11 @@ import com.beatvault.app.ui.downloads.DownloadsRoute
 import com.beatvault.app.ui.export.ExportRoute
 import com.beatvault.app.ui.library.LibraryRoute
 import com.beatvault.app.ui.login.LoginRoute
+import com.beatvault.app.ui.ongoing.Corner
+import com.beatvault.app.ui.ongoing.FollowOngoingWork
+import com.beatvault.app.ui.ongoing.LocalCorner
+import com.beatvault.app.ui.ongoing.Ongoing
+import com.beatvault.app.ui.ongoing.OngoingViewModel
 import com.beatvault.app.ui.player.MiniPlayer
 import com.beatvault.app.ui.player.PlayerRoute
 import com.beatvault.app.ui.playlists.PlaylistDetailRoute
@@ -56,7 +63,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SoulseekDestination
 
 @Composable
-fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
+fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: OngoingViewModel = hiltViewModel()) {
     val start by startViewModel.start.collectAsStateWithLifecycle()
     val initial = start
     if (initial == null) {
@@ -85,6 +92,28 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         }
     }
 
+    FollowOngoingWork(ongoing)
+    val goingOn by ongoing.state.collectAsStateWithLifecycle()
+    val seeRecent = {
+        ongoing.onSeeRecent()
+        navController.goTo<LibraryDestination>(BvTab.Library)
+    }
+    val openExport = {
+        // It may be covered by the player.
+        if (!navController.popBackStack<ExportDestination>(inclusive = false)) navController.navigate(ExportDestination)
+    }
+    val requestedPlace by startViewModel.requestedPlace.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedPlace, insideApp) {
+        val place = requestedPlace
+        if (place == null || !insideApp) return@LaunchedEffect
+        when (place) {
+            Place.Library -> seeRecent()
+            Place.Downloads -> navController.goTo<DownloadsDestination>(BvTab.Downloads)
+            Place.Export -> openExport()
+        }
+        startViewModel.onPlaceReached()
+    }
+
     val openPlayer = { navController.navigate(PlayerDestination) { launchSingleTop = true } }
     val openYouTube = { navController.navigate(YouTubeDestination) { launchSingleTop = true } }
     val openDownloads = { navController.selectTab(BvTab.Downloads) }
@@ -104,7 +133,8 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         }
     }
 
-    NavHost(
+    val corner = Corner(if (insideApp) goingOn else Ongoing(), openExport, openDownloads, seeRecent)
+    CompositionLocalProvider(LocalCorner provides corner) { NavHost(
         navController = navController,
         startDestination = when (initial) {
             StartDestination.Welcome -> WelcomeDestination
@@ -150,6 +180,10 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
             DownloadsRoute(
                 onOpenYouTubeAccount = openYouTube,
                 onAdd = { navController.selectTab(BvTab.Add) },
+                onOpenTrack = {
+                    ongoing.onSeeTrack(it)
+                    navController.selectTab(BvTab.Library)
+                },
                 bottomBar = { bottomBar(BvTab.Downloads) },
                 accountMenu = accountMenu,
             )
@@ -184,18 +218,25 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
         ) {
             PlayerRoute(onClose = { navController.popBackStack<PlayerDestination>(inclusive = true) })
         }
-    }
+    } }
+}
+
+/** Like [selectTab], but closing what covers the tab, which changing to it would bring back. */
+private inline fun <reified T : Any> NavHostController.goTo(tab: BvTab) {
+    val onATab = BvTab.entries.any { currentDestination?.hasRoute(it.route()::class) == true }
+    if (onATab || !popBackStack<T>(inclusive = false)) selectTab(tab)
+}
+
+private fun BvTab.route(): Any = when (this) {
+    BvTab.Library -> LibraryDestination
+    BvTab.Playlists -> PlaylistsDestination
+    BvTab.Add -> AddDestination
+    BvTab.Downloads -> DownloadsDestination
 }
 
 /** Switches tab, keeping each tab's scroll position and search; Back goes to the library. */
 private fun NavHostController.selectTab(tab: BvTab) {
-    val destination: Any = when (tab) {
-        BvTab.Library -> LibraryDestination
-        BvTab.Playlists -> PlaylistsDestination
-        BvTab.Add -> AddDestination
-        BvTab.Downloads -> DownloadsDestination
-    }
-    navigate(destination) {
+    navigate(tab.route()) {
         popUpTo<LibraryDestination> { saveState = true }
         launchSingleTop = true
         restoreState = true

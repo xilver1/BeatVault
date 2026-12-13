@@ -51,6 +51,8 @@ import com.beatvault.app.ui.components.BvErrorState
 import com.beatvault.app.ui.components.BvIconButton
 import com.beatvault.app.ui.components.BvLoading
 import com.beatvault.app.ui.components.BvPlaylistCard
+import com.beatvault.app.ui.ongoing.BvFloating
+import com.beatvault.app.ui.ongoing.belowFloating
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.youtube.YouTubePlaylist
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +159,7 @@ fun YouTubeScreen(
         },
         bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = { BvFloating() },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             when (state) {
@@ -171,7 +174,7 @@ fun YouTubeScreen(
                     LinkField(actions.onOpenLink)
                     Lend(lent, actions)
                 }
-                is YouTubeUiState.Connected -> LazyColumn {
+                is YouTubeUiState.Connected -> LazyColumn(contentPadding = belowFloating()) {
                     item { LinkField(actions.onOpenLink) }
                     if (state.playlists.isEmpty()) {
                         item { Explanation(stringResource(R.string.youtube_none), stringResource(R.string.youtube_none_body)) }

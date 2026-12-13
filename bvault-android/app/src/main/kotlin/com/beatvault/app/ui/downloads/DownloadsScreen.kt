@@ -1,22 +1,25 @@
 package com.beatvault.app.ui.downloads
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -29,10 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -41,7 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.beatvault.app.R
 import com.beatvault.app.ui.common.UiMessageEffect
-import com.beatvault.app.ui.common.formatDay
+import com.beatvault.app.ui.common.dayTitle
 import com.beatvault.app.ui.common.message
 import com.beatvault.app.ui.components.BvDownloadRow
 import com.beatvault.app.ui.components.BvEmptyState
@@ -49,13 +55,15 @@ import com.beatvault.app.ui.components.BvSortChip
 import com.beatvault.app.ui.components.BvStaleBanner
 import com.beatvault.app.ui.components.BvStatusChip
 import com.beatvault.app.ui.components.label
+import com.beatvault.app.ui.ongoing.BvFloating
+import com.beatvault.app.ui.ongoing.Showing
+import com.beatvault.app.ui.ongoing.belowFloating
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.downloads.Download
 import com.beatvault.core.downloads.DownloadSource
 import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.upload.FileUpload
 import java.time.Instant
-import java.time.LocalDate
 
 object DownloadsTags {
     const val LIST = "downloads.list"
@@ -70,12 +78,16 @@ class DownloadsActions(
     /** The user's account, for what YouTube won't give without it. */
     val onOpenYouTubeAccount: () -> Unit = {},
     val onAdd: () -> Unit = {},
+    val onOpenGroup: (DownloadGroup, Boolean) -> Unit = { _, _ -> },
+    /** Goes to the track, by its hash, in the library. */
+    val onOpenTrack: (String) -> Unit = {},
 )
 
 @Composable
 fun DownloadsRoute(
     onOpenYouTubeAccount: () -> Unit,
     onAdd: () -> Unit,
+    onOpenTrack: (String) -> Unit,
     bottomBar: @Composable () -> Unit,
     accountMenu: @Composable () -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
@@ -90,7 +102,7 @@ fun DownloadsRoute(
     UiMessageEffect(message, snackbar, viewModel::onMessageShown)
     DownloadsScreen(
         state = state,
-        actions = remember(viewModel, onOpenYouTubeAccount, onAdd) {
+        actions = remember(viewModel, onOpenYouTubeAccount, onAdd, onOpenTrack) {
             DownloadsActions(
                 onOrderChange = viewModel::onOrderChange,
                 onRetry = viewModel::onRetry,
@@ -98,6 +110,8 @@ fun DownloadsRoute(
                 onClearUploads = viewModel::onClearUploads,
                 onOpenYouTubeAccount = onOpenYouTubeAccount,
                 onAdd = onAdd,
+                onOpenGroup = viewModel::onOpenGroup,
+                onOpenTrack = onOpenTrack,
             )
         },
         snackbar = snackbar,
@@ -119,6 +133,7 @@ fun DownloadsScreen(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.downloads_title)) }, actions = { accountMenu() }) },
         bottomBar = bottomBar,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = { BvFloating(Showing.Downloads) },
     ) { padding ->
         Column(Modifier.padding(padding)) {
             if (!state.downloads.isNullOrEmpty()) {
@@ -155,18 +170,81 @@ private fun Transfers(state: DownloadsUiState, actions: DownloadsActions) {
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize().testTag(DownloadsTags.LIST),
-        contentPadding = PaddingValues(bottom = BvTheme.spacing.l),
+        contentPadding = belowFloating(Showing.Downloads),
     ) {
         if (state.error != null) item { BvStaleBanner(state.error) }
         if (state.uploads.isNotEmpty()) uploads(state.uploads, actions.onClearUploads)
         if (downloads == null && state.error == null) {
             item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = BvTheme.spacing.l)) }
         }
+        var before = itemsBefore(state)
         for ((group, inIt) in groups) {
-            if (group != DownloadGroup.All) item { Heading(group.title()) }
-            items(inIt, key = { it.jobId }) {
-                BvDownloadRow(it, onRetry = { actions.onRetry(it) }, onConnect = actions.onOpenYouTubeAccount)
+            val open = state.isOpen(group, groups.size)
+            if (group != DownloadGroup.All) {
+                val heading = before
+                // It stays on top while its downloads go by, so that it can be closed from any of them.
+                stickyHeader(key = group.toString()) {
+                    GroupHeading(group, inIt, open) {
+                        // Closed from the middle, the list would be left somewhere among the next ones.
+                        if (open && list.firstVisibleItemIndex > heading) list.requestScrollToItem(heading)
+                        actions.onOpenGroup(group, !open)
+                    }
+                }
+                before++
             }
+            if (!open) continue
+            before += inIt.size
+            items(inIt, key = { it.jobId }) {
+                BvDownloadRow(
+                    it,
+                    onRetry = { actions.onRetry(it) },
+                    onConnect = actions.onOpenYouTubeAccount,
+                    onOpen = it.track?.let { track -> { actions.onOpenTrack(track.hash) } },
+                )
+            }
+        }
+    }
+}
+
+/** How many items the list has before the first group. */
+private fun itemsBefore(state: DownloadsUiState): Int = listOf(
+    state.error != null,
+    state.uploads.isNotEmpty(),
+    state.uploads.any { it.isActive },
+    state.downloads == null && state.error == null,
+).count { it } + state.uploads.size
+
+@Composable
+private fun GroupHeading(group: DownloadGroup, downloads: List<Download>, open: Boolean, onToggle: () -> Unit) {
+    val state = stringResource(if (open) R.string.group_open else R.string.group_closed)
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = stringResource(if (open) R.string.group_close else R.string.group_show), onClick = onToggle)
+                .semantics(mergeDescendants = true) {
+                    heading()
+                    stateDescription = state
+                }
+                .heightIn(min = BvTheme.spacing.touchTarget)
+                .padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.s),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(group.title(), style = MaterialTheme.typography.titleMedium)
+                val active = downloads.count { it.stage.isActive }
+                // Closed, there would be no other sign of them.
+                if (active > 0 && group != DownloadGroup.Active) {
+                    Text(
+                        stringResource(R.string.group_active, active),
+                        style = BvTheme.type.numericSmall,
+                        color = BvTheme.colors.statusRunning,
+                    )
+                }
+            }
+            Text("${downloads.size}", style = BvTheme.type.numericSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null, modifier = Modifier.rotate(if (open) 180f else 0f))
         }
     }
 }
@@ -217,11 +295,7 @@ private fun FileUpload.Problem.explanation(): String = when (this) {
 @Composable
 private fun DownloadGroup.title(): String = when (this) {
     DownloadGroup.Active -> stringResource(R.string.downloads_active)
-    is DownloadGroup.Day -> when (date) {
-        LocalDate.now() -> stringResource(R.string.downloads_today)
-        LocalDate.now().minusDays(1) -> stringResource(R.string.downloads_yesterday)
-        else -> formatDay(date)
-    }
+    is DownloadGroup.Day -> dayTitle(date)
     is DownloadGroup.From -> stringResource(source.label())
     DownloadGroup.Failed -> stringResource(R.string.downloads_failed)
     DownloadGroup.NotAnalyzed -> stringResource(R.string.downloads_not_analyzed)

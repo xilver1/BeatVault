@@ -1,6 +1,11 @@
 package com.beatvault.app.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,14 +14,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.beatvault.app.download
+import com.beatvault.app.track
 import com.beatvault.app.ui.components.BvBottomBar
 import com.beatvault.app.ui.components.BvTab
+import com.beatvault.app.ui.downloads.DownloadGroup
 import com.beatvault.app.ui.downloads.DownloadOrder
 import com.beatvault.app.ui.downloads.DownloadsActions
 import com.beatvault.app.ui.downloads.DownloadsScreen
 import com.beatvault.app.ui.downloads.DownloadsTags
 import com.beatvault.app.ui.downloads.DownloadsUiState
 import com.beatvault.app.ui.theme.BvTheme
+import com.beatvault.core.downloads.DownloadSource
 import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.network.AppError
 import com.beatvault.core.upload.FileUpload
@@ -111,5 +119,71 @@ class DownloadsScreenTest {
         compose.setContent { BvTheme { BvBottomBar(BvTab.Library) { chosen += it } } }
         for (tab in listOf("Playlists", "Añadir", "Descargas")) compose.onNodeWithText(tab).performClick()
         assertEquals(listOf(BvTab.Playlists, BvTab.Add, BvTab.Downloads), chosen)
+    }
+
+    private fun named(id: String, stage: DownloadStage, title: String) = download(id, stage).copy(title = title)
+
+    @Test
+    fun bySourceTheyStartClosedAndSayWhatIsInside() {
+        val opened = mutableListOf<Pair<DownloadGroup, Boolean>>()
+        var state by mutableStateOf(
+            DownloadsUiState(
+                listOf(
+                    named("a", DownloadStage.Ready, "Solar Drift"),
+                    named("b", DownloadStage.Downloading, "Warm up").copy(source = DownloadSource.Soulseek),
+                ),
+                order = DownloadOrder.Source,
+            ),
+        )
+        compose.setContent {
+            BvTheme { DownloadsScreen(state, DownloadsActions(onOpenGroup = { group, open -> opened += group to open })) }
+        }
+        shows("YouTube")
+        shows("Soulseek")
+        shows("1 en marcha")
+        compose.onNodeWithText("Solar Drift").assertDoesNotExist()
+        compose.onNodeWithText("YouTube").performClick()
+        val youTube = DownloadGroup.From(DownloadSource.YouTube)
+        assertEquals(listOf<Pair<DownloadGroup, Boolean>>(youTube to true), opened)
+        state = state.copy(chosen = mapOf((DownloadOrder.Source to youTube) to true))
+        shows("Solar Drift")
+        compose.onNodeWithText("Warm up").assertDoesNotExist()
+        state = state.copy(order = DownloadOrder.Day)
+        shows("Warm up")
+    }
+
+    @Test
+    fun closingAGroupFromTheMiddleLeavesItsHeadingInSight() {
+        var state by mutableStateOf(
+            DownloadsUiState(
+                (1..60).map { named("y$it", DownloadStage.Ready, "Y$it").copy(jobId = it.toLong()) } +
+                    (61..120).map { named("s$it", DownloadStage.Ready, "S$it").copy(jobId = it.toLong(), source = DownloadSource.Soulseek) },
+                order = DownloadOrder.Source,
+                chosen = DownloadSource.entries.associate { (DownloadOrder.Source to DownloadGroup.From(it) as DownloadGroup) to true },
+            ),
+        )
+        compose.setContent {
+            BvTheme {
+                DownloadsScreen(state, DownloadsActions(onOpenGroup = { group, open ->
+                    state = state.copy(chosen = state.chosen + ((state.order to group) to open))
+                }))
+            }
+        }
+        scrollTo("Y50")
+        compose.onNode(hasText("YouTube") and hasStateDescription("Desplegado")).performClick()
+        compose.onNode(hasText("YouTube") and hasStateDescription("Plegado")).assertIsDisplayed()
+        compose.onNode(hasText("Soulseek") and hasStateDescription("Desplegado")).assertIsDisplayed()
+    }
+
+    @Test
+    fun oneInTheLibraryLeadsToIt() {
+        val seen = mutableListOf<String>()
+        show(
+            DownloadsUiState(listOf(named("a", DownloadStage.Ready, "Solar Drift").copy(track = track("h1")), named("b", DownloadStage.Queued, "Warm up"))),
+            DownloadsActions(onOpenTrack = { seen += it }),
+        )
+        compose.onNodeWithText("Solar Drift").performClick()
+        compose.onNodeWithText("Warm up").assertHasNoClickAction()
+        assertEquals(listOf("h1"), seen)
     }
 }

@@ -74,6 +74,7 @@
     <string name="library_search">Buscar por título</string>
     <string name="sort_by">Ordenar por</string>
     <string name="library_only_unanalyzed">Sin analizar</string>
+    <string name="library_only_recent">Últimos %1$d días</string>
     <string name="library_no_results">Sin resultados</string>
     <string name="library_no_results_body">Ninguna pista coincide con la búsqueda y los filtros.</string>
     <string name="library_empty">Tu biblioteca está vacía</string>
@@ -98,8 +99,8 @@
     <string name="downloads_empty">Aún no hay descargas</string>
     <string name="downloads_empty_body">Aquí verás cómo van y todas las que ya se hicieron. Las hace tu servidor, así que puedes cerrar la app.</string>
     <string name="downloads_active">En marcha</string>
-    <string name="downloads_today">Hoy</string>
-    <string name="downloads_yesterday">Ayer</string>
+    <string name="day_today">Hoy</string>
+    <string name="day_yesterday">Ayer</string>
     <string name="downloads_failed">Sin completar</string>
     <string name="downloads_not_analyzed">Completadas, sin analizar</string>
     <string name="downloads_analyzed">Completadas y analizadas</string>
@@ -107,6 +108,12 @@
     <string name="downloads_sort_source">Fuente</string>
     <string name="downloads_sort_size">Peso</string>
     <string name="downloads_sort_stage">Estado</string>
+    <string name="group_active">%1$d en marcha</string>
+    <string name="group_open">Desplegado</string>
+    <string name="group_closed">Plegado</string>
+    <string name="group_show">desplegar</string>
+    <string name="group_close">plegar</string>
+    <string name="download_open">ver en la biblioteca</string>
     <string name="uploads">Subidas</string>
     <string name="uploads_clear">Quitar las terminadas</string>
     <string name="uploads_keep_open">Deja la app abierta hasta que terminen.</string>
@@ -431,4 +438,25 @@
     <string name="error_not_found">No encontrado.</string>
     <string name="error_protocol">El servidor ha respondido algo inesperado. Puede que la app o el servidor necesiten actualizarse.</string>
     <string name="error_server">Error del servidor (%1$d). Inténtalo de nuevo más tarde.</string>
+
+    <!-- What goes on by itself: the corner of every screen and the notifications -->
+    <string name="transfers_title">Descargas y subidas</string>
+    <string name="transfers_progress">Descargas: %1$d de %2$d</string>
+    <plurals name="transfers_ready">
+        <item quantity="one">%1$d pista nueva en tu biblioteca</item>
+        <item quantity="many">%1$d pistas nuevas en tu biblioteca</item>
+        <item quantity="other">%1$d pistas nuevas en tu biblioteca</item>
+    </plurals>
+    <plurals name="transfers_failed">
+        <item quantity="one">%1$d sin completar</item>
+        <item quantity="many">%1$d sin completar</item>
+        <item quantity="other">%1$d sin completar</item>
+    </plurals>
+    <plurals name="ongoing_ready">
+        <item quantity="one">Ver la pista nueva</item>
+        <item quantity="many">Ver las %1$d nuevas</item>
+        <item quantity="other">Ver las %1$d nuevas</item>
+    </plurals>
+    <string name="ongoing_count">%1$d/%2$d</string>
+    <string name="ongoing_percent">%1$d %%</string>
 </resources>

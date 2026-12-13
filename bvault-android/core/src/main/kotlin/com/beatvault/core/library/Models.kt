@@ -28,5 +28,11 @@ enum class TrackSort { Newest, Title, Bpm }
 data class TrackFilter(
     val query: String = "",
     val onlyUnanalyzed: Boolean = false,
+    /** Only those added in the last [RECENT_DAYS] days. */
+    val onlyRecent: Boolean = false,
     val sort: TrackSort = TrackSort.Newest,
-)
+) {
+    companion object {
+        const val RECENT_DAYS = 7L
+    }
+}

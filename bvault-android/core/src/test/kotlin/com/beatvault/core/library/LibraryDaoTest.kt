@@ -33,7 +33,7 @@ class LibraryDaoTest {
     ) = TrackEntity(hash, title, searchKey(title.orEmpty()), addedAt, null, bpm, null, null, "mp3", status)
 
     private suspend fun find(filter: TrackFilter) =
-        dao.observeTracks(likePattern(filter.query), filter.onlyUnanalyzed, filter.sort).first().map { it.hash }
+        dao.observeTracks(likePattern(filter.query), filter.onlyUnanalyzed, Long.MIN_VALUE, filter.sort).first().map { it.hash }
 
     private suspend fun search(query: String) = find(TrackFilter(query)).toSet()
 

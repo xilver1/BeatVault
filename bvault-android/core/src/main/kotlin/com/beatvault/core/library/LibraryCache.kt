@@ -67,6 +67,7 @@ abstract class LibraryDao {
         SELECT * FROM tracks
         WHERE searchKey LIKE :pattern ESCAPE '\'
           AND (NOT :onlyUnanalyzed OR status != 'Analyzed')
+          AND addedAt >= :addedSince
         ORDER BY
           CASE WHEN :sort = 'Title' THEN searchKey = '' END,
           CASE WHEN :sort = 'Title' THEN searchKey END,
@@ -75,7 +76,7 @@ abstract class LibraryDao {
           addedAt DESC, hash
         """,
     )
-    abstract fun observeTracks(pattern: String, onlyUnanalyzed: Boolean, sort: TrackSort): Flow<List<TrackEntity>>
+    abstract fun observeTracks(pattern: String, onlyUnanalyzed: Boolean, addedSince: Long, sort: TrackSort): Flow<List<TrackEntity>>
 
     @Upsert
     abstract suspend fun upsertTracks(tracks: List<TrackEntity>)

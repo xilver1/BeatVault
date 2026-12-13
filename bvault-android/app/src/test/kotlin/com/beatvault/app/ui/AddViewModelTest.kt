@@ -5,6 +5,7 @@ import com.beatvault.app.FakePlaylistRepository
 import com.beatvault.app.FakeUploads
 import com.beatvault.app.FakeYouTubeRepository
 import com.beatvault.app.MainDispatcherRule
+import com.beatvault.app.monitor
 import com.beatvault.app.download
 import com.beatvault.app.ui.add.AddViewModel
 import com.beatvault.app.ui.add.SearchState
@@ -45,7 +46,7 @@ class AddViewModelTest {
 
     private fun url(id: String) = "https://www.youtube.com/watch?v=$id"
 
-    private fun TestScope.viewModel() = AddViewModel(youTube, downloads, uploads, playlists).also { vm ->
+    private fun TestScope.viewModel() = AddViewModel(youTube, downloads, uploads, playlists, monitor()).also { vm ->
         backgroundScope.launch { vm.state.collect {} }
         runCurrent()
     }

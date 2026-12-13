@@ -32,6 +32,10 @@ For maintainers and contributors working on the application:
   phased plan for the native Android client (Spanish).
 - **[Visual design plan](android/visual-design-plan.md)** — how the visual design is defined
   without blocking development (Spanish).
+- **[SoundCloud research](android/soundcloud-research.md)** — whether it can be a source: what it offers
+  with and without an account, quality, and the state of the tools (Spanish). Nothing built yet.
+- **[Bandcamp, Beatport, TIDAL and Spotify research](android/other-sources-research.md)** — what each one can
+  give: purchases, playlists or nothing (Spanish). Nothing built yet.
 - **[App README](../bvault-android/README.md)** — modules, build, and running it in the emulator
   against a local backend (Spanish).
 - **[API contract](../bvault-app/api/openapi.yaml)** — OpenAPI 3.1 spec of the gateway and

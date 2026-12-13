@@ -2,6 +2,8 @@ package com.beatvault.app.ui.start
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.beatvault.app.Place
+import com.beatvault.app.RequestedPlace
 import com.beatvault.app.SharedText
 import com.beatvault.core.session.SessionManager
 import com.beatvault.core.session.StoredSession
@@ -21,6 +23,7 @@ enum class StartDestination { Welcome, Login, Home }
 class StartViewModel @Inject constructor(
     private val sessions: SessionManager,
     private val shared: SharedText,
+    private val requested: RequestedPlace,
 ) : ViewModel() {
 
     private val _start = MutableStateFlow<StartDestination?>(null)
@@ -38,6 +41,11 @@ class StartViewModel @Inject constructor(
     val sharedText: StateFlow<String?> = shared.pending
 
     fun onSharedTextTaken() = shared.taken()
+
+    /** Where the notification the user has tapped leads. */
+    val requestedPlace: StateFlow<Place?> = requested.pending
+
+    fun onPlaceReached() = requested.taken()
 
     init {
         viewModelScope.launch { _start.value = destinationFor(sessions.load()) }

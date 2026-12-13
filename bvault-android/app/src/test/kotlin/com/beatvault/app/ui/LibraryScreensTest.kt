@@ -204,4 +204,32 @@ class LibraryScreensTest {
         assertEquals("128", formatBpm(127.98, Locale.forLanguageTag("es")))
         assertEquals("127,5", formatBpm(127.5, Locale.forLanguageTag("es")))
     }
+
+    @Test
+    fun theNewestAreToldApartByDay() {
+        val today = java.time.Instant.now()
+        val tracks = listOf(track("a").copy(addedAt = today), track("b").copy(addedAt = today.minusSeconds(86_400)))
+        val recent = mutableListOf<Boolean>()
+        var state by mutableStateOf(LibraryUiState(tracks))
+        compose.setContent {
+            BvTheme { Surface { LibraryScreen(state, state.appliedFilter, LibraryActions(onOnlyRecentChange = { recent += it })) } }
+        }
+        shows("Hoy")
+        shows("Ayer")
+        compose.onNodeWithText("Últimos 7 días").performClick()
+        assertEquals(listOf(true), recent)
+        state = LibraryUiState(tracks, TrackFilter(sort = TrackSort.Title))
+        compose.onNodeWithText("Hoy").assertDoesNotExist()
+    }
+
+    @Test
+    fun goesToTheTrackTheUserCameToSee() {
+        var shown = false
+        library(
+            LibraryUiState((1..80).map { track("$it") }, highlighted = "70"),
+            actions = LibraryActions(onHighlightShown = { shown = true }),
+        )
+        shows("Track 70")
+        compose.waitUntil(6_000) { shown }
+    }
 }

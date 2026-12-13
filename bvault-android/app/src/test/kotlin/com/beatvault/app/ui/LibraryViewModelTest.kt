@@ -3,11 +3,13 @@ package com.beatvault.app.ui
 import com.beatvault.app.FakeLibraryRepository
 import com.beatvault.app.FakeMusicPlayer
 import com.beatvault.app.FakePlaylistRepository
+import com.beatvault.app.LibraryFocus
 import com.beatvault.app.MainDispatcherRule
 import com.beatvault.app.track
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.app.ui.library.LibraryViewModel
 import com.beatvault.core.library.AnalysisStatus
+import com.beatvault.core.library.TrackFilter
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import kotlinx.coroutines.CompletableDeferred
@@ -15,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,7 +38,27 @@ class LibraryViewModelTest {
     private val playlists = FakePlaylistRepository()
     private val player = FakeMusicPlayer()
 
-    private fun TestScope.viewModel() = LibraryViewModel(library, playlists, player).also {
+    private val focus = LibraryFocus()
+
+    @Test
+    fun whatWasJustDownloadedCanBeSeen() = runTest {
+        val vm = viewModel()
+        vm.onQueryChange("other")
+        focus.on(LibraryFocus.Target.Recent)
+        runCurrent()
+        assertEquals(TrackFilter(onlyRecent = true), vm.filter.value)
+        vm.onOnlyUnanalyzedChange(true)
+        focus.on(LibraryFocus.Target.OneTrack("b"))
+        runCurrent()
+        assertEquals("no filter may leave it out", TrackFilter(), vm.filter.value)
+        assertEquals("b", vm.state.value.highlighted)
+        assertNull("only once", focus.pending.value)
+        vm.onQueryChange("x")
+        runCurrent()
+        assertNull(vm.state.value.highlighted)
+    }
+
+    private fun TestScope.viewModel() = LibraryViewModel(library, playlists, player, focus).also {
         backgroundScope.launch { it.state.collect {} }
         advanceUntilIdle()
     }

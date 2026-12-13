@@ -2,6 +2,7 @@ package com.beatvault.app.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.beatvault.app.LibraryFocus
 import com.beatvault.app.playback.MusicPlayer
 import com.beatvault.app.ui.common.SyncState
 import com.beatvault.app.ui.common.Syncer
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -39,6 +41,8 @@ data class LibraryUiState(
     /** Hash of the track in the player. */
     val playing: String? = null,
     val sync: SyncState = SyncState(),
+    /** Hash of the track the user has come to see. */
+    val highlighted: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,6 +51,7 @@ class LibraryViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val playlists: PlaylistRepository,
     private val player: MusicPlayer,
+    private val focus: LibraryFocus,
 ) : ViewModel() {
 
     private val syncer = Syncer(viewModelScope) {
@@ -57,6 +62,7 @@ class LibraryViewModel @Inject constructor(
         if (tracks is Outcome.Failure) tracks else lists
     }
     private val selection = MutableStateFlow(emptySet<String>())
+    private val highlighted = MutableStateFlow<String?>(null)
 
     // Apart from the rest of the state: the search field must see each keystroke
     // at once, not after the query it triggers.
@@ -74,14 +80,35 @@ class LibraryViewModel @Inject constructor(
         syncer.state,
     ) { (tracks, filter), playlists, selection, playing, sync ->
         LibraryUiState(tracks, filter, playlists, selection, playing, sync)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
+    }.combine(highlighted) { state, hash -> state.copy(highlighted = hash) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
+
+    init {
+        viewModelScope.launch {
+            focus.pending.filterNotNull().collect { target ->
+                // Any other filter could leave it out.
+                _filter.value = TrackFilter(onlyRecent = target == LibraryFocus.Target.Recent)
+                highlighted.value = (target as? LibraryFocus.Target.OneTrack)?.hash
+                focus.taken()
+            }
+        }
+    }
+
+    /** The highlighted track has been on screen long enough. */
+    fun onHighlightShown() { highlighted.value = null }
 
     fun onVisible() = syncer.sync()
     fun onRefresh() = syncer.sync(byUser = true)
 
-    fun onQueryChange(query: String) = _filter.update { it.copy(query = query) }
-    fun onSortChange(sort: TrackSort) = _filter.update { it.copy(sort = sort) }
-    fun onOnlyUnanalyzedChange(only: Boolean) = _filter.update { it.copy(onlyUnanalyzed = only) }
+    fun onQueryChange(query: String) = changeFilter { it.copy(query = query) }
+    fun onSortChange(sort: TrackSort) = changeFilter { it.copy(sort = sort) }
+    fun onOnlyUnanalyzedChange(only: Boolean) = changeFilter { it.copy(onlyUnanalyzed = only) }
+    fun onOnlyRecentChange(only: Boolean) = changeFilter { it.copy(onlyRecent = only) }
+
+    private fun changeFilter(change: (TrackFilter) -> TrackFilter) {
+        highlighted.value = null
+        _filter.update(change)
+    }
 
     /** Plays it, and then the rest of the list as it is on screen. */
     fun onPlay(hash: String) {

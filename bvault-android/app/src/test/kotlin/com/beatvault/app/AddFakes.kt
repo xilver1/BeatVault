@@ -1,6 +1,8 @@
 package com.beatvault.app
 
+import com.beatvault.core.downloads.CountedDownloads
 import com.beatvault.core.downloads.Download
+import com.beatvault.core.downloads.DownloadMonitor
 import com.beatvault.core.downloads.Downloads
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
@@ -10,6 +12,7 @@ import com.beatvault.core.soulseek.Soulseek
 import com.beatvault.core.soulseek.SoulseekSearch
 import com.beatvault.core.upload.FileUpload
 import com.beatvault.core.upload.Uploads
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -29,6 +32,18 @@ class FakeDownloads : Downloads {
 
     override suspend fun retry(jobId: Long): Outcome<Unit> = failure ?: Outcome.Success(Unit).also { retried += jobId }
 }
+
+fun monitor(downloads: Downloads = FakeDownloads(), uploads: Uploads = FakeUploads(), time: TimeSource = TimeSource.Monotonic) =
+    DownloadMonitor(
+        downloads,
+        uploads.uploads,
+        object : CountedDownloads {
+            var ids = emptySet<Long>()
+            override fun load() = ids
+            override fun save(jobIds: Set<Long>) { ids = jobIds }
+        },
+        time,
+    )
 
 class FakeUploads : Uploads {
     override val uploads = MutableStateFlow(emptyList<FileUpload>())

@@ -4,6 +4,8 @@ import com.beatvault.core.network.Outcome
 import com.beatvault.core.network.SessionApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.Duration
+import java.time.Instant
 
 /**
  * The user's tracks, stale-while-revalidate (design §13.3): [tracks] emits the
@@ -25,11 +27,15 @@ class CachedLibraryRepository(
     private val api: SessionApi,
     private val dao: LibraryDao,
     private val pageSize: Int = 500,
+    private val now: () -> Instant = Instant::now,
 ) : LibraryRepository {
 
     override fun tracks(filter: TrackFilter): Flow<List<Track>> =
-        dao.observeTracks(likePattern(filter.query), filter.onlyUnanalyzed, filter.sort)
+        dao.observeTracks(likePattern(filter.query), filter.onlyUnanalyzed, filter.addedSince(), filter.sort)
             .map { rows -> rows.map(TrackEntity::toModel) }
+
+    private fun TrackFilter.addedSince(): Long =
+        if (onlyRecent) now().minus(Duration.ofDays(TrackFilter.RECENT_DAYS)).toEpochMilli() else Long.MIN_VALUE
 
     override suspend fun refresh(): Outcome<Unit> {
         val seen = HashSet<String>()

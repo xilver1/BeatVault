@@ -1005,6 +1005,16 @@ app → gateway → cola (Postgres) → soulseek-ingest → slskd → red Soulse
 Servirá como origen de listas, no de audio. Está planteado en los hitos
 [M17 y M18](milestones.md#m17--spotify-investigación).
 
+### 12.7 SoundCloud
+
+Investigado, sin construir: [investigación](soundcloud-research.md). `yt-dlp-ingest` ya baja sus enlaces sin cuenta, en AAC
+de 160 kbps, pero antes de ofrecerlo en la app hay que rechazar los avances de 30 s y dejar de convertir a MP3.
+
+### 12.8 Bandcamp, Beatport y TIDAL
+
+Investigados, sin construir: [investigación](other-sources-research.md). Bandcamp y Beatport solo dan archivos de lo comprado;
+TIDAL, como Spotify, solo serviría para leer listas.
+
 ---
 
 ## 13. Arquitectura de la app
@@ -1076,7 +1086,20 @@ El diseño visual va aparte; este es el inventario funcional del que parte ese p
 9. **Ajustes:** servidor, cuenta, sesiones abiertas, conexión de YouTube, caché de streaming,
    "solo Wi-Fi", ubicación de las descargas, actualizaciones, exportar logs, acerca de.
 
-### 13.5 Permisos (manifest)
+### 13.5 Lo que está en marcha
+
+`DownloadMonitor` (`:core`) es el único que sabe cómo van descargas y subidas. La pantalla y la notificación le
+preguntan a él, y una misma respuesta del servidor sirve a las dos. Cuenta por tandas: desde que empieza la primera
+hasta que han acabado todas. Guarda en un archivo los ids de la tanda, para poder decir cómo acabó aunque
+Android haya cerrado la app.
+
+`TransfersWorker` mantiene la notificación en primer plano (`dataSync`, el mismo tipo que el export) y la suelta si
+nada cambia en 10 min; desde entonces hace una consulta suelta cada 15 min como mínimo. Arranca
+siempre con la app a la vista, porque Android no lo permite de otra forma. `BvFloating` ocupa el
+hueco del botón flotante de cada pantalla y `belowFloating` da a las listas el margen que necesitan debajo.
+Cuando M10 traiga el WebSocket, sus eventos sustituirán a las consultas de `DownloadMonitor`.
+
+### 13.6 Permisos (manifest)
 
 `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`,
 `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS` (Android 13+, pedido en contexto),

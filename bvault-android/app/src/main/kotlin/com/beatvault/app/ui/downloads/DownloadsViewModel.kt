@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.core.downloads.Download
+import com.beatvault.core.downloads.DownloadMonitor
 import com.beatvault.core.downloads.Downloads
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
@@ -33,12 +34,19 @@ data class DownloadsUiState(
     val order: DownloadOrder = DownloadOrder.Day,
     /** Files on their way from the phone. */
     val uploads: List<FileUpload> = emptyList(),
-)
+    /** The groups the user has opened or closed, in each order. */
+    val chosen: Map<Pair<DownloadOrder, DownloadGroup>, Boolean> = emptyMap(),
+) {
+    /** By source there are few headings with a lot under each: closed, they can all be seen at once. */
+    fun isOpen(group: DownloadGroup, groups: Int): Boolean =
+        group == DownloadGroup.All || chosen[order to group] ?: (order != DownloadOrder.Source || groups == 1)
+}
 
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
     private val downloads: Downloads,
     private val uploads: Uploads,
+    private val monitor: DownloadMonitor,
 ) : ViewModel() {
 
     private val _message = MutableStateFlow<UiMessage?>(null)
@@ -53,12 +61,14 @@ class DownloadsViewModel @Inject constructor(
 
     fun onOrderChange(order: DownloadOrder) = _state.update { it.copy(order = order) }
 
+    fun onOpenGroup(group: DownloadGroup, open: Boolean) = _state.update { it.copy(chosen = it.chosen + ((it.order to group) to open)) }
+
     fun onClearUploads() = uploads.clearEnded()
 
     fun onRetry(download: Download) {
         viewModelScope.launch {
             val result = downloads.retry(download.jobId)
-            if (result is Outcome.Failure) _message.value = UiMessage.Failed(result.error)
+            if (result is Outcome.Failure) _message.value = UiMessage.Failed(result.error) else monitor.look()
             lookNow.trySend(Unit)
         }
     }
@@ -88,9 +98,12 @@ class DownloadsViewModel @Inject constructor(
                     is Outcome.Failure -> it.copy(error = result.error, refreshing = false)
                 }
             }
+            // Asked for from somewhere else: the rest of the app doesn't know yet.
+            val active = (result as? Outcome.Success)?.value.orEmpty().any { it.stage.isActive }
+            if (active && monitor.now?.isActive != true) monitor.look()
             when {
                 result is Outcome.Failure -> withTimeoutOrNull(RETRY_EVERY) { lookNow.receive() }
-                (result as Outcome.Success).value.any { it.stage.isActive } ->
+                active ->
                     whole = withTimeoutOrNull(POLL_EVERY) { lookNow.receive() } != null
                 // Nothing will change unless it is asked for.
                 whole -> lookNow.receive()

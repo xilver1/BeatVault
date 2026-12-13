@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatvault.app.ui.common.UiMessage
+import com.beatvault.core.downloads.DownloadMonitor
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.library.PlaylistRepository
 import com.beatvault.core.network.AppError
@@ -50,6 +51,7 @@ data class SoulseekUiState(
 class SoulseekViewModel @Inject constructor(
     private val soulseek: Soulseek,
     private val playlists: PlaylistRepository,
+    private val monitor: DownloadMonitor,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
@@ -155,6 +157,7 @@ class SoulseekViewModel @Inject constructor(
                 // Everything stays selected, to try again.
                 is Outcome.Failure -> _message.value = UiMessage.Failed(result.error)
                 is Outcome.Success -> {
+                    monitor.look()
                     _message.value = UiMessage.DownloadsStarted(DownloadSummary(result.value))
                     if (searchId == search.id) _state.update { it.copy(selection = it.selection - chosen) }
                 }

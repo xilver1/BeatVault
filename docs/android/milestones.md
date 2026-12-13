@@ -25,12 +25,13 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | ✅ En tu móvil, con tu cuenta (2026-12-13) |
 | Ondas y beatgrid como los de rekordbox | ✅ Desplegado; comparado con 129 canciones (técnico §19.31). Las ya importadas se rehacen al volver a importar su playlist (§19.21) |
+| Ver desde cualquier pantalla, y en una notificación, cómo van las descargas y los exports | 🟡 Hecho (M22); falta en tu móvil |
 | Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, lo siguiente |
 | Soulseek: describir lo que buscas, elegir entre los candidatos y descargar | 🟡 Contra el clúster, con la red real y la IA real (2026-12-13). Falta tu prueba con música que conoces (M15 y M16) |
 | Subir canciones del móvil o de Google Drive | 🟡 Del móvil, probado en el emulador; de Drive, falta en tu móvil. Con la app abierta y hasta 200 MB por archivo; lo demás es M11 |
 | Spotify | ⬜ Fase 5 |
 
-Última verificación completa: app, 314 tests de 314; backend, 153 de 154. El que falla es un ejemplo
+Última verificación completa: app, 347 tests de 347; backend, 153 de 154. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
@@ -76,6 +77,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | 🟡 Hecho y desplegado; falta abrir en rekordbox un USB con huecos en los ids |
 | M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | 🟡 Hecho, y copia a un USB desde tu Pixel; falta desconectarlo a mitad y reanudar |
 | M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | 🟡 El export inicial funciona en rekordbox; faltan otras comprobaciones a mano |
+| **M22** | 3 | **Seguir lo que está en marcha y encontrar lo nuevo**: aviso global, notificación, descargas plegables | M9, M12a | 🟡 Automático y emulador hechos; falta en tu móvil |
 | **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | ⬜ |
 | **M20** | 2 | **Cue points y beatgrid**: editor en la app | M5, M19 | ⬜ |
 | M21 | 2 | Traer al servidor los cue points puestos en el CDJ | M19 | ⬜ |
@@ -90,14 +92,18 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M17 | 5 | Spotify: investigación | — | ⬜ |
 | M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
 
-**Orden**: M15 y M16 se adelantaron el 2026-12-13, a petición tuya. Después, M19 → M20, e intercalar el
+**Orden**: M15, M16 y M22 se adelantaron el 2026-12-13, a petición tuya. Después, M19 → M20, e intercalar el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
 
-**Siguiente:** probar Soulseek en tu móvil, y M19. El primer paso de M19 es la muestra de rekordbox con cue points, que hay que exportar a mano a un USB:
+**Siguiente:** probar M22 y Soulseek en tu móvil, y M19. El primer paso de M19 es la muestra de rekordbox con cue points, que hay que exportar a mano a un USB:
 los análisis que rekordbox guarda en el PC no llevan ninguno.
 
-Aparte, en investigación: [pinchar con el móvil y una controladora](../dj/research.md). Necesita M19 y M20.
+Aparte, en investigación:
+
+- [Pinchar con el móvil y una controladora](../dj/research.md). Necesita M19 y M20.
+- [SoundCloud como fuente](soundcloud-research.md). Viable sin cuenta; falta decidir si se hace y cuándo.
+- [Bandcamp, Beatport, TIDAL y Spotify](other-sources-research.md). Compras en los dos primeros, listas en los otros dos.
 
 ---
 
@@ -361,6 +367,32 @@ Diseño en técnico §11.1. Va después de M9 para no mezclar dos causas si algo
 - **Rust**: leer lo que escribe M19 devuelve lo mismo (ida y vuelta).
 - **Manual**: cue puesto en el CDJ → aparece en la app → sigue ahí tras volver a exportar.
 
+## M22 — Seguir lo que está en marcha y encontrar lo nuevo
+
+Pedido el 2026-12-13, después de usar la app con muchas descargas.
+
+- **Aviso global**, en la esquina inferior derecha de todas las pantallas menos el reproductor completo:
+  una pastilla para descargas y subidas («3/12») y otra para el export («45 %»). Tocarla lleva a su
+  pantalla, que no la repite. Al acabar, la de descargas dice durante 10 s cuántas hay nuevas, y tocarla las
+  abre en la biblioteca; si alguna falla, lo dice y lleva a Descargas.
+- **Notificación** con la cuenta, también con la app cerrada, y otra al acabar con las que han llegado y
+  las que no. La del export dice ahora el porcentaje y el tiempo que queda. Cada una abre su pantalla.
+- El servidor no dice qué parte de una canción lleva descargada, así que el progreso es de canciones
+  terminadas sobre el total de la tanda. Dentro de cada una solo se sabe la etapa.
+- Si en 10 min no cambia nada (una cola de Soulseek puede tardar horas), la notificación se retira y la app
+  mira cada 15 min o más, cuando Android lo permite, para avisar al final.
+- **Descargas**: cada grupo se pliega y dice cuántas tiene; su título se queda arriba al bajar. Por fuente
+  empiezan plegados, así que se ven todas las fuentes a la vez. Tocar una descargada la muestra en la
+  biblioteca.
+- **Biblioteca**: filtro «Últimos 7 días», y separadores por día («Hoy», «Ayer») en el orden «Más recientes»,
+  que ya era el de siempre. Lo que llega aparece sin tener que refrescar.
+- ✅ **JVM y Robolectric**: cuenta de la tanda, también con la app cerrada y con más de 100 canciones; subidas
+  sumadas; parar ante lo que no avanza; aviso según la pantalla; grupos plegados; salto a la pista.
+- ✅ **Emulador** (2026-12-13), con el backend local: tanda de seis descargas simuladas en la base de datos, con la app
+  delante y detrás; las dos notificaciones y sus saltos; export real de 15 pistas a un disco virtual. No se ha
+  visto todavía que la notificación salga al momento: se pidió a Android al final, porque tardaba 10 s.
+- **Manual**: en tu móvil, una descarga de varias canciones y un export, cada uno con la app cerrada.
+
 ## M10 — Tiempo real
 
 - Migración 0015, hub con `PgListener`, `/ws`, cliente con reconexión y resync.
@@ -570,6 +602,9 @@ Investigación acotada (2–3 días) que termina en una decisión escrita, no en
 archivos de audio, y sus condiciones prohíben extraerlos. Las herramientas que "descargan de
 Spotify" suelen leer la lista y bajar el audio de otro sitio. Con M14 hecho, BeatVault puede hacer
 lo mismo: **Spotify dice qué quieres y Soulseek o YouTube lo consiguen.**
+
+Parte de las respuestas ya está en la [investigación de otras fuentes](other-sources-research.md#5-spotify);
+falta medir los aciertos.
 
 Preguntas que debe responder:
 

@@ -1,6 +1,5 @@
 package com.beatvault.app.ui.theme
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -62,8 +61,8 @@ data class BvSpacing(
     val waveformGap: Dp = 1.dp,
     /** The play button of the full player: the one hit without looking. */
     val playButton: Dp = 80.dp,
-    /** Bottom padding that lets the last row of a list scroll clear of the floating button. */
-    val belowFab: PaddingValues = PaddingValues(bottom = 88.dp),
+    /** The line of a small circular progress. */
+    val ring: Dp = 3.dp,
 )
 
 /** Extra type styles: tabular numbers for BPM/durations/sizes, mono for hashes and paths. */

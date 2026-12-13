@@ -50,8 +50,14 @@ fun BvTrackRow(
     onPlay: () -> Unit,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The one the user has come to see. */
+    highlighted: Boolean = false,
 ) {
-    val background = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val background = when {
+        selected -> MaterialTheme.colorScheme.primaryContainer
+        highlighted -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> Color.Transparent
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()

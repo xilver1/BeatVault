@@ -74,6 +74,8 @@ import com.beatvault.app.ui.components.BvPlaylistSheet
 import com.beatvault.app.ui.components.BvQueueChip
 import com.beatvault.app.ui.components.BvStaleBanner
 import com.beatvault.app.ui.components.BvStatusChip
+import com.beatvault.app.ui.ongoing.BvFloating
+import com.beatvault.app.ui.ongoing.belowFloating
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.network.AppError
@@ -168,14 +170,16 @@ fun SoulseekScreen(
         bottomBar = { if (!WindowInsets.isImeVisible) bottomBar() },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (state.selection.isNotEmpty()) {
-                BvActionButton(
-                    icon = R.drawable.ic_download,
-                    label = pluralStringResource(R.plurals.add_download, state.selection.size, state.selection.size),
-                    onClick = { choosingPlaylist = true },
-                    busy = state.submitting,
-                    modifier = Modifier.testTag(SoulseekTags.DOWNLOAD),
-                )
+            BvFloating {
+                if (state.selection.isNotEmpty()) {
+                    BvActionButton(
+                        icon = R.drawable.ic_download,
+                        label = pluralStringResource(R.plurals.add_download, state.selection.size, state.selection.size),
+                        onClick = { choosingPlaylist = true },
+                        busy = state.submitting,
+                        modifier = Modifier.testTag(SoulseekTags.DOWNLOAD),
+                    )
+                }
             }
         },
     ) { padding ->
@@ -229,7 +233,7 @@ fun SoulseekScreen(
 private fun Start(state: SoulseekUiState, prompt: String, actions: SoulseekActions) {
     val described = state.mode == SearchMode.Described
     val examples = stringArrayResource(R.array.soulseek_examples)
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = belowFloating()) {
         item { Prompt(prompt, described, actions) }
         if (state.recent.isNotEmpty()) {
             item { Heading(stringResource(R.string.soulseek_recent)) }
@@ -297,7 +301,7 @@ private fun Prompt(prompt: String, described: Boolean, actions: SoulseekActions)
 /** The searches as they are made, so that the wait explains itself. */
 @Composable
 private fun Running(prompt: String, steps: List<SearchStep>) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = belowFloating()) {
         item { Heading(prompt) }
         items(steps) { Step(it) }
         item {
@@ -369,7 +373,7 @@ private fun Failed(problem: SearchProblem, actions: SoulseekActions) {
 @Composable
 private fun Found(search: SoulseekSearch, selection: Set<Int>, onToggle: (Int) -> Unit) {
     val reply = search.reply
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = BvTheme.spacing.belowFab) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = belowFloating(button = true)) {
         item { Heading(search.prompt) }
         if (reply != null) {
             item {

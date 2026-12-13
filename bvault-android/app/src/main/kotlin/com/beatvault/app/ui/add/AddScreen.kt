@@ -63,6 +63,8 @@ import com.beatvault.app.ui.components.BvSearchField
 import com.beatvault.app.ui.components.BvSourceCard
 import com.beatvault.app.ui.components.BvVideoRow
 import com.beatvault.app.ui.components.VideoStatus
+import com.beatvault.app.ui.ongoing.BvFloating
+import com.beatvault.app.ui.ongoing.belowFloating
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.network.AppError
@@ -209,14 +211,16 @@ fun AddScreen(
         bottomBar = { if (!WindowInsets.isImeVisible) bottomBar() },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (state.selection.isNotEmpty()) {
-                BvActionButton(
-                    icon = R.drawable.ic_download,
-                    label = pluralStringResource(R.plurals.add_download, state.selection.size, state.selection.size),
-                    onClick = { choosingPlaylist = true },
-                    busy = state.submitting,
-                    modifier = Modifier.testTag(AddTags.DOWNLOAD),
-                )
+            BvFloating {
+                if (state.selection.isNotEmpty()) {
+                    BvActionButton(
+                        icon = R.drawable.ic_download,
+                        label = pluralStringResource(R.plurals.add_download, state.selection.size, state.selection.size),
+                        onClick = { choosingPlaylist = true },
+                        busy = state.submitting,
+                        modifier = Modifier.testTag(AddTags.DOWNLOAD),
+                    )
+                }
             }
         },
     ) { padding ->
@@ -284,7 +288,7 @@ private fun Results(found: SearchState.Found, state: AddUiState, actions: AddAct
         return
     }
     val focus = LocalFocusManager.current
-    LazyColumn(Modifier.fillMaxSize().padding(top = BvTheme.spacing.s), contentPadding = BvTheme.spacing.belowFab) {
+    LazyColumn(Modifier.fillMaxSize().padding(top = BvTheme.spacing.s), contentPadding = belowFloating(button = true)) {
         if (found.playlist != null) item { PlaylistHeader(found.playlist, videos, state, actions.onToggleAll) }
         items(videos, key = { it.id }) { video ->
             BvVideoRow(

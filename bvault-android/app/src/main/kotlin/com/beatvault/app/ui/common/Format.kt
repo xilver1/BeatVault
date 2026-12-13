@@ -1,5 +1,8 @@
 package com.beatvault.app.ui.common
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.beatvault.app.R
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -28,3 +31,11 @@ fun formatBpm(bpm: Double, locale: Locale = Locale.getDefault()): String =
 fun formatDay(day: LocalDate): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(day)
 
 fun formatDay(instant: Instant): String = formatDay(instant.atZone(ZoneId.systemDefault()).toLocalDate())
+
+/** «Hoy», «Ayer» or the date, as a heading. */
+@Composable
+fun dayTitle(day: LocalDate): String = when (day) {
+    LocalDate.now() -> stringResource(R.string.day_today)
+    LocalDate.now().minusDays(1) -> stringResource(R.string.day_yesterday)
+    else -> formatDay(day)
+}

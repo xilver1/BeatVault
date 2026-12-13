@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.app.ui.components.VideoStatus
 import com.beatvault.core.downloads.Download
+import com.beatvault.core.downloads.DownloadMonitor
 import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.downloads.Downloads
 import com.beatvault.core.library.Playlist
@@ -75,6 +76,7 @@ class AddViewModel @Inject constructor(
     private val downloads: Downloads,
     private val uploads: Uploads,
     private val playlists: PlaylistRepository,
+    private val monitor: DownloadMonitor,
 ) : ViewModel() {
 
     // Apart from the rest of the state, as in the library: see LibraryViewModel.
@@ -240,6 +242,7 @@ class AddViewModel @Inject constructor(
                 // Everything stays selected, to try again.
                 is Outcome.Failure -> _message.value = UiMessage.Failed(result.error)
                 is Outcome.Success -> {
+                    monitor.look()
                     _message.value = UiMessage.DownloadsStarted(result.value)
                     _state.update { it.copy(selection = it.selection - chosen.mapTo(HashSet()) { video -> video.id }) }
                     // Unless the user is already on to something else.

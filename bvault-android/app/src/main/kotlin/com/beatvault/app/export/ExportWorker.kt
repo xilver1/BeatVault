@@ -1,24 +1,14 @@
 package com.beatvault.app.export
 
-import android.Manifest
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
-import android.os.Build
-import androidx.core.app.NotificationChannelCompat
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.beatvault.app.MainActivity
+import com.beatvault.app.Place
 import com.beatvault.app.R
+import com.beatvault.app.WorkNotifications
 import com.beatvault.core.export.ExportProblem
 import com.beatvault.core.export.ExportStatus
 import com.beatvault.core.export.UsbExports
@@ -29,7 +19,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -78,15 +67,12 @@ class ExportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         fun exports(): UsbExports
     }
 
-    private val notifications = NotificationManagerCompat.from(context)
+    private val notifications =
+        WorkNotifications(context, "export", R.string.export_title, R.drawable.ic_usb, progressId = 2001, resultId = 2002) // Media3 uses 1001
 
     override suspend fun doWork(): Result {
         val exports = EntryPointAccessors.fromApplication(applicationContext, Dependencies::class.java).exports()
-        notifications.createNotificationChannel(
-            NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
-                .setName(applicationContext.getString(R.string.export_title)).build(),
-        )
-        notifications.cancel(RESULT_ID)
+        notifications.begin()
         coroutineScope {
             val notifier = launch {
                 exports.status.collect {
@@ -102,24 +88,20 @@ class ExportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 
     private suspend fun showProgress(status: ExportStatus) {
-        val copying = status as? ExportStatus.Copying
-        val percent = copying?.takeIf { it.bytesTotal > 0 }?.let { (it.bytesDone * 100 / it.bytesTotal).toInt() }
         val title = when ((status as? ExportStatus.Waiting)?.problem) {
             null -> R.string.export_copying
             ExportProblem.UsbGone -> R.string.export_waiting_usb
             else -> R.string.export_waiting_network
         }
-        val notification = notification(title).setOngoing(true).setOnlyAlertOnce(true).apply {
-            if (copying != null) setProgress(100, percent ?: 0, percent == null)
-        }.build()
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        try {
-            setForeground(ForegroundInfo(PROGRESS_ID, notification, type))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: IllegalStateException) {
-            // Restarted by Android with the app in the background. It goes on, only with less time.
-        }
+        val copying = status as? ExportStatus.Copying
+        notifications.progress(
+            worker = this,
+            title = applicationContext.getString(title),
+            text = copying?.progressText(applicationContext),
+            place = Place.Export,
+            progress = copying?.fraction,
+            moving = copying != null,
+        )
     }
 
     private fun showResult(status: ExportStatus) {
@@ -128,25 +110,20 @@ class ExportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             is ExportStatus.Stopped -> R.string.export_stopped
             else -> return
         }
-        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (allowed) notifications.notify(RESULT_ID, notification(title).setAutoCancel(true).build())
+        notifications.result(applicationContext.getString(title), null, Place.Export)
     }
+}
 
-    private fun notification(title: Int) = NotificationCompat.Builder(applicationContext, CHANNEL)
-        .setSmallIcon(R.drawable.ic_usb)
-        .setContentTitle(applicationContext.getString(title))
-        .setContentIntent(
-            PendingIntent.getActivity(
-                applicationContext, 0,
-                Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_IMMUTABLE,
-            ),
-        )
+/** From 0 to 1, or null until it is known how much there is to copy. */
+val ExportStatus.Copying.fraction: Float? get() = if (bytesTotal > 0) bytesDone.toFloat() / bytesTotal else null
 
-    private companion object {
-        const val CHANNEL = "export"
-        const val PROGRESS_ID = 2001 // Media3 uses 1001
-        const val RESULT_ID = 2002
-    }
+/** «45 % · Quedan unos 3 min», as far as it is known. */
+internal fun ExportStatus.Copying.progressText(context: Context): String? = listOfNotNull(
+    fraction?.let { context.getString(R.string.ongoing_percent, (it * 100).toInt()) },
+    secondsLeft?.let { timeLeft(context, it) },
+).joinToString(" · ").ifEmpty { null }
+
+fun timeLeft(context: Context, seconds: Long): String {
+    val minutes = ((seconds + 59) / 60).toInt()
+    return if (minutes <= 1) context.getString(R.string.export_almost_done) else context.getString(R.string.export_minutes_left, minutes)
 }

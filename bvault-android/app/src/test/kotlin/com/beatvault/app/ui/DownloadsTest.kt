@@ -4,6 +4,7 @@ import com.beatvault.app.FakeDownloads
 import com.beatvault.app.FakeUploads
 import com.beatvault.app.MainDispatcherRule
 import com.beatvault.app.download
+import com.beatvault.app.monitor
 import com.beatvault.app.ui.downloads.DownloadGroup
 import com.beatvault.app.ui.downloads.DownloadOrder
 import com.beatvault.app.ui.downloads.DownloadsViewModel
@@ -39,12 +40,24 @@ class DownloadsTest {
     private val downloads = FakeDownloads()
     private val uploads = FakeUploads()
 
-    private fun TestScope.viewModel() = DownloadsViewModel(downloads, uploads).also { vm ->
+    private fun TestScope.viewModel() = DownloadsViewModel(downloads, uploads, monitor()).also { vm ->
         backgroundScope.launch { vm.state.collect {} }
         runCurrent()
     }
 
     private fun TestScope.follow(vm: DownloadsViewModel) = backgroundScope.launch { vm.follow() }.also { runCurrent() }
+
+    @Test
+    fun theRestOfTheAppHearsOfThoseAskedForElsewhere() = runTest {
+        val monitor = monitor(downloads)
+        backgroundScope.launch { monitor.follow() }
+        val vm = DownloadsViewModel(downloads, uploads, monitor)
+        runCurrent()
+        assertNull(monitor.now)
+        downloads.list = listOf(download("a", DownloadStage.Queued))
+        follow(vm)
+        assertEquals(1, monitor.now?.active)
+    }
 
     // ---- orders
 

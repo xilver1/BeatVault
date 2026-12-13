@@ -54,11 +54,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.beatvault.app.R
+import com.beatvault.app.export.timeLeft
 import com.beatvault.app.ui.common.message
 import com.beatvault.app.ui.components.BvActionButton
 import com.beatvault.app.ui.components.BvEmptyState
 import com.beatvault.app.ui.components.BvIconButton
 import com.beatvault.app.ui.components.BvLoading
+import com.beatvault.app.ui.ongoing.BvFloating
+import com.beatvault.app.ui.ongoing.Showing
+import com.beatvault.app.ui.ongoing.belowFloating
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.export.ExportChoice
 import com.beatvault.core.export.ExportPreview
@@ -138,14 +142,16 @@ fun ExportScreen(state: ExportUiState, actions: ExportActions, bottomBar: @Compo
         },
         bottomBar = bottomBar,
         floatingActionButton = {
-            if (choosing != null && choosing.choice.size > 0 && !choosing.leavesNothing) {
-                BvActionButton(
-                    icon = R.drawable.ic_usb,
-                    label = choosing.preparing?.let { preparingText(it) }
-                        ?: pluralStringResource(R.plurals.export_prepare, choosing.choice.size, choosing.choice.size),
-                    onClick = actions.onPrepare,
-                    busy = choosing.preparing != null,
-                )
+            BvFloating(Showing.Export) {
+                if (choosing != null && choosing.choice.size > 0 && !choosing.leavesNothing) {
+                    BvActionButton(
+                        icon = R.drawable.ic_usb,
+                        label = choosing.preparing?.let { preparingText(it) }
+                            ?: pluralStringResource(R.plurals.export_prepare, choosing.choice.size, choosing.choice.size),
+                        onClick = actions.onPrepare,
+                        busy = choosing.preparing != null,
+                    )
+                }
             }
         },
     ) { padding ->
@@ -185,7 +191,7 @@ private fun Problem(problem: ExportProblem, actions: ExportActions, modifier: Mo
 private fun Choosing(state: ExportUiState.Choosing, actions: ExportActions, modifier: Modifier) {
     val context = LocalContext.current
     val enabled = state.preparing == null
-    LazyColumn(modifier.fillMaxSize(), contentPadding = BvTheme.spacing.belowFab) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = belowFloating(Showing.Export, button = true)) {
         item {
             SectionTitle(
                 stringResource(R.string.export_on_usb),
@@ -452,14 +458,7 @@ private fun Running(status: ExportStatus, actions: ExportActions, modifier: Modi
             stringResource(R.string.export_keep_plugged),
             announce = false,
         ) {
-            status.secondsLeft?.let {
-                val minutes = ((it + 59) / 60).toInt()
-                Text(
-                    if (minutes <= 1) stringResource(R.string.export_almost_done)
-                    else stringResource(R.string.export_minutes_left, minutes),
-                    style = BvTheme.type.numericSmall,
-                )
-            }
+            status.secondsLeft?.let { Text(timeLeft(context, it), style = BvTheme.type.numericSmall) }
             if (known) {
                 LinearProgressIndicator(progress = { status.bytesDone.toFloat() / status.bytesTotal }, modifier = Modifier.fillMaxWidth())
             } else {

@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Milestone M4: stale-while-revalidate over a fake server and a real SQLite. */
@@ -70,6 +71,16 @@ class RepositoriesTest {
     fun tearDown() {
         server.close()
         cache.close()
+    }
+
+    @Test
+    fun recentMeansTheLastSevenDays() = runBlocking {
+        val api = SessionApi(ApiProvider(OkHttpClient(), ApiProvider.defaultJson) { server.url("/") }, sessions)
+        library.refresh() // all added on December 1 at 10:00
+        suspend fun on(now: String) = CachedLibraryRepository(api, cache.dao(), now = { Instant.parse(now) })
+            .tracks(TrackFilter(onlyRecent = true)).first().size
+        assertEquals(3, on("2026-12-08T09:59:00Z"))
+        assertEquals(0, on("2026-12-08T10:01:00Z"))
     }
 
     private fun happyPath(request: RecordedRequest): MockResponse {
