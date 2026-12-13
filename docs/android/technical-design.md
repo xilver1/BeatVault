@@ -993,7 +993,8 @@ app → gateway → cola (Postgres) → soulseek-ingest → slskd → red Soulse
   nadie más la envía, se esperan 45 min en ella. 16 a la vez, casi todas esperando; se decodifican de dos en dos.
 - **Un solo pod** (`Recreate`): una cuenta admite una sola sesión, y otra echaría a la primera.
 - **Seguridad**: la API de slskd escucha solo dentro del pod. Las claves están en SSM
-  (`/lab/compute/{soulseek_username,soulseek_password,slskd_api_key,litellm_api_key}`). Al modelo le llegan la
+  (`/lab/compute/{soulseek_username,soulseek_password,slskd_api_key,litellm_api_key}`). El rol `lab-k8s-workload`
+  enumera los parámetros que puede leer: uno nuevo hay que añadirlo también a su política, en AWS. Al modelo le llegan la
   petición y nombres de archivo, nunca quién la hace.
 - **Desarrollo**: `python dev/local_stack.py --soulseek` levanta una red simulada, sin cuenta; `--soulseek real` usa
   la de verdad. Con las variables `LLM_*` usa la IA; sin ellas, solo se busca por palabras. **La simulada no basta**

@@ -26,7 +26,7 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | ✅ En tu móvil, con tu cuenta (2026-12-13) |
 | Ondas y beatgrid como los de rekordbox | ✅ Desplegado; comparado con 129 canciones (técnico §19.31). Las ya importadas se rehacen al volver a importar su playlist (§19.21) |
 | Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, lo siguiente |
-| Soulseek: describir lo que buscas, elegir entre los candidatos y descargar | 🟡 Probado en el emulador con la red real y la IA real (2026-12-13). Falta desplegar y tu prueba con música que conoces (M15 y M16) |
+| Soulseek: describir lo que buscas, elegir entre los candidatos y descargar | 🟡 Contra el clúster, con la red real y la IA real (2026-12-13). Falta tu prueba con música que conoces (M15 y M16) |
 | Subir canciones del móvil o de Google Drive | 🟡 Del móvil, probado en el emulador; de Drive, falta en tu móvil. Con la app abierta y hasta 200 MB por archivo; lo demás es M11 |
 | Spotify | ⬜ Fase 5 |
 
@@ -85,7 +85,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | **M12b** | 3 | **YouTube**: playlists y cookies (retira Connect) | M12a | ✅ Hecho, también en tu móvil con tu cuenta |
 | M13 | 4 | Distribución: release firmado, actualizador | M1 | ⬜ |
 | M14 | 5 | Pistas buscadas: base común para importar listas | M12a | ⬜ Soulseek ya no lo necesita |
-| **M15** | 5 | **Soulseek**: conexión, descarga y verificación | M12a | 🟡 Hecho en el emulador con la red real; falta desplegar y tu móvil |
+| **M15** | 5 | **Soulseek**: conexión, descarga y verificación | M12a | 🟡 Desplegado y comprobado en la red real; falta en tu móvil |
 | **M16** | 5 | **Soulseek**: búsqueda con IA | M15 | 🟡 Funciona en la red real; falta medir el acierto con tus búsquedas |
 | M17 | 5 | Spotify: investigación | — | ⬜ |
 | M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
@@ -94,7 +94,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
 
-**Siguiente:** poner en marcha Soulseek con tu cuenta, y M19. El primer paso de M19 es la muestra de rekordbox con cue points, que hay que exportar a mano a un USB:
+**Siguiente:** probar Soulseek en tu móvil, y M19. El primer paso de M19 es la muestra de rekordbox con cue points, que hay que exportar a mano a un USB:
 los análisis que rekordbox guarda en el PC no llevan ninguno.
 
 Aparte, en investigación: [pinchar con el móvil y una controladora](../dj/research.md). Necesita M19 y M20.
@@ -489,7 +489,7 @@ encargue de encontrarla. Soulseek se ha hecho sin esto: una búsqueda es un trab
 
 Cómo funciona por dentro: [técnico §12.5](technical-design.md#125-soulseek).
 
-**Hecho (2026-12-13), sin desplegar:**
+**Hecho y desplegado (2026-12-13):**
 
 - Servicio `soulseek-ingest`, en el mismo pod que [slskd](https://github.com/slskd/slskd), el cliente de
   Soulseek. Solo él puede hablar con slskd.
@@ -517,7 +517,6 @@ Tres que hacían cola seguían esperando al acabar la prueba.
 - **Decisiones tuyas**: qué carpeta compartes (ahora ninguna, y hay usuarios que bloquean a quien no comparte),
   si el tráfico sale por VPN (ahora no: los demás ven tu dirección) y si abres el puerto 50300 en el router. Tener
   una copia en la red no da derechos sobre ella.
-- Desplegar.
 - Mientras espera en una cola, la app dice "Descargando". Debería decir "En cola".
 
 ## M16 — Soulseek: búsqueda con IA
@@ -527,7 +526,7 @@ petición con tus palabras, la IA busca en Soulseek y **te enseña los candidato
 tú**. Sirve cuando no sabes qué quieres, cuando no recuerdas el nombre, para un artista entero o para una
 versión concreta.
 
-**Hecho (2026-12-13), sin desplegar:**
+**Hecho y desplegado (2026-12-13):**
 
 - El modelo (DeepSeek, a través de tu LiteLLM) tiene tres herramientas: buscar en Soulseek, consultar YouTube
   para averiguar nombres, y presentar los candidatos. No puede descargar ni tocar nada más.
