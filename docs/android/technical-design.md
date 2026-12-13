@@ -690,6 +690,11 @@ Hechos en M7 (2026-12-12).
 5. ✅ **TTL por inactividad.** Leer el manifest o un fichero renueva la exportación: se toca la fecha del
    fichero `owner` de su directorio, y el sweeper borra las que llevan 24 h sin uso.
 
+6. ✅ **Preparación en segundo plano** (M8). Con `background: true`, `POST /exports` responde 202 con el
+   `export_id`, y `GET /exports/{id}` dice `building` (con `done` y `total`), `ready` (con la respuesta
+   completa) o `failed`. El avance vive en memoria: si el pod se reinicia responde 404 y la app repite
+   la petición. Sin ese campo nada cambia, y la CLI sigue igual.
+
 ### 10.5 Algoritmo de planificación (*plan*)
 
 Entradas: el manifest (`M`) y el listado del USB (`U`: ruta → tamaño, obtenido con SAF).
@@ -713,8 +718,9 @@ huérfanos = (U ∩ {Contents/*, PIONEER/USBANLZ/**}) − rutas(M)
   demasiado, se puede desactivar ("reescribir siempre los ficheros de análisis"). Como los ids
   se conservan (§10.2.1), los ANLZ de las pistas que ya estaban coinciden y se saltan.
 - `state.json` permite **saltarse el hashing**: si el tamaño y el hash del manifest coinciden con
-  los registrados en `state.json` para esa ruta, y el `mtime` del fichero no es posterior a
-  `exported_at`, se considera igual sin leerlo.
+  los registrados en `state.json` para esa ruta, y el `mtime` del fichero es **el mismo** que se anotó al
+  escribirlo (`files[].modified`), se considera igual sin leerlo. No basta con que no sea posterior a
+  `exported_at`: el reloj de un reproductor puede ir mal.
 
 **Salida (el plan)** que ve el usuario **antes de confirmar**:
 
@@ -728,8 +734,8 @@ huérfanos = (U ∩ {Contents/*, PIONEER/USBANLZ/**}) − rutas(M)
 | Huérfanos (opcional) | K pistas que han dejado de estar en alguna playlist del USB por un "Quitar" o un "Actualizar" (W GB). Casilla "Eliminar", desmarcada por defecto |
 | Espacio | Libre ahora / necesario / libre al terminar. Error bloqueante si no cabe |
 
-El espacio libre se lee con `DocumentsContract.Root.COLUMN_AVAILABLE_BYTES` de la raíz del
-proveedor.
+El espacio libre se mide con `fstatvfs` sobre un fichero de prueba. `Root.COLUMN_AVAILABLE_BYTES` no
+sirve: Android no deja que una app consulte las raíces del proveedor.
 
 ### 10.6 Escritura con SAF
 
@@ -775,8 +781,8 @@ proveedor.
 8. `DELETE /exports/{id}`, **solo si todo terminó bien**.
 
 **Rendimiento:** la escritura es secuencial (un fichero a la vez; los pendrives no ganan con
-escrituras paralelas) y la descarga va un fichero por delante (*pipeline* con un canal de
-capacidad 1), así que la red y el USB trabajan a la vez.
+escrituras paralelas). Los ficheros generados, que son pequeños, se descargan 4 por delante; el audio va
+en directo de la red al USB.
 
 **FAT32:** el límite de 4 GiB por fichero no afecta (2 GB es el máximo de subida). Los nombres
 `{hash}.{ext}` son ASCII de 8.3+ y válidos en FAT32 y exFAT.
@@ -786,7 +792,8 @@ capacidad 1), así que la red y el USB trabajan a la vez.
 - La transferencia corre en un `CoroutineWorker` (WorkManager) con `setForeground()`, tipo
   `dataSync` y una notificación con el progreso en bytes y botón de cancelar. En Android 15,
   `dataSync` tiene un límite de 6 h cada 24 h, más que suficiente.
-- **Wake lock** de WorkManager, más `WifiLock` (`WIFI_MODE_FULL_HIGH_PERF`) mientras dure.
+- **Wake lock** de WorkManager. No se usa `WifiLock`: si en un móvil la copia va lenta con la pantalla
+  apagada, es lo primero que hay que probar.
 - La reanudación **no necesita estado propio**, porque el diff es idempotente:
   1. Room guarda `{export_id, tree_uri, cuerpo del POST /exports}` del export en curso (el
      contenido fusionado del §10.3.1, no solo ids de playlist).
@@ -794,9 +801,11 @@ capacidad 1), así que la red y el USB trabajan a la vez.
      hacer `POST /exports` con el mismo cuerpo.
   3. Se vuelve a planificar contra el USB: lo ya escrito se salta y los `.bvault-tmp` huérfanos
      se borran.
-- **USB desconectado a mitad:** el worker detecta el error de E/S o el callback de desmontaje,
-  marca "pausado — USB desconectado" y se reanuda solo cuando vuelve el mismo `COLUMN_UUID`.
-- **Red perdida:** el worker termina con `Result.retry()` y una restricción `NetworkType.CONNECTED`.
+- **USB desconectado o red perdida:** el worker espera 10 minutos a que vuelvan y sigue solo. Después
+  queda en pausa, con "Continuar".
+- **Al expulsar el USB con la copia en marcha, Android cierra la app**: lo hace con cualquiera que tenga un
+  fichero abierto en él. Comprobado en el emulador: WorkManager la vuelve a lanzar a los pocos segundos,
+  la notificación pide el USB y, al conectarlo, la copia sigue donde estaba.
 
 ### 10.8 Pantalla de exportación (flujo)
 
@@ -1161,7 +1170,8 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 - Servidor: `POST /tracks/lookup`.
 - ✅ Motor en Kotlin (`:engine`): `state.json`, fusión (añadir / actualizar / mantener / quitar) y
   planificador.
-- App: detección del USB, vista previa, escritor SAF, worker de foreground y reanudación.
+- ✅ App: vista previa, escritor SAF, worker de foreground y reanudación (M8).
+- App: actualizar y quitar por playlist, huérfanos y avisos de formato (M9).
 - **Prueba en rekordbox** antes de cerrar la fase, incluidos los huecos en los ids. En un CDJ real,
   cuando se pueda (§16.1).
 - Después: cue points y beatgrid editables (§11.1).
@@ -1278,8 +1288,9 @@ arreglarlos.
     rekordbox reserva más allá del final del fichero. Solo se usa en los tests.
 28. **`EXPORT_TTL_HOURS` no hacía nada**: el servicio lee `EXPORT_TTL_SECONDS`. Coincidía con el valor por
     defecto (24 h). Corregido en los manifiestos.
-29. **Una exportación de más de unas 550 pistas superaría el minuto que espera el ingress.** Estimado el
+29. ✅ **Una exportación de más de unas 550 pistas superaría el minuto que espera el ingress.** Corregido en
+    M8 para la app, que la pide en segundo plano (§10.4); la CLI sigue igual. Estimado el
     2026-12-12 con dos medidas en el clúster: 2 pistas en 0,74 s y 14 en 2,03 s. `POST /exports` responde
-    cuando todo está generado. Opciones: generar varias pistas a la vez, preparar la exportación en
-    disco local en lugar del NAS, o contestar enseguida y que la app pregunte. Subir el tiempo del ingress
-    sirve como parche. Se decide en M8, midiendo antes dónde se va el tiempo.
+    cuando todo está generado.
+30. **Reescribir `export.pdb` puede borrar el historial de reproducción** que un reproductor haya guardado
+    en él. Sin confirmar: hace falta un CDJ.

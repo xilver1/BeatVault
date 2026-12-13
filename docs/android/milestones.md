@@ -20,13 +20,13 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Buscar, pegar o compartir un enlace de YouTube y descargarlo | ✅ Contra el clúster, con YouTube real |
 | Reproducir música, con la pantalla apagada y desde los auriculares | ✅ Contra el clúster |
 | Ver los dispositivos con la sesión abierta y cerrarlos | ✅ Contra el clúster |
-| Exportar al USB | 🟡 El motor (M6) y el servidor (M7) están hechos; faltan la escritura y la pantalla (M8 y M9), que son lo siguiente |
+| Exportar al USB | 🟡 Funciona en el emulador con un disco FAT (M8). Falta probarlo con un USB en un móvil y en rekordbox, y el resto de la pantalla (M9) |
 | Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | 🟡 Hecho; falta probarlo con una cuenta real |
 | Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, después de M9 |
 | Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
 
-Última verificación completa: app, 214 tests de 214; backend, 117 de 118. El que falla es un ejemplo
+Última verificación completa: app, 261 tests de 261; backend, 119 de 120. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
@@ -70,7 +70,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M5 | 1 | Reproductor con forma de onda | M4 | 🟡 Hecho contra el clúster; falta en tu móvil |
 | M6 | 2 | Motor de exportación (Kotlin puro): `state.json`, fusión y planificador | M0 | ✅ Hecho |
 | M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | 🟡 Hecho y desplegado; falta abrir un USB en rekordbox |
-| M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | ⬜ |
+| M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | 🟡 Hecho, con el servidor desplegado; falta un USB de verdad en un móvil |
 | M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | ⬜ |
 | **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | ⬜ |
 | **M20** | 2 | **Cue points y beatgrid**: editor en la app | M5, M19 | ⬜ |
@@ -86,7 +86,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M17 | 5 | Spotify: investigación | — | ⬜ |
 | M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
 
-**Orden recomendado** (tras M7): M8 → M9 → M19 → M20 → M14 → M15 → M16, e intercalar el
+**Orden recomendado** (tras M8): M9 → M19 → M20 → M14 → M15 → M16, e intercalar el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
 5 es el de importancia: Soulseek antes que Spotify, que además necesita de dónde sacar el audio.
 
@@ -244,19 +244,46 @@ Todo en `:engine`, sin Android, testeado en la JVM.
 
 ## M8 — Escritor SAF y worker
 
-- `SafUsbFileSystem` (listar, crear, escribir con tmp + sync + rename, borrar), `ExportWorker`
+- ✅ `SafUsbFileSystem` (listar, crear, escribir con tmp + sync + rename, borrar), `ExportWorker`
   en primer plano, orden de escritura (§10.6) y reanudación (§10.7).
-- **Instr.**: con un `DocumentsProvider` falso — sin soporte de rename, fallo de E/S a mitad,
-  desconexión; tras reanudar, el contenido final es idéntico al esperado; nunca hay un
-  `export.pdb` nuevo sin todo su audio.
-- **Lo primero: las bibliotecas grandes.** En el clúster una exportación tarda unos 0,1 s por pista (14
-  pistas, 2 s), y el ingress corta a los 60 s: hacia las 550 pistas fallaría (técnico §19.29).
-- Borrar los `PIONEER/DeviceLibBackup/*.json` de exportaciones anteriores: su nombre depende del
-  contenido y se irían acumulando.
-- Antes de reescribir un ANLZ se compara con el hash que guardó `state.json`. Si ha cambiado fuera de
+- ✅ Las bibliotecas grandes ya no dependen del minuto que espera el ingress: el servidor prepara la
+  exportación en segundo plano y la app pregunta (técnico §19.29).
+- ✅ Se borran los `PIONEER/DeviceLibBackup/*.json` de exportaciones anteriores, solo los que escribió
+  BeatVault.
+- ✅ Antes de reescribir un ANLZ se compara con el hash que guardó `state.json`. Si ha cambiado fuera de
   BeatVault (un cue puesto en el CDJ), el plan lo avisa y no se pisa sin confirmar (técnico §11.1).
-- **JVM**: el pipeline descarga-escritura con un `UsbFileSystem` en memoria; un hash de audio
-  incorrecto se reintenta 3 veces y después se marca como error.
+- ✅ **JVM**: un hash de audio incorrecto se reintenta 3 veces y después se marca como error; cortar el USB
+  en cualquier escritura y reanudar deja el mismo contenido, y nunca hay un `export.pdb` nuevo sin todo
+  su audio.
+- ✅ **Robolectric** (en vez de instrumentado): `SafUsbFileSystem` con un `DocumentsProvider` falso, con y
+  sin rename, sin espacio y con fallos de E/S.
+- ✅ **Emulador** (2026-12-13), con el backend local y un disco extraíble FAT de 512 MB: exportar una
+  playlist; añadir otra copiando solo lo que falta; expulsar el disco a mitad y volver a ponerlo: la
+  copia sigue sola. Las 7 pistas son idénticas a las originales byte a byte, y el `export.pdb` tiene las
+  dos playlists en su orden.
+- **Sin probar**: la raíz de un USB. El disco del emulador cuenta como tarjeta SD, y Android no deja elegir
+  su raíz, así que se usó una carpeta con una versión temporal de la app. Para un USB, el código de
+  Android sí lo permite. Tampoco se ha tirado del cable sin expulsar, salvo en los tests.
+- ✅ **Servidor en el clúster** (2026-12-13): contesta en 0,04 s y tiene listas 14 pistas en 3,2 s, con el
+  avance; salen los mismos ficheros que sin `background`, y las comprobaciones de M7 siguen pasando.
+- **Pendiente**: un USB de verdad en un móvil, contra el clúster.
+
+**Cómo quedó** (decidido el 2026-12-12):
+
+- *Bibliotecas grandes*: `POST /exports` con `background: true` contesta enseguida con el `export_id`, y
+  `GET /exports/{id}` dice `building` (con hechas y total), `ready` (con la respuesta de hoy) o `failed`. Si el
+  pod se reinicia, da 404 y la app lo vuelve a pedir. Sin `background`, todo sigue igual para la CLI.
+- *Reparto*: interfaz `UsbFileSystem` y transferencia en `:engine`; SAF, trabajo en curso y API en `:core`;
+  `ExportWorker` y pantalla en `:app`.
+- *Cambios hechos fuera de BeatVault*: la fecha no basta, porque puede que el reproductor no la ponga bien.
+  `state.json` guardará la fecha de cada fichero tal como quedó al escribirlo; si no es la misma, se lee
+  el fichero. Un ANLZ cambiado se conserva salvo que se confirme.
+- *Proveedores sin rename*: el `.bvault-tmp` se borra después de escribir el fichero final, así que si
+  aparece al reanudar, ese fichero está a medias.
+- *Ficheros pequeños*: se descargan 4 por delante (son 3 por pista); el audio, en directo al USB.
+- *USB desconectado*: espera 10 minutos a que vuelva y sigue solo; después queda en pausa con "Continuar".
+- *Pantalla mínima* adelantada de M9 para poder probarlo en un móvil: elegir USB y playlists, ver el plan,
+  copiar y resultado. Un USB con contenido de rekordbox o de otro usuario se rechaza.
 
 ## M9 — Exportación de extremo a extremo
 
