@@ -15,15 +15,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 class FakeDownloads : Downloads {
     var list = emptyList<Download>()
-    var looks = 0
+    val limits = mutableListOf<Int>()
+    val looks get() = limits.size
     val retried = mutableListOf<Long>()
 
     /** Makes every call fail while set. */
     var failure: Outcome.Failure? = null
 
-    override suspend fun recent(): Outcome<List<Download>> {
-        looks++
-        return failure ?: Outcome.Success(list)
+    override suspend fun recent(limit: Int): Outcome<List<Download>> {
+        limits += limit
+        return failure ?: Outcome.Success(list.take(limit))
     }
 
     override suspend fun retry(jobId: Long): Outcome<Unit> = failure ?: Outcome.Success(Unit).also { retried += jobId }

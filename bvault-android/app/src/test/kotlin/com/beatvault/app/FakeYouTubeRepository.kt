@@ -11,6 +11,7 @@ import com.beatvault.core.youtube.VideoList
 import com.beatvault.core.youtube.YouTubePlaylist
 import com.beatvault.core.youtube.YouTubeRepository
 import com.beatvault.core.youtube.watchUrl
+import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 
 fun download(videoId: String, stage: DownloadStage, vararg playlists: String) = Download(
@@ -19,6 +20,7 @@ fun download(videoId: String, stage: DownloadStage, vararg playlists: String) = 
     videoId = videoId,
     title = "Video $videoId",
     stage = stage,
+    date = Instant.parse("2026-12-13T10:00:00Z"),
     playlists = playlists.map { Download.Target(it, it) },
 )
 

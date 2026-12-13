@@ -57,8 +57,8 @@ internal fun TrackEntity.toModel() = Track(
 
 internal fun PlaylistEntity.toModel() = Playlist(id, name, trackCount)
 
-/** Only used for ordering, so an odd date sorts last instead of failing the whole sync. */
-private fun epochMillis(rfc3339: String): Long = try {
+/** An odd date sorts last instead of failing the whole sync. */
+internal fun epochMillis(rfc3339: String): Long = try {
     OffsetDateTime.parse(rfc3339).toInstant().toEpochMilli()
 } catch (_: DateTimeParseException) {
     0

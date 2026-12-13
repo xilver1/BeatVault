@@ -1,6 +1,8 @@
 package com.beatvault.app.ui.common
 
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.pluralStringResource
@@ -44,13 +46,17 @@ private fun DownloadSummary.text(): String = listOfNotNull(
     notFiled.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.message_downloads_not_filed, it, it) },
 ).joinToString(". ")
 
+/** With [onOpenDownloads], the message that some have started leads to them. */
 @Composable
-fun UiMessageEffect(message: UiMessage?, snackbar: SnackbarHostState, onShown: () -> Unit) {
+fun UiMessageEffect(message: UiMessage?, snackbar: SnackbarHostState, onShown: () -> Unit, onOpenDownloads: (() -> Unit)? = null) {
     if (message == null) return
     val text = message.text()
+    val action = if (message is UiMessage.DownloadsStarted && onOpenDownloads != null) stringResource(R.string.action_see) else null
     LaunchedEffect(message) {
         try {
-            snackbar.showSnackbar(text)
+            // By default, one with an action would stay until dismissed.
+            val result = snackbar.showSnackbar(text, action, duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) onOpenDownloads?.invoke()
         } finally {
             onShown()
         }

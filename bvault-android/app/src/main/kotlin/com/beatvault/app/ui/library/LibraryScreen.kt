@@ -2,7 +2,6 @@ package com.beatvault.app.ui.library
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,12 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -35,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -51,6 +45,7 @@ import com.beatvault.app.ui.components.BvLoading
 import com.beatvault.app.ui.components.BvPlaylistSheet
 import com.beatvault.app.ui.components.BvSearchField
 import com.beatvault.app.ui.components.BvSelectionBar
+import com.beatvault.app.ui.components.BvSortChip
 import com.beatvault.app.ui.components.BvStaleBanner
 import com.beatvault.app.ui.components.BvTrackRow
 import com.beatvault.app.ui.components.previewTracks
@@ -224,7 +219,7 @@ private fun FilterRow(count: Int?, filter: TrackFilter, actions: LibraryActions)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.s),
     ) {
-        SortChip(filter.sort, actions.onSortChange)
+        BvSortChip(filter.sort, TrackSort.entries, { stringResource(it.label()) }, actions.onSortChange)
         FilterChip(
             selected = filter.onlyUnanalyzed,
             onClick = { actions.onOnlyUnanalyzedChange(!filter.onlyUnanalyzed) },
@@ -236,36 +231,6 @@ private fun FilterRow(count: Int?, filter: TrackFilter, actions: LibraryActions)
                 style = BvTheme.type.numericSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-@Composable
-private fun SortChip(current: TrackSort, onChange: (TrackSort) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        AssistChip(
-            onClick = { open = true },
-            label = { Text(stringResource(current.label())) },
-            leadingIcon = {
-                Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.library_sort))
-            },
-        )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            TrackSort.entries.forEach { sort ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(sort.label())) },
-                    trailingIcon = if (sort == current) {
-                        { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        open = false
-                        onChange(sort)
-                    },
-                )
-            }
         }
     }
 }

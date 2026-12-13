@@ -10,21 +10,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -32,7 +30,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,15 +47,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.beatvault.app.R
 import com.beatvault.app.ui.common.UiMessageEffect
 import com.beatvault.app.ui.common.message
 import com.beatvault.app.ui.components.BvActionButton
-import com.beatvault.app.ui.components.BvDownloadRow
 import com.beatvault.app.ui.components.BvEmptyState
 import com.beatvault.app.ui.components.BvErrorState
 import com.beatvault.app.ui.components.BvIconButton
@@ -67,17 +61,11 @@ import com.beatvault.app.ui.components.BvPlaylistCard
 import com.beatvault.app.ui.components.BvPlaylistSheet
 import com.beatvault.app.ui.components.BvSearchField
 import com.beatvault.app.ui.components.BvSourceCard
-import com.beatvault.app.ui.components.BvStaleBanner
-import com.beatvault.app.ui.components.BvStatusChip
 import com.beatvault.app.ui.components.BvVideoRow
 import com.beatvault.app.ui.components.VideoStatus
 import com.beatvault.app.ui.theme.BvTheme
-import com.beatvault.core.downloads.Download
-import com.beatvault.core.downloads.DownloadSource
-import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.network.AppError
-import com.beatvault.core.upload.FileUpload
 import com.beatvault.core.youtube.Video
 
 object AddTags {
@@ -98,8 +86,6 @@ class AddActions(
     val onToggleAll: () -> Unit = {},
     val onDownload: (Playlist?) -> Unit = {},
     val onDownloadToNew: (String) -> Unit = {},
-    val onRetry: (Download) -> Unit = {},
-    val onRefresh: () -> Unit = {},
     /** The user's account and playlists. */
     val onOpenYouTubeAccount: () -> Unit = {},
     val onYouTube: () -> Unit = {},
@@ -107,7 +93,6 @@ class AddActions(
     val onSoulseek: () -> Unit = {},
     val onDrive: () -> Unit = {},
     val onPhone: () -> Unit = {},
-    val onClearUploads: () -> Unit = {},
 )
 
 private const val AUDIO = "audio/*"
@@ -124,6 +109,7 @@ fun AddRoute(
     onSharedTextTaken: () -> Unit,
     onOpenYouTubeAccount: () -> Unit,
     onOpenSoulseek: () -> Unit,
+    onOpenDownloads: () -> Unit,
     bottomBar: @Composable () -> Unit,
     accountMenu: @Composable () -> Unit,
     viewModel: AddViewModel = hiltViewModel(),
@@ -132,9 +118,9 @@ fun AddRoute(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(viewModel, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followDownloads() }
+    LifecycleStartEffect(viewModel) {
+        viewModel.onVisible()
+        onStopOrDispose {}
     }
     LaunchedEffect(sharedText) {
         if (sharedText != null) {
@@ -146,7 +132,7 @@ fun AddRoute(
     var files by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val phone = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { files = it.map(Uri::toString) }
     val drive = rememberLauncherForActivityResult(PickFromDrive()) { files = it.map(Uri::toString) }
-    UiMessageEffect(message, snackbar, viewModel::onMessageShown)
+    UiMessageEffect(message, snackbar, viewModel::onMessageShown, onOpenDownloads)
     AddScreen(
         state = state,
         query = query,
@@ -159,8 +145,6 @@ fun AddRoute(
                 onToggleAll = viewModel::onToggleAll,
                 onDownload = viewModel::onDownload,
                 onDownloadToNew = viewModel::onDownloadToNew,
-                onRetry = viewModel::onRetry,
-                onRefresh = viewModel::onRefresh,
                 onOpenYouTubeAccount = onOpenYouTubeAccount,
                 onYouTube = viewModel::onOpenYouTube,
                 onCloseYouTube = viewModel::onCloseYouTube,
@@ -173,7 +157,6 @@ fun AddRoute(
                     }
                 },
                 onPhone = { phone.launch(AUDIO) },
-                onClearUploads = viewModel::onClearUploads,
             )
         },
         snackbar = snackbar,
@@ -184,6 +167,7 @@ fun AddRoute(
         val upload = { playlist: String? ->
             viewModel.onFilesChosen(files, playlist)
             files = emptyList()
+            onOpenDownloads() // to see how they go
         }
         BvPlaylistSheet(
             title = stringResource(R.string.add_choose_playlist),
@@ -237,7 +221,7 @@ fun AddScreen(
         },
     ) { padding ->
         if (!state.youTubeOpen) {
-            Sources(state, actions, Modifier.padding(padding))
+            Sources(actions, Modifier.padding(padding))
             return@Scaffold
         }
         Column(Modifier.padding(padding)) {
@@ -354,27 +338,17 @@ private fun YouTubeStart(onOpenAccount: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sources(state: AddUiState, actions: AddActions, modifier: Modifier = Modifier) {
-    val downloads = state.downloads
-    val error = state.downloadsError
-    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = actions.onRefresh, modifier = modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BvTheme.spacing.l)) {
-            item { Heading(stringResource(R.string.add_sources)) }
-            item { SourceCards(actions) }
-            if (state.uploads.isNotEmpty()) uploads(state.uploads, actions.onClearUploads)
-            item { Heading(stringResource(R.string.add_downloads)) }
-            if (error != null) item { BvStaleBanner(error) }
-            if (downloads == null) {
-                if (error == null) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = BvTheme.spacing.l)) }
-            } else {
-                if (downloads.isEmpty()) item { Detail(stringResource(R.string.add_empty_body)) }
-                items(downloads, key = { it.jobId }) {
-                    BvDownloadRow(it, onRetry = { actions.onRetry(it) }, onConnect = actions.onOpenYouTubeAccount)
-                }
-            }
-        }
+private fun Sources(actions: AddActions, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = BvTheme.spacing.l)) {
+        Text(
+            stringResource(R.string.add_sources),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier
+                .padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.m)
+                .semantics { heading() },
+        )
+        SourceCards(actions)
     }
 }
 
@@ -419,49 +393,6 @@ private fun SourceCards(actions: AddActions) {
     }
 }
 
-private fun LazyListScope.uploads(uploads: List<FileUpload>, onClear: () -> Unit) {
-    item {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Heading(stringResource(R.string.uploads), Modifier.weight(1f))
-            if (uploads.any { !it.isActive }) TextButton(onClick = onClear) { Text(stringResource(R.string.uploads_clear)) }
-        }
-    }
-    if (uploads.any { it.isActive }) item { Detail(stringResource(R.string.uploads_keep_open)) }
-    items(uploads, key = { "upload-${it.id}" }) { upload ->
-        Column(
-            Modifier.padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s),
-            verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.xs),
-        ) {
-            Text(upload.name.ifEmpty { stringResource(R.string.upload_unnamed) }, style = MaterialTheme.typography.bodyLarge)
-            BvStatusChip(upload.state)
-            (upload.state as? FileUpload.State.Failed)?.let {
-                Text(
-                    it.why.explanation(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FileUpload.Problem.explanation(): String = when (this) {
-    FileUpload.Problem.Unsupported -> stringResource(R.string.upload_unsupported)
-    FileUpload.Problem.TooLarge -> stringResource(R.string.upload_too_large)
-    FileUpload.Problem.Unreadable -> stringResource(R.string.upload_unreadable)
-    is FileUpload.Problem.Server -> error.message()
-}
-
-@Composable
-private fun Heading(text: String, modifier: Modifier = Modifier) = Text(
-    text,
-    style = MaterialTheme.typography.titleMedium,
-    modifier = modifier
-        .padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.m)
-        .semantics { heading() },
-)
-
 @Composable
 private fun Detail(text: String) = Text(
     text,
@@ -472,9 +403,8 @@ private fun Detail(text: String) = Text(
 
 @Preview
 @Composable
-private fun DownloadsPreview() {
-    val downloads = DownloadStage.entries.mapIndexed { i, stage -> Download(i.toLong(), DownloadSource.Soulseek, null, "Solar Drift", stage) }
-    BvTheme { AddScreen(AddUiState(downloads = downloads), "", AddActions()) }
+private fun SourcesPreview() {
+    BvTheme { AddScreen(AddUiState(), "", AddActions()) }
 }
 
 @Preview

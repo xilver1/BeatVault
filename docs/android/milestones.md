@@ -494,6 +494,7 @@ Cómo funciona por dentro: [técnico §12.5](technical-design.md#125-soulseek).
 - Servicio `soulseek-ingest`, en el mismo pod que [slskd](https://github.com/slskd/slskd), el cliente de
   Soulseek. Solo él puede hablar con slskd.
 - La pantalla Añadir enseña las fuentes en tarjetas: YouTube, Soulseek, Google Drive y Este móvil.
+- Las descargas, en marcha y pasadas, tienen su propia pestaña. Se ordenan por día, fuente, peso o estado.
 - Búsqueda por palabras exactas, sin IA. Los archivos iguales de varios usuarios salen como una sola
   canción, con cuántos la tienen.
 - Nada se descarga solo: eliges tú, y a qué playlist va.

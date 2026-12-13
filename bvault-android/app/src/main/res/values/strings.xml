@@ -68,10 +68,11 @@
     <string name="action_remove_from_playlist">Quitar de la playlist</string>
     <string name="action_rename">Renombrar</string>
     <string name="action_retry">Reintentar</string>
+    <string name="action_see">Ver</string>
 
     <string name="library_title">Biblioteca</string>
     <string name="library_search">Buscar por título</string>
-    <string name="library_sort">Ordenar por</string>
+    <string name="sort_by">Ordenar por</string>
     <string name="library_only_unanalyzed">Sin analizar</string>
     <string name="library_no_results">Sin resultados</string>
     <string name="library_no_results_body">Ninguna pista coincide con la búsqueda y los filtros.</string>
@@ -83,9 +84,7 @@
 
     <string name="add_title">Añadir</string>
     <string name="add_search">Busca en YouTube o pega un enlace</string>
-    <string name="add_downloads">Descargas</string>
     <string name="add_sources">¿De dónde la traemos?</string>
-    <string name="add_empty_body">Aquí verás cómo van. Las hace tu servidor, así que puedes cerrar la app.</string>
     <string name="add_youtube_hint">También puedes usar Compartir desde la app de YouTube.</string>
     <string name="source_youtube">YouTube</string>
     <string name="source_youtube_body">Busca, pega un enlace o abre tus playlists</string>
@@ -95,6 +94,19 @@
     <string name="source_drive_body">Elige canciones de tu Drive</string>
     <string name="source_phone">Este móvil</string>
     <string name="source_phone_body">Sube archivos que ya tienes aquí</string>
+    <string name="downloads_title">Descargas</string>
+    <string name="downloads_empty">Aún no hay descargas</string>
+    <string name="downloads_empty_body">Aquí verás cómo van y todas las que ya se hicieron. Las hace tu servidor, así que puedes cerrar la app.</string>
+    <string name="downloads_active">En marcha</string>
+    <string name="downloads_today">Hoy</string>
+    <string name="downloads_yesterday">Ayer</string>
+    <string name="downloads_failed">Sin completar</string>
+    <string name="downloads_not_analyzed">Completadas, sin analizar</string>
+    <string name="downloads_analyzed">Completadas y analizadas</string>
+    <string name="downloads_sort_day">Día</string>
+    <string name="downloads_sort_source">Fuente</string>
+    <string name="downloads_sort_size">Peso</string>
+    <string name="downloads_sort_stage">Estado</string>
     <string name="uploads">Subidas</string>
     <string name="uploads_clear">Quitar las terminadas</string>
     <string name="uploads_keep_open">Deja la app abierta hasta que terminen.</string>

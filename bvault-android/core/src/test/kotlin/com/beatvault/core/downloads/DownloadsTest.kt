@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.Instant
 
 class DownloadsTest : ServerTest() {
     private val downloads = ServerDownloads(api)
@@ -48,11 +49,19 @@ class DownloadsTest : ServerTest() {
 
     @Test
     fun thoseFromSoulseekHaveNoLink() = runBlocking {
-        answer("""[{"job_id":1,"source":"soulseek","url":null,"title":"Solar Drift","status":"running","error":null,"track":null,"playlists":[]}]""")
+        answer("""[{"job_id":1,"source":"soulseek","url":null,"title":"Solar Drift","status":"running","error":null,"track":null,"playlists":[],
+                "created_at":"2026-12-12T10:00:00Z","finished_at":null}]""")
         val found = downloads.recent().value().single()
         assertEquals(DownloadSource.Soulseek, found.source)
         assertNull(found.videoId)
         assertEquals("GET /downloads", nextRequest())
+        assertEquals(Instant.parse("2026-12-12T10:00:00Z"), found.date)
+    }
+
+    @Test
+    fun theDateIsThatOfTheEndOnceItComes() = runBlocking {
+        answer("""[{"job_id":1,"source":"youtube","status":"succeeded","created_at":"2026-12-12T23:50:00Z","finished_at":"2026-12-13T00:20:00.123456Z"}]""")
+        assertEquals(Instant.parse("2026-12-13T00:20:00.123Z"), downloads.recent().value().single().date)
     }
 
     @Test

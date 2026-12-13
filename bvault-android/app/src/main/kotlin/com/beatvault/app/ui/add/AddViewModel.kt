@@ -12,7 +12,6 @@ import com.beatvault.core.library.PlaylistRepository
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.network.map
-import com.beatvault.core.upload.FileUpload
 import com.beatvault.core.upload.Uploads
 import com.beatvault.core.youtube.Video
 import com.beatvault.core.youtube.YouTubeLink
@@ -22,9 +21,9 @@ import com.beatvault.core.youtube.watchUrl
 import com.beatvault.core.youtube.withoutLinks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +32,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface SearchState {
     /** Nothing has been searched for. */
@@ -52,23 +50,17 @@ data class AddUiState(
     /** Ids of the found videos to download. */
     val selection: Set<String> = emptySet(),
     val submitting: Boolean = false,
-    /** Null until the server answers for the first time. */
-    val downloads: List<Download>? = null,
-    /** Why [downloads] could not be brought up to date. */
-    val downloadsError: AppError? = null,
-    /** The user pulled to refresh. */
-    val refreshing: Boolean = false,
+    /** The latest, to tell which videos are on their way. */
+    val downloads: List<Download> = emptyList(),
     /** Ids of every video downloaded in the past, including those no longer in [downloads]. */
     val downloadedBefore: Set<String> = emptySet(),
     val playlists: List<Playlist> = emptyList(),
-    /** Files on their way from the phone. */
-    val uploads: List<FileUpload> = emptyList(),
-    /** Adding from YouTube. Otherwise, the sources and the downloads are on screen. */
+    /** Adding from YouTube. Otherwise, the sources are on screen. */
     val youTubeOpen: Boolean = false,
 ) {
     fun statusOf(videoId: String): VideoStatus {
         // Only the latest attempt counts, and the list has one entry per URL.
-        val stage = downloads?.find { it.videoId == videoId }?.stage
+        val stage = downloads.find { it.videoId == videoId }?.stage
         return when {
             stage == DownloadStage.Queued || stage == DownloadStage.Downloading -> VideoStatus.Downloading
             videoId in downloadedBefore || stage != null && stage != DownloadStage.Failed -> VideoStatus.Owned
@@ -94,13 +86,15 @@ class AddViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(AddUiState())
     val state: StateFlow<AddUiState> =
-        combine(_state, playlists.playlists(), uploads.uploads) { state, playlists, uploads -> state.copy(playlists = playlists, uploads = uploads) }
+        combine(_state, playlists.playlists()) { state, playlists -> state.copy(playlists = playlists) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddUiState())
 
     private var searching: Job? = null
 
-    /** Cuts short the wait for the next look at the downloads. */
-    private val lookNow = Channel<Unit>(Channel.CONFLATED)
+    /** The playlists to choose from may have changed elsewhere. */
+    fun onVisible() {
+        viewModelScope.launch { playlists.refresh() }
+    }
 
     // ---- sources
 
@@ -113,8 +107,6 @@ class AddViewModel @Inject constructor(
 
     /** Files from the phone or Drive, for the playlist with that name if there is one. */
     fun onFilesChosen(uris: List<String>, playlist: String?) = uploads.start(uris, playlist)
-
-    fun onClearUploads() = uploads.clearEnded()
 
     // ---- search
 
@@ -132,7 +124,7 @@ class AddViewModel @Inject constructor(
             null -> {
                 _state.update { it.copy(search = SearchState.Running) }
                 searching = viewModelScope.launch {
-                    launch { markDownloadedBefore() }
+                    launch { markKnown() }
                     val search = when (val result = youTube.search(text)) {
                         is Outcome.Success -> SearchState.Found(result.value)
                         is Outcome.Failure -> SearchState.Failed(result.error)
@@ -144,7 +136,7 @@ class AddViewModel @Inject constructor(
                 // Ready to download at once; its title can arrive later, or not at all.
                 _state.update { it.copy(search = SearchState.Found(listOf(Video(link.id)))).choosing(setOf(link.id)) }
                 searching = viewModelScope.launch {
-                    launch { markDownloadedBefore() }
+                    launch { markKnown() }
                     val described = youTube.describe(link.id)
                     if (described is Outcome.Success) {
                         _state.update { it.copy(search = SearchState.Found(listOf(described.value))) }
@@ -155,7 +147,7 @@ class AddViewModel @Inject constructor(
                 _state.update { it.copy(search = SearchState.Running) }
                 searching = viewModelScope.launch {
                     // First, so that all there is to download can be chosen at once.
-                    val marking = launch { markDownloadedBefore() }
+                    val marking = launch { markKnown() }
                     val result = youTube.playlist(link.url)
                     marking.join()
                     _state.update {
@@ -194,9 +186,16 @@ class AddViewModel @Inject constructor(
     }
 
     /** Without this the results still work, so a failure is not worth a message. */
-    private suspend fun markDownloadedBefore() {
+    private suspend fun markKnown() = coroutineScope {
+        val recent = async { downloads.recent() }
         val ids = youTube.downloadedVideoIds()
-        if (ids is Outcome.Success) _state.update { it.copy(downloadedBefore = ids.value).choosing(it.selection) }
+        val latest = recent.await()
+        _state.update {
+            it.copy(
+                downloadedBefore = if (ids is Outcome.Success) ids.value else it.downloadedBefore,
+                downloads = if (latest is Outcome.Success) latest.value else it.downloads,
+            ).choosing(it.selection)
+        }
     }
 
     /** Selects [ids], except the ones there is no need to download. */
@@ -237,7 +236,6 @@ class AddViewModel @Inject constructor(
                 is Outcome.Failure -> ids
             }
             _state.update { it.copy(submitting = false) }
-            lookNow.trySend(Unit)
             when (result) {
                 // Everything stays selected, to try again.
                 is Outcome.Failure -> _message.value = UiMessage.Failed(result.error)
@@ -245,54 +243,11 @@ class AddViewModel @Inject constructor(
                     _message.value = UiMessage.DownloadsStarted(result.value)
                     _state.update { it.copy(selection = it.selection - chosen.mapTo(HashSet()) { video -> video.id }) }
                     // Unless the user is already on to something else.
-                    if (_state.value.search is SearchState.Found && _state.value.selection.isEmpty()) onCloseYouTube()
+                    if (_state.value.search is SearchState.Found && _state.value.selection.isEmpty()) onCloseYouTube() else markKnown()
                 }
             }
         }
-    }
-
-    fun onRetry(download: Download) {
-        viewModelScope.launch {
-            val result = downloads.retry(download.jobId)
-            if (result is Outcome.Failure) _message.value = UiMessage.Failed(result.error)
-            lookNow.trySend(Unit)
-        }
-    }
-
-    // ---- follow
-
-    /**
-     * Keeps the downloads up to date until cancelled, which is when the screen
-     * goes out of sight. Once M10 brings the WebSocket, its events replace the wait.
-     */
-    suspend fun followDownloads() {
-        playlists.refresh()
-        while (true) {
-            val result = downloads.recent()
-            _state.update {
-                when (result) {
-                    is Outcome.Success -> it.copy(downloads = result.value, downloadsError = null, refreshing = false)
-                    is Outcome.Failure -> it.copy(downloadsError = result.error, refreshing = false)
-                }
-            }
-            val wait = when {
-                result is Outcome.Failure -> RETRY_EVERY
-                _state.value.downloads.orEmpty().any { it.stage.isActive } -> POLL_EVERY
-                else -> null // nothing will change unless it is asked for
-            }
-            if (wait == null) lookNow.receive() else withTimeoutOrNull(wait) { lookNow.receive() }
-        }
-    }
-
-    fun onRefresh() {
-        _state.update { it.copy(refreshing = true) }
-        lookNow.trySend(Unit)
     }
 
     fun onMessageShown() { _message.value = null }
-
-    internal companion object {
-        val POLL_EVERY = 3.seconds
-        val RETRY_EVERY = 10.seconds
-    }
 }

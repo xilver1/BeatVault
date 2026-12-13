@@ -1067,10 +1067,10 @@ El diseño visual va aparte; este es el inventario funcional del que parte ese p
    selección múltiple → añadir a playlist / descargar.
 4. **Playlists:** lista, detalle (pistas, duración total, estado de análisis), crear, renombrar,
    borrar, "Analizar", "Exportar", "Descargar".
-5. **Añadir:** una tarjeta por fuente (YouTube, Soulseek, Google Drive y Este móvil), y debajo las subidas y
-   las descargas.
-6. **Actividad:** cola de trabajos en curso y recientes (subidas, descargas de yt-dlp, análisis,
-   exportaciones), con progreso en vivo.
+5. **Añadir:** una tarjeta por fuente: YouTube, Soulseek, Google Drive y Este móvil.
+6. **Descargas:** las que están en marcha y todas las pasadas, de cualquier fuente, ordenadas por día, fuente,
+   peso o estado (sin completar, sin analizar, analizadas). Encima, las subidas desde el móvil, que solo se
+   recuerdan mientras la app sigue abierta.
 7. **Reproductor:** mini-player persistente y pantalla completa.
 8. **USB / Exportar:** flujo del §10.8.
 9. **Ajustes:** servidor, cuenta, sesiones abiertas, conexión de YouTube, caché de streaming,

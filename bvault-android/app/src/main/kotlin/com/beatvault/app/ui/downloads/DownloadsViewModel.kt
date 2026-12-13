@@ -1,0 +1,114 @@
+package com.beatvault.app.ui.downloads
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.beatvault.app.ui.common.UiMessage
+import com.beatvault.core.downloads.Download
+import com.beatvault.core.downloads.Downloads
+import com.beatvault.core.network.AppError
+import com.beatvault.core.network.Outcome
+import com.beatvault.core.upload.FileUpload
+import com.beatvault.core.upload.Uploads
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class DownloadsUiState(
+    /** Null until the server answers for the first time. */
+    val downloads: List<Download>? = null,
+    /** Why [downloads] could not be brought up to date. */
+    val error: AppError? = null,
+    /** The user pulled to refresh. */
+    val refreshing: Boolean = false,
+    val order: DownloadOrder = DownloadOrder.Day,
+    /** Files on their way from the phone. */
+    val uploads: List<FileUpload> = emptyList(),
+)
+
+@HiltViewModel
+class DownloadsViewModel @Inject constructor(
+    private val downloads: Downloads,
+    private val uploads: Uploads,
+) : ViewModel() {
+
+    private val _message = MutableStateFlow<UiMessage?>(null)
+    val message: StateFlow<UiMessage?> = _message.asStateFlow()
+
+    private val _state = MutableStateFlow(DownloadsUiState())
+    val state: StateFlow<DownloadsUiState> = combine(_state, uploads.uploads) { state, uploads -> state.copy(uploads = uploads) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
+
+    /** Cuts short the wait for the next look at the downloads. */
+    private val lookNow = Channel<Unit>(Channel.CONFLATED)
+
+    fun onOrderChange(order: DownloadOrder) = _state.update { it.copy(order = order) }
+
+    fun onClearUploads() = uploads.clearEnded()
+
+    fun onRetry(download: Download) {
+        viewModelScope.launch {
+            val result = downloads.retry(download.jobId)
+            if (result is Outcome.Failure) _message.value = UiMessage.Failed(result.error)
+            lookNow.trySend(Unit)
+        }
+    }
+
+    fun onRefresh() {
+        _state.update { it.copy(refreshing = true) }
+        lookNow.trySend(Unit)
+    }
+
+    /**
+     * Keeps the downloads up to date until cancelled, which is when the screen
+     * goes out of sight. Once M10 brings the WebSocket, its events replace the wait.
+     */
+    suspend fun follow() {
+        // The whole history is only read to begin with, when asked for and once all
+        // have ended. Meanwhile the recent ones, which include those on their way, will do.
+        var whole = true
+        while (true) {
+            val result = downloads.recent(if (whole) Downloads.ALL else Downloads.RECENT)
+            _state.update {
+                when (result) {
+                    is Outcome.Success -> it.copy(
+                        downloads = if (whole) result.value else result.value.over(it.downloads.orEmpty()),
+                        error = null,
+                        refreshing = false,
+                    )
+                    is Outcome.Failure -> it.copy(error = result.error, refreshing = false)
+                }
+            }
+            when {
+                result is Outcome.Failure -> withTimeoutOrNull(RETRY_EVERY) { lookNow.receive() }
+                (result as Outcome.Success).value.any { it.stage.isActive } ->
+                    whole = withTimeoutOrNull(POLL_EVERY) { lookNow.receive() } != null
+                // Nothing will change unless it is asked for.
+                whole -> lookNow.receive()
+                else -> whole = true
+            }
+        }
+    }
+
+    /** These, and those of [before] that they leave out. */
+    private fun List<Download>.over(before: List<Download>): List<Download> {
+        val known = mapTo(HashSet()) { it.jobId }
+        return this + before.filter { it.jobId !in known }
+    }
+
+    fun onMessageShown() { _message.value = null }
+
+    internal companion object {
+        val POLL_EVERY = 3.seconds
+        val RETRY_EVERY = 10.seconds
+    }
+}

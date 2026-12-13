@@ -1,6 +1,11 @@
 package com.beatvault.app.ui.common
 
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -18,3 +23,8 @@ fun formatDuration(seconds: Double): String {
 /** One decimal at most, and only when it says something: `128`, `127,5`. */
 fun formatBpm(bpm: Double, locale: Locale = Locale.getDefault()): String =
     NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 }.format(bpm)
+
+/** `13 dic 2026`. */
+fun formatDay(day: LocalDate): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(day)
+
+fun formatDay(instant: Instant): String = formatDay(instant.atZone(ZoneId.systemDefault()).toLocalDate())

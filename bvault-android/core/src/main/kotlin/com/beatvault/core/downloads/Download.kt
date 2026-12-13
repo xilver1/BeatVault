@@ -1,6 +1,7 @@
 package com.beatvault.core.downloads
 
 import com.beatvault.core.library.Track
+import java.time.Instant
 
 /** Where a download is on its way to being a track with a BPM. */
 enum class DownloadStage {
@@ -24,6 +25,8 @@ data class Download(
     val videoId: String?,
     val title: String?,
     val stage: DownloadStage,
+    /** When it ended or, until then, when it was asked for. */
+    val date: Instant,
     /** Why it [DownloadStage.Failed], as the server put it. */
     val error: String? = null,
     val track: Track? = null,

@@ -26,6 +26,7 @@ import com.beatvault.app.ui.account.DevicesRoute
 import com.beatvault.app.ui.add.AddRoute
 import com.beatvault.app.ui.components.BvBottomBar
 import com.beatvault.app.ui.components.BvTab
+import com.beatvault.app.ui.downloads.DownloadsRoute
 import com.beatvault.app.ui.export.ExportRoute
 import com.beatvault.app.ui.library.LibraryRoute
 import com.beatvault.app.ui.login.LoginRoute
@@ -46,6 +47,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object LibraryDestination
 @Serializable data object PlaylistsDestination
 @Serializable data object AddDestination
+@Serializable data object DownloadsDestination
 @Serializable data class PlaylistDestination(val id: String)
 @Serializable data object PlayerDestination
 @Serializable data object DevicesDestination
@@ -85,6 +87,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
 
     val openPlayer = { navController.navigate(PlayerDestination) { launchSingleTop = true } }
     val openYouTube = { navController.navigate(YouTubeDestination) { launchSingleTop = true } }
+    val openDownloads = { navController.selectTab(BvTab.Downloads) }
     val accountMenu = @Composable {
         AccountMenu(
             onOpenDevices = { navController.navigate(DevicesDestination) { launchSingleTop = true } },
@@ -138,7 +141,16 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
                 onSharedTextTaken = startViewModel::onSharedTextTaken,
                 onOpenYouTubeAccount = openYouTube,
                 onOpenSoulseek = { navController.navigate(SoulseekDestination) { launchSingleTop = true } },
+                onOpenDownloads = openDownloads,
                 bottomBar = { bottomBar(BvTab.Add) },
+                accountMenu = accountMenu,
+            )
+        }
+        composable<DownloadsDestination> {
+            DownloadsRoute(
+                onOpenYouTubeAccount = openYouTube,
+                onAdd = { navController.selectTab(BvTab.Add) },
+                bottomBar = { bottomBar(BvTab.Downloads) },
                 accountMenu = accountMenu,
             )
         }
@@ -157,7 +169,11 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel()) {
             YouTubeRoute(onBack = { navController.popBackStack<YouTubeDestination>(inclusive = true) }, bottomBar = player)
         }
         composable<SoulseekDestination> {
-            SoulseekRoute(onBack = { navController.popBackStack<SoulseekDestination>(inclusive = true) }, bottomBar = player)
+            SoulseekRoute(
+                onBack = { navController.popBackStack<SoulseekDestination>(inclusive = true) },
+                onOpenDownloads = openDownloads,
+                bottomBar = player,
+            )
         }
         composable<ExportDestination> {
             ExportRoute(onBack = { navController.popBackStack<ExportDestination>(inclusive = true) }, bottomBar = player)
@@ -177,6 +193,7 @@ private fun NavHostController.selectTab(tab: BvTab) {
         BvTab.Library -> LibraryDestination
         BvTab.Playlists -> PlaylistsDestination
         BvTab.Add -> AddDestination
+        BvTab.Downloads -> DownloadsDestination
     }
     navigate(destination) {
         popUpTo<LibraryDestination> { saveState = true }

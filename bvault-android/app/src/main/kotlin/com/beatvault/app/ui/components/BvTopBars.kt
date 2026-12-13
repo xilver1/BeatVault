@@ -39,7 +39,8 @@ fun BvSelectionBar(count: Int, onClear: () -> Unit, actions: @Composable () -> U
 enum class BvTab(val label: Int, @param:DrawableRes val icon: Int) {
     Library(R.string.library_title, R.drawable.ic_library_music),
     Playlists(R.string.playlists_title, R.drawable.ic_queue_music),
-    Add(R.string.add_title, R.drawable.ic_download),
+    Add(R.string.add_title, R.drawable.ic_add),
+    Downloads(R.string.downloads_title, R.drawable.ic_download),
 }
 
 @Composable

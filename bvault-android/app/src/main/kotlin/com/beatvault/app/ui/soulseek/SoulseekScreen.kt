@@ -107,7 +107,12 @@ class SoulseekActions(
 )
 
 @Composable
-fun SoulseekRoute(onBack: () -> Unit, bottomBar: @Composable () -> Unit, viewModel: SoulseekViewModel = hiltViewModel()) {
+fun SoulseekRoute(
+    onBack: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    bottomBar: @Composable () -> Unit,
+    viewModel: SoulseekViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val prompt by viewModel.prompt.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -116,7 +121,7 @@ fun SoulseekRoute(onBack: () -> Unit, bottomBar: @Composable () -> Unit, viewMod
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.follow() }
     }
-    UiMessageEffect(message, snackbar, viewModel::onMessageShown)
+    UiMessageEffect(message, snackbar, viewModel::onMessageShown, onOpenDownloads)
     SoulseekScreen(
         state = state,
         prompt = prompt,

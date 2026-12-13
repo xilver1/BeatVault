@@ -1,0 +1,115 @@
+package com.beatvault.app.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.beatvault.app.download
+import com.beatvault.app.ui.components.BvBottomBar
+import com.beatvault.app.ui.components.BvTab
+import com.beatvault.app.ui.downloads.DownloadOrder
+import com.beatvault.app.ui.downloads.DownloadsActions
+import com.beatvault.app.ui.downloads.DownloadsScreen
+import com.beatvault.app.ui.downloads.DownloadsTags
+import com.beatvault.app.ui.downloads.DownloadsUiState
+import com.beatvault.app.ui.theme.BvTheme
+import com.beatvault.core.downloads.DownloadStage
+import com.beatvault.core.network.AppError
+import com.beatvault.core.upload.FileUpload
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** What each state of the Downloads tab shows and offers (Robolectric). */
+@RunWith(AndroidJUnit4::class)
+class DownloadsScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun show(state: DownloadsUiState, actions: DownloadsActions = DownloadsActions()) =
+        compose.setContent { BvTheme { DownloadsScreen(state, actions) } }
+
+    private fun scrollTo(text: String) =
+        compose.onNodeWithTag(DownloadsTags.LIST).performScrollToNode(hasText(text, substring = true))
+
+    private fun shows(text: String) = compose.onNodeWithText(text, substring = true).assertIsDisplayed()
+
+    @Test
+    fun aFailureExplainsItselfAndCanBeRetried() {
+        val failed = download("a", DownloadStage.Failed, "Warm up").copy(error = "ERROR: Sign in to confirm you\u2019re not a bot")
+        var retried = false
+        var connecting = false
+        show(
+            DownloadsUiState(listOf(failed)),
+            DownloadsActions(onRetry = { retried = it == failed }, onOpenYouTubeAccount = { connecting = true }),
+        )
+        shows("Fallida")
+        shows("YouTube desconfía de la descarga")
+        shows("Warm up")
+        compose.onNodeWithText("Ver mi cuenta de YouTube").performClick()
+        assertTrue(connecting)
+        compose.onNodeWithText("Reintentar").performClick()
+        assertTrue(retried)
+    }
+
+    @Test
+    fun theOrderCanBeChanged() {
+        val orders = mutableListOf<DownloadOrder>()
+        show(DownloadsUiState(listOf(download("a", DownloadStage.Ready).copy(date = Instant.now()))), DownloadsActions(onOrderChange = { orders += it }))
+        shows("Hoy")
+        for (label in listOf("Fuente", "Peso", "Estado")) {
+            compose.onNodeWithText("Día").performClick()
+            compose.onNodeWithText(label).performClick()
+        }
+        assertEquals(listOf(DownloadOrder.Source, DownloadOrder.Size, DownloadOrder.Stage), orders)
+    }
+
+    @Test
+    fun byStageEachGroupSaysWhatItIs() {
+        show(DownloadsUiState(DownloadStage.entries.map { download(it.name, it) }, order = DownloadOrder.Stage))
+        for (title in listOf("En marcha", "Sin completar", "Completadas, sin analizar", "Completadas y analizadas")) scrollTo(title)
+    }
+
+    @Test
+    fun neverSaysThereAreNoneWhenTheyCouldNotBeRead() {
+        show(DownloadsUiState(downloads = null, error = AppError.Network))
+        shows("No se puede conectar")
+        compose.onNodeWithText("Aún no hay descargas").assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutAnyItLeadsToAdding() {
+        var adding = false
+        show(DownloadsUiState(emptyList()), DownloadsActions(onAdd = { adding = true }))
+        shows("Aún no hay descargas")
+        compose.onNodeWithText("Añadir").performClick()
+        assertTrue(adding)
+    }
+
+    @Test
+    fun uploadsSayHowTheyEnded() {
+        val uploads = listOf(
+            FileUpload(1, "Solar Drift.mp3", FileUpload.State.Uploading),
+            FileUpload(2, "Low Tide.ogg", FileUpload.State.Failed(FileUpload.Problem.Unsupported)),
+        )
+        show(DownloadsUiState(emptyList(), uploads = uploads))
+        shows("Deja la app abierta")
+        shows("Solar Drift.mp3")
+        shows("Subiendo")
+        scrollTo("Ese formato no se puede usar")
+    }
+
+    @Test
+    fun theyHaveTheirOwnTab() {
+        val chosen = mutableListOf<BvTab>()
+        compose.setContent { BvTheme { BvBottomBar(BvTab.Library) { chosen += it } } }
+        for (tab in listOf("Playlists", "Añadir", "Descargas")) compose.onNodeWithText(tab).performClick()
+        assertEquals(listOf(BvTab.Playlists, BvTab.Add, BvTab.Downloads), chosen)
+    }
+}

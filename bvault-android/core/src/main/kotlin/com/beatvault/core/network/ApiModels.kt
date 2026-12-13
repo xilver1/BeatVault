@@ -115,6 +115,9 @@ data class DownloadDto(
     val error: String? = null,
     val track: TrackDto? = null,
     val playlists: List<PlaylistRefDto> = emptyList(),
+    @SerialName("created_at") val createdAt: String,
+    /** Null until it ends, well or badly. */
+    @SerialName("finished_at") val finishedAt: String? = null,
 )
 
 @Serializable
