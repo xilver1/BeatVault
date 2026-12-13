@@ -33,14 +33,29 @@
 
     <string name="youtube_mine">Tus playlists de YouTube</string>
     <string name="youtube_open">Ver mi cuenta de YouTube</string>
-    <string name="youtube_connect">Conectar con YouTube</string>
+    <string name="youtube_connect">Conectar con Google</string>
+    <string name="youtube_asking">Termina en el navegador</string>
+    <string name="youtube_asking_body">Elige tu cuenta y permite que BeatVault vea tus playlists. Después volverás aquí.</string>
+    <string name="youtube_asking_again">Abrir la página otra vez</string>
+    <string name="youtube_none">No tienes playlists en YouTube</string>
+    <string name="youtube_none_body">Las que crees aparecerán aquí. Mientras tanto, puedes pegar el enlace de cualquier otra.</string>
+    <string name="youtube_link">Enlace de otra playlist</string>
+    <string name="youtube_link_hint">Pública, o que te hayan pasado con un enlace.</string>
+    <string name="youtube_link_wrong">Eso no es un enlace de YouTube.</string>
+    <string name="youtube_link_open">Abrir</string>
     <string name="youtube_disconnect">Desconectar</string>
     <string name="youtube_import">Importar un archivo cookies.txt</string>
+    <string name="youtube_blocked">Si YouTube bloquea tus descargas</string>
+    <string name="youtube_blocked_body">Puedes prestarle a tu servidor una sesión de YouTube, exportada de un navegador. También sirve para descargar vídeos privados.</string>
+    <string name="youtube_lent">Tu servidor tiene una sesión de YouTube tuya, cifrada, para descargar.</string>
+    <string name="youtube_take_back">Borrarla del servidor</string>
     <string name="youtube_missing">Conecta tu cuenta de YouTube</string>
-    <string name="youtube_expired">YouTube ha cerrado la sesión</string>
-    <string name="youtube_why">Así puedes descargar tus playlists privadas, y YouTube bloquea menos las descargas.</string>
-    <string name="youtube_privacy">La contraseña solo la ve Google. La sesión se guarda cifrada en tu servidor y se borra del móvil.</string>
+    <string name="youtube_expired">El permiso de Google ha caducado</string>
+    <string name="youtube_why">Google te pedirá permiso para que BeatVault vea tus playlists. Luego aparecerán aquí, también las privadas, para que elijas cuáles descargar.</string>
+    <string name="youtube_privacy">BeatVault solo puede leer: no cambia nada en tu cuenta ni ve tu contraseña. El permiso se guarda cifrado en este móvil.</string>
     <string name="message_youtube_connected">Cuenta de YouTube conectada</string>
+    <string name="message_youtube_lent">Sesión guardada en tu servidor</string>
+    <string name="message_no_browser">No hay ningún navegador para abrir la página de Google</string>
     <string name="message_not_youtube_cookies">Ese archivo no contiene una sesión de YouTube</string>
 
     <string name="action_add_to_playlist">Añadir a una playlist</string>
@@ -83,8 +98,8 @@
     <string name="stage_downloading">Descargando</string>
     <string name="stage_ready">Lista</string>
     <string name="stage_analysis_failed">Análisis fallido</string>
-    <string name="problem_sign_in">YouTube pide iniciar sesión. Conecta tu cuenta y reinténtalo.</string>
-    <string name="problem_private">El vídeo es privado y tu cuenta de YouTube no tiene acceso.</string>
+    <string name="problem_sign_in">YouTube desconfía de la descarga. Reinténtalo más tarde o préstale tu sesión al servidor.</string>
+    <string name="problem_private">El vídeo es privado. Tu servidor necesita una sesión de YouTube que pueda verlo.</string>
     <string name="problem_unavailable">El vídeo ya no existe o no está disponible en tu país.</string>
     <string name="problem_other">YouTube no ha dejado descargarlo. Suele ser temporal.</string>
 
@@ -271,6 +286,8 @@
     <string name="error_network">No se puede conectar con el servidor. Comprueba tu conexión y, si estás fuera de casa, que Tailscale está activo.</string>
     <string name="error_tls">El certificado del servidor no es de confianza. ¿Es la dirección correcta?</string>
     <string name="error_unauthorized">Usuario o contraseña incorrectos, o la sesión ha caducado.</string>
+    <string name="error_google_denied">No se ha dado permiso para ver tus playlists.</string>
+    <string name="error_google_unavailable">Esta versión de la app se ha generado sin el acceso a Google.</string>
     <string name="error_youtube_sign_in">YouTube pide iniciar sesión. Conecta tu cuenta.</string>
     <string name="error_not_found">No encontrado.</string>
     <string name="error_protocol">El servidor ha respondido algo inesperado. Puede que la app o el servidor necesiten actualizarse.</string>

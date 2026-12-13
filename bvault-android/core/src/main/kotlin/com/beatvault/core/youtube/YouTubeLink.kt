@@ -33,6 +33,20 @@ private fun parseLink(word: String): YouTubeLink? {
     }
 }
 
+/** The id in [url] if it names a playlist, even next to one of its videos. */
+internal fun playlistIdOf(url: String): String? =
+    url.toHttpUrlOrNull()?.takeIf { it.host in youTubeHosts || it.host == "youtu.be" }?.queryParameter("list")?.takeIf(String::isNotEmpty)
+
+fun playlistUrl(id: String): String = "https://www.youtube.com/playlist?list=$id"
+
+/**
+ * What to open for [text] where a playlist is expected: the whole of it, also if
+ * the link was copied while playing one of its videos. Null if there is no YouTube link.
+ */
+fun findPlaylist(text: String): String? = text.split(whitespace).firstNotNullOfOrNull { word ->
+    playlistIdOf(if ("://" in word) word else "https://$word")?.let(::playlistUrl)
+} ?: (findYouTubeLink(text) as? YouTubeLink.Video)?.let { watchUrl(it.id) }
+
 private fun HttpUrl.isPlaylist() = queryParameter("list") != null
 
 /** [text] without its links: what is left to search for when none of them is from YouTube. */

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What the browser shows after answering on Google's page. -->
+    <string name="google_done">Ya puedes volver a BeatVault.</string>
+</resources>

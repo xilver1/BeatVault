@@ -87,6 +87,7 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
 
     implementation(libs.work.runtime)
+    implementation(libs.browser)
 
     implementation(libs.hilt.android)
     implementation(libs.hilt.lifecycle.viewmodel.compose)

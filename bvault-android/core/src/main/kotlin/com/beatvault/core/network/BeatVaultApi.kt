@@ -69,10 +69,6 @@ interface BeatVaultApi {
     @GET("ytdlp/playlist")
     suspend fun youTubePlaylist(@Query("url") url: String): YouTubePlaylistDto
 
-    /** The user's own playlists on YouTube. 412 unless YouTube recognises them. */
-    @GET("ytdlp/my-playlists")
-    suspend fun myYouTubePlaylists(): List<YouTubePlaylistSummaryDto>
-
     @POST("ingest/ytdlp/batch")
     suspend fun startDownloads(@Body request: BatchRequestDto): BatchResultDto
 

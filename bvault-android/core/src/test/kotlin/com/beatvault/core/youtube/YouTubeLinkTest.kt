@@ -72,4 +72,15 @@ class YouTubeLinkTest {
         )
         for ((error, problem) in cases) assertEquals(error, problem, DownloadProblem.of(error))
     }
+
+    @Test
+    fun whereAPlaylistIsExpectedTheWholeOfItIsMeant() {
+        val whole = "https://www.youtube.com/playlist?list=PL_1-a"
+        assertEquals(whole, findPlaylist("Mira: https://youtu.be/aaaaaaaaaaa?list=PL_1-a&si=x"))
+        assertEquals(whole, findPlaylist("music.youtube.com/playlist?list=PL_1-a"))
+        assertEquals(whole, findPlaylist("https://www.youtube.com/watch?v=aaaaaaaaaaa&list=PL_1-a&index=3"))
+        assertEquals("a lone video is still worth opening", watchUrl("aaaaaaaaaaa"), findPlaylist("https://youtu.be/aaaaaaaaaaa"))
+        assertNull(findPlaylist("https://example.com/?list=PL_1-a"))
+        assertNull(findPlaylist("techno 2026"))
+    }
 }

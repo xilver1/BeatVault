@@ -16,7 +16,9 @@ sealed interface UiMessage {
     data class DownloadsStarted(val summary: DownloadSummary) : UiMessage
     data class SignedOut(val device: String?) : UiMessage
     data object YouTubeConnected : UiMessage
+    data object YouTubeSessionLent : UiMessage
     data object NotYouTubeCookies : UiMessage
+    data object NoBrowser : UiMessage
     data class Failed(val error: AppError) : UiMessage
     data object PlaylistNameTaken : UiMessage
 }
@@ -28,6 +30,8 @@ private fun UiMessage.text(): String = when (this) {
     is UiMessage.DownloadsStarted -> summary.text()
     is UiMessage.SignedOut -> stringResource(R.string.message_signed_out, device ?: stringResource(R.string.device_unnamed))
     UiMessage.YouTubeConnected -> stringResource(R.string.message_youtube_connected)
+    UiMessage.YouTubeSessionLent -> stringResource(R.string.message_youtube_lent)
+    UiMessage.NoBrowser -> stringResource(R.string.message_no_browser)
     UiMessage.NotYouTubeCookies -> stringResource(R.string.message_not_youtube_cookies)
     is UiMessage.Failed -> error.message()
     UiMessage.PlaylistNameTaken -> stringResource(R.string.playlist_name_taken)

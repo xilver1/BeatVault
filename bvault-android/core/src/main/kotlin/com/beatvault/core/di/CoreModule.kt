@@ -7,6 +7,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.dataStoreFile
 import androidx.room.Room
+import com.beatvault.core.BuildConfig
+import com.beatvault.core.R
 import com.beatvault.core.auth.AuthRepository
 import com.beatvault.core.auth.AuthService
 import com.beatvault.core.auth.Devices
@@ -15,6 +17,11 @@ import com.beatvault.core.export.Exports
 import com.beatvault.core.export.FileExportJobStore
 import com.beatvault.core.export.SafUsbFileSystem
 import com.beatvault.core.export.UsbExports
+import com.beatvault.core.google.BrowserGoogleAccount
+import com.beatvault.core.google.GoogleAccount
+import com.beatvault.core.google.GoogleClient
+import com.beatvault.core.google.GoogleGrant
+import com.beatvault.core.google.GoogleYouTube
 import com.beatvault.core.library.CachedLibraryRepository
 import com.beatvault.core.library.CachedPlaylistRepository
 import com.beatvault.core.library.LibraryCache
@@ -25,6 +32,7 @@ import com.beatvault.core.network.AuthInterceptor
 import com.beatvault.core.network.SessionApi
 import com.beatvault.core.player.ServerWaveforms
 import com.beatvault.core.player.Waveforms
+import com.beatvault.core.session.EncryptedSerializer
 import com.beatvault.core.session.EncryptedSessionSerializer
 import com.beatvault.core.session.SessionManager
 import com.beatvault.core.session.StoredSession
@@ -93,12 +101,15 @@ object CoreModule {
     fun apiProvider(client: OkHttpClient, json: Json): ApiProvider = ApiProvider(client, json)
 
     @Provides @Singleton
-    fun authService(apis: ApiProvider, sessions: SessionManager, cache: LibraryCache): AuthService =
+    fun authService(apis: ApiProvider, sessions: SessionManager, cache: LibraryCache, google: BrowserGoogleAccount): AuthService =
         AuthRepository(
             apis = apis,
             sessions = sessions,
             deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
-            cache = { cache.dao().clear() },
+            cache = {
+                cache.dao().clear()
+                google.forget()
+            },
         )
 
     @Provides @Singleton
@@ -113,7 +124,30 @@ object CoreModule {
         CachedPlaylistRepository(api, cache.dao())
 
     @Provides @Singleton
-    fun youTubeRepository(api: SessionApi): YouTubeRepository = ServerYouTubeRepository(api)
+    fun youTubeRepository(api: SessionApi, google: BrowserGoogleAccount): YouTubeRepository =
+        ServerYouTubeRepository(api, GoogleYouTube(google, googleClient))
+
+    @Provides @Singleton
+    fun browserGoogleAccount(
+        @ApplicationContext context: Context,
+        aead: Aead,
+        @ApplicationScope scope: CoroutineScope,
+    ): BrowserGoogleAccount = BrowserGoogleAccount(
+        client = GoogleClient(BuildConfig.GOOGLE_CLIENT_ID, BuildConfig.GOOGLE_CLIENT_SECRET).takeIf { it.id.isNotEmpty() },
+        grant = DataStoreFactory.create(
+            serializer = EncryptedSerializer(aead, GoogleGrant.serializer(), "beatvault-google-v1"),
+            scope = CoroutineScope(scope.coroutineContext + Dispatchers.IO),
+            produceFile = { context.dataStoreFile("google.pb") },
+        ),
+        http = googleClient,
+        doneText = context.getString(R.string.google_done),
+    )
+
+    @Provides
+    fun googleAccount(google: BrowserGoogleAccount): GoogleAccount = google
+
+    /** Not the server's, which would send Google the BeatVault session. */
+    private val googleClient by lazy { OkHttpClient() }
 
     @Provides @Singleton
     fun youTubeAccount(api: SessionApi): YouTubeAccount = ServerYouTubeAccount(api)

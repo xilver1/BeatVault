@@ -4,11 +4,13 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/session.pb" />
+        <exclude domain="file" path="datastore/google.pb" />
         <exclude domain="sharedpref" path="." />
         <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore/session.pb" />
+        <exclude domain="file" path="datastore/google.pb" />
         <exclude domain="sharedpref" path="." />
         <exclude domain="database" path="." />
     </device-transfer>

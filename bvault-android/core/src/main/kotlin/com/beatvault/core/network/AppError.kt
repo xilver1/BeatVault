@@ -21,6 +21,12 @@ sealed interface AppError {
     /** YouTube doesn't recognise the user: not connected, or no longer. */
     data object YouTubeSignIn : AppError
 
+    /** The user closed Google's page, or didn't allow reading their playlists. */
+    data object GoogleDenied : AppError
+
+    /** This build doesn't carry what Google knows the app by. */
+    data object GoogleUnavailable : AppError
+
     data class BadRequest(val message: String) : AppError
 
     /** Any other non-2xx answer. `message` is the server's `{"error"}` text, if any. */

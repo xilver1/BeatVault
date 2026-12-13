@@ -1,5 +1,6 @@
 package com.beatvault.core.youtube
 
+import com.beatvault.core.google.GoogleYouTube
 import com.beatvault.core.library.AnalysisStatus
 import com.beatvault.core.library.toEntity
 import com.beatvault.core.library.toModel
@@ -14,7 +15,7 @@ import com.beatvault.core.network.map
 
 /**
  * YouTube through the server, which is what searches and downloads (design
- * §12.1); this only asks. Downloads live there too, so they go on with the app
+ * §12.1); this only asks. The playlists of the user come from Google (§12.2). Downloads live there too, so they go on with the app
  * closed and include the ones started from the CLI.
  */
 interface YouTubeRepository {
@@ -26,7 +27,7 @@ interface YouTubeRepository {
     /** The videos of the playlist at [url], as the user sees it. */
     suspend fun playlist(url: String): Outcome<VideoList>
 
-    /** Fails with [com.beatvault.core.network.AppError.YouTubeSignIn] unless the account is connected. */
+    /** Fails with [com.beatvault.core.network.AppError.YouTubeSignIn] unless the user lets us read them. */
     suspend fun myPlaylists(): Outcome<List<YouTubePlaylist>>
 
     /** Ids of the videos the user already downloaded. */
@@ -42,7 +43,7 @@ interface YouTubeRepository {
     suspend fun retry(url: String, title: String?, playlistIds: List<String>): Outcome<Unit>
 }
 
-class ServerYouTubeRepository(private val api: SessionApi) : YouTubeRepository {
+class ServerYouTubeRepository(private val api: SessionApi, private val google: GoogleYouTube) : YouTubeRepository {
 
     override suspend fun search(query: String): Outcome<List<Video>> =
         api.call { searchYouTube(query.trim(), SEARCH_LIMIT) }.map { it.toVideos() }
@@ -51,11 +52,15 @@ class ServerYouTubeRepository(private val api: SessionApi) : YouTubeRepository {
     override suspend fun describe(videoId: String): Outcome<Video> =
         search(videoId).map { found -> found.find { it.id == videoId } ?: Video(videoId) }
 
-    override suspend fun playlist(url: String): Outcome<VideoList> =
-        api.call { youTubePlaylist(url) }.map { VideoList(it.title, it.entries.toVideos()) }
+    // Google shows the private ones too; the server, also the mixes YouTube makes
+    // up, and it needs no permission.
+    override suspend fun playlist(url: String): Outcome<VideoList> {
+        val own = playlistIdOf(url)?.let { google.playlist(it) }
+        if (own is Outcome.Success) return own
+        return api.call { youTubePlaylist(url) }.map { VideoList(it.title, it.entries.toVideos()) }
+    }
 
-    override suspend fun myPlaylists(): Outcome<List<YouTubePlaylist>> =
-        api.call { myYouTubePlaylists() }.map { found -> found.map { YouTubePlaylist(it.title, it.url, it.entryCount) } }
+    override suspend fun myPlaylists(): Outcome<List<YouTubePlaylist>> = google.myPlaylists()
 
     override suspend fun downloadedVideoIds(): Outcome<Set<String>> =
         api.call { completedDownloads() }.map { urls -> urls.mapNotNullTo(HashSet(), ::videoIdOf) }

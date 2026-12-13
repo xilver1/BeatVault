@@ -1,6 +1,9 @@
 package com.beatvault.core.youtube
 
 import com.beatvault.core.InMemoryDataStore
+import com.beatvault.core.google.BrowserGoogleAccount
+import com.beatvault.core.google.GoogleClient
+import com.beatvault.core.google.GoogleYouTube
 import com.beatvault.core.network.ApiProvider
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.AuthInterceptor
@@ -27,11 +30,14 @@ class YouTubeRepositoryTest {
     )
     private lateinit var youTube: YouTubeRepository
 
+    /** Nobody has given permission: see GoogleAccountTest for when they have. */
+    private val google = GoogleYouTube(BrowserGoogleAccount(GoogleClient("id", "s"), InMemoryDataStore(null), OkHttpClient()), OkHttpClient())
+
     @Before
     fun setUp() {
         server.start()
         val client = OkHttpClient.Builder().addInterceptor(AuthInterceptor(sessions)).build()
-        youTube = ServerYouTubeRepository(SessionApi(ApiProvider(client, ApiProvider.defaultJson) { server.url("/") }, sessions))
+        youTube = ServerYouTubeRepository(SessionApi(ApiProvider(client, ApiProvider.defaultJson) { server.url("/") }, sessions), google)
     }
 
     @After
@@ -89,7 +95,7 @@ class YouTubeRepositoryTest {
     }
 
     @Test
-    fun aPlaylistIsReadByTheServer() = runBlocking {
+    fun withoutPermissionAPlaylistIsReadByTheServer() = runBlocking {
         answer("""{"title":"Set","url":"u","entries":$found}""")
         val url = "https://www.youtube.com/playlist?list=PL1"
         val list = youTube.playlist(url).value()
@@ -98,8 +104,7 @@ class YouTubeRepositoryTest {
 
         answer("""{"error":"sign in"}""", 412)
         assertEquals(Outcome.Failure(AppError.YouTubeSignIn), youTube.playlist(url))
-        answer("""[{"title":"Techno","url":"$url","entry_count":null}]""")
-        assertEquals(listOf(YouTubePlaylist("Techno", url, null)), youTube.myPlaylists().value())
+        assertEquals(Outcome.Failure(AppError.YouTubeSignIn), youTube.myPlaylists())
     }
 
     @Test

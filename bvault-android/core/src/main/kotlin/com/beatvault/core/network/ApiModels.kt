@@ -89,13 +89,6 @@ data class BatchResultDto(val queued: Int, val reused: Int, val unknown: Int)
 data class YouTubePlaylistDto(val title: String, val entries: List<SearchResultDto>)
 
 @Serializable
-data class YouTubePlaylistSummaryDto(
-    val title: String,
-    val url: String,
-    @SerialName("entry_count") val entryCount: Int? = null,
-)
-
-@Serializable
 data class YouTubeCookiesDto(@SerialName("cookies_txt") val cookiesTxt: String)
 
 /** `ok`, `expired` or `missing`. */

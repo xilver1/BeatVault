@@ -22,11 +22,11 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Ver los dispositivos con la sesión abierta y cerrarlos | ✅ Contra el clúster |
 | Exportar al USB | 🟡 Funciona en el emulador con un disco FAT (M8). Falta probarlo con un USB en un móvil y en rekordbox, y el resto de la pantalla (M9) |
 | Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
-| Conectar tu cuenta de YouTube y ver tus playlists privadas | 🟡 Hecho; falta probarlo con una cuenta real |
+| Conectar tu cuenta de YouTube y ver tus playlists privadas | 🟡 Rehecho con el permiso de Google, como en la CLI; falta confirmarlo con una cuenta real |
 | Poner cue points, ajustar el beatgrid y llevarlos al USB | ⬜ M19 y M20, después de M9 |
 | Subir archivos, Soulseek y Spotify | ⬜ M11 y fase 5 |
 
-Última verificación completa: app, 261 tests de 261; backend, 119 de 120. El que falla es un ejemplo
+Última verificación completa: app, 269 tests de 269; backend, 119 de 120. El que falla es un ejemplo
 de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
@@ -386,12 +386,17 @@ Se divide en dos entregas, cada una útil por sí sola:
     con el mismo nombre. Lo que ya tienes se añade sin bajarlo otra vez.
   - **Decisión — la playlist se pide de una vez** (`POST /ingest/ytdlp/batch`): cerrar la app a mitad
     no la deja a medias.
-  - "Tus playlists de YouTube": se inicia sesión en la página de Google dentro de la app, o se importa
-    un `cookies.txt`. Las cookies van cifradas al servidor y se borran del móvil. De un `cookies.txt`
-    solo se envían las de YouTube.
+  - "Tus playlists de YouTube": Google pide permiso en el navegador, como en la CLI, y al volver la app
+    lista las playlists, también las privadas (técnico §12.2).
+  - **Corregido (2026-12-13)**: antes se copiaba la sesión web desde una página dentro de la app. Con una
+    cuenta real se quedaba en YouTube y no conectaba.
+  - En la misma pantalla se abre la playlist de otra persona pegando su enlace, sin conectar nada.
+  - Un `cookies.txt` ya solo hace falta si YouTube bloquea las descargas o un vídeo es privado. Va cifrado
+    al servidor, y solo con las cookies de YouTube.
   - `GET /auth/youtube/cookies` ya solo responde a los servicios internos (cierra técnico §19.6).
   - **Limitación**: las pistas entran en la playlist según terminan, no en el orden de YouTube.
-  - `bvault-android-connect/` se retira cuando compruebes que la app conecta bien tu cuenta.
+  - `bvault-android-connect/` es ahora la única forma de sacar esas cookies desde el móvil. Se decide si se
+    retira cuando se sepa si hacen falta.
 
 Pruebas:
 
@@ -403,8 +408,11 @@ Pruebas:
 - ✅ **Emulador con YouTube real** (`dev/local_stack.py --youtube`, 2026-12-12): compartir un enlace
   sin haber iniciado sesión, cerrar la app a mitad de la descarga, varias descargas a una playlist
   nueva, un vídeo que no existe y sin conexión.
-- ✅ **JVM**: conversión a Netscape (`__Host-` como host-only, `secure=TRUE`); validación de un
-  `cookies.txt` importado, sin enviar las cookies de otras webs.
+- ✅ **JVM**: validación de un `cookies.txt` importado, sin enviar las cookies de otras webs.
+- ✅ **JVM, con un Google simulado**: dar el permiso, negarlo o dejarlo a medias; respuestas que no son de
+  esta petición; permiso caducado o retirado; playlists de varias páginas, con vídeos borrados.
+- ✅ **Emulador** (2026-12-13): la página real de Google se abre para BeatVault; tras 45 s en el navegador,
+  la respuesta cierra la pestaña y vuelve a la app. El inicio de sesión real no se ha podido probar.
 - ✅ **Rust (Postgres)**: un lote descarga solo lo que falta; las cookies entran pero no salen; las
   anónimas no cuentan como cuenta conectada.
 - ✅ **Reintentos** (bucle real del servicio con una cola simulada, 2026-12-12): un vídeo no

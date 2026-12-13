@@ -903,15 +903,25 @@ ya sabe generar con cue points y tempo pero que ningún servicio ofrece (§17, A
 - Playlist de destino: se guarda con el trabajo (`job_playlists`) y la aplica el gateway cuando
   `yt-dlp-ingest` informa del éxito. Así no depende de que la app siga abierta.
 
-### 12.2 Playlists de YouTube sin Google OAuth
+### 12.2 Playlists de YouTube con el permiso de Google
 
-La CLI usa Google OAuth (`youtube.readonly`) con un *loopback* en el escritorio. En Android eso
-exigiría un cliente OAuth de tipo Android (package + SHA-1 de la firma). Además, `youtube.readonly`
-es un *scope* sensible: sin la verificación de Google, la app queda en modo *testing* (100
-usuarios y tokens de refresco que caducan a los 7 días).
+**Decisión (2026-12-13):** la app pide el mismo permiso que la CLI, `youtube.readonly`, y con su mismo
+registro en Google. Sustituye a la decisión anterior, leerlas con las cookies, que con una cuenta real no
+llegó a conectar.
 
-**Decisión:** la app no usa Google OAuth. El servidor ya tiene las cookies de YouTube del
-usuario, así que yt-dlp puede hacerlo:
+- La página de Google se abre en el navegador del móvil (Custom Tabs; Google no admite un WebView). La
+  respuesta llega a un puerto de `127.0.0.1` que la app abre mientras espera, con `state` y PKCE.
+- El permiso se guarda cifrado en el móvil y no pasa por el servidor. Se borra al desconectar, que también
+  lo retira en Google, y al cerrar la sesión de BeatVault.
+- La app lee las playlists con la API de YouTube y pide las descargas al servidor, como siempre. Si la API
+  no conoce una playlist (los *mixes*) o no hay permiso, la lee el servidor.
+- **Claves**: `core/build.gradle.kts` las toma de los ficheros de la CLI, que no están en el repositorio.
+  Sin ellos la app compila, pero no puede conectar. Quedan dentro de la APK, así que **una APK hecha con
+  ellas no debe publicarse**; hay que resolverlo antes de M13, por ejemplo con un cliente de tipo Android.
+- **Límite**: `youtube.readonly` es un *scope* sensible. Si el proyecto de Google está en modo *testing*,
+  solo entran los usuarios de prueba y el permiso caduca a los 7 días; la app lo detecta y lo vuelve a pedir.
+
+El servidor sigue pudiendo leerlas con yt-dlp:
 
 - `GET /ytdlp/playlist?url=` → yt-dlp con `extract_flat` y las cookies del usuario →
   `[{title, url, duration_secs, thumbnail, video_id}]`. Funciona con playlists públicas, ocultas
@@ -928,7 +938,7 @@ Problemas de la implementación actual y cómo se resuelven:
 
 | Problema | Solución |
 |----------|----------|
-| Google bloquea a menudo el login en WebView ("este navegador no es seguro"). El truco de quitar `; wv` del User-Agent es frágil. | Se mantiene el WebView como vía principal (UA de Chrome móvil completo). Se añade una **vía alternativa: importar un `cookies.txt`** con el selector de ficheros (exportado desde un navegador de escritorio). La app valida el formato antes de subirlo. |
+| Google bloquea a menudo el login en WebView ("este navegador no es seguro"). El truco de quitar `; wv` del User-Agent es frágil. | El WebView se retiró el 2026-12-13. Queda **importar un `cookies.txt`** con el selector de ficheros (exportado desde un navegador de escritorio). La app valida el formato antes de subirlo. Solo hace falta si YouTube bloquea las descargas o un vídeo es privado. |
 | `CookieManager.getCookie()` solo da `nombre=valor`, sin dominio, expiración ni *host-only*. | Se mantiene la conversión a Netscape con estas correcciones: todas con `secure=TRUE` (YouTube es solo HTTPS); las `__Host-*` como *host-only* (`www.youtube.com`, `includeSubdomains=FALSE`); se leen tanto `https://www.youtube.com` como `https://youtube.com`. |
 | **El navegador sigue usando la sesión después de exportarla**, y Google rota las cookies (`__Secure-1PSIDTS`). La copia del servidor queda invalidada en horas o días. | Es la recomendación oficial de yt-dlp: **tras sincronizar, la app borra las cookies del WebView** (`CookieManager.removeAllCookies` y `WebStorage.deleteAllData`). La sesión "vive" solo en el servidor, y yt-dlp-ingest ya devuelve las cookies refrescadas tras cada descarga. |
 | La app guarda la contraseña de BeatVault en claro. | Usa la sesión de la app (§5). |

@@ -53,8 +53,8 @@ class AddScreenTest {
             actions = AddActions(onRetry = { retried = it == failed }, onOpenYouTube = { connecting = true }),
         )
         shows("Fallida")
-        shows("Conecta tu cuenta")
-        compose.onNodeWithText("Conectar con YouTube").performClick()
+        shows("YouTube desconfía de la descarga")
+        compose.onNodeWithText("Ver mi cuenta de YouTube").performClick()
         assertTrue(connecting)
         shows("Warm up")
         compose.onNodeWithText("Reintentar").performClick()

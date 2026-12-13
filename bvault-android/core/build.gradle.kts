@@ -14,6 +14,12 @@ android {
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
+        // The CLI's registration with Google, from its own files: they are not in the
+        // repository, and without them the app can't ask for the user's playlists.
+        // It ends up inside the app, as Google expects of installed ones, but that
+        // is a reason not to publish APKs built with it.
+        buildConfigField("String", "GOOGLE_CLIENT_ID", googleCredential("gdrive_client_id.txt"))
+        buildConfigField("String", "GOOGLE_CLIENT_SECRET", googleCredential("gdrive_client_secret.txt"))
     }
 
     compileOptions {
@@ -21,11 +27,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
     }
 }
+
+fun googleCredential(name: String): String =
+    "\"" + providers.fileContents(rootProject.layout.projectDirectory.file("../bvault-app/crates/bvault-cli/$name"))
+        .asText.getOrElse("").trim() + "\""
 
 kotlin {
     jvmToolchain(17)

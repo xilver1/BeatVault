@@ -6,16 +6,16 @@ import com.beatvault.core.network.YouTubeCookiesDto
 import com.beatvault.core.network.map
 
 /**
- * The user's YouTube account, lent to the server as cookies: it can then read their
- * private playlists, and YouTube trusts its downloads. They are kept encrypted there,
- * and never come back.
+ * A YouTube session lent to the server as cookies, for when YouTube doubts its
+ * downloads or a video is private. They are kept encrypted there, and never come back.
+ * Reading playlists doesn't need it: see [com.beatvault.core.google.GoogleAccount].
  */
 interface YouTubeAccount {
     enum class Status { Connected, Expired, Missing }
 
     suspend fun status(): Outcome<Status>
 
-    /** [cookiesTxt] as made by [cookiesOfBrowser] or [cookiesOfFile]. */
+    /** [cookiesTxt] as made by [cookiesOfFile]. */
     suspend fun connect(cookiesTxt: String): Outcome<Unit>
     suspend fun disconnect(): Outcome<Unit>
 }

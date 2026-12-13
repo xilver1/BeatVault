@@ -89,8 +89,8 @@ fun BvDownloadRow(download: Download, onRetry: () -> Unit, onConnect: () -> Unit
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             FlowRow {
-                if (problem == DownloadProblem.SignInRequired) {
-                    TextButton(onClick = onConnect) { Text(stringResource(R.string.youtube_connect)) }
+                if (problem == DownloadProblem.SignInRequired || problem == DownloadProblem.Private) {
+                    TextButton(onClick = onConnect) { Text(stringResource(R.string.youtube_open)) }
                 }
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
             }
