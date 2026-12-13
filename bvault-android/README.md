@@ -28,6 +28,16 @@ el emulador contra el clúster real por HTTPS. Falta la exportación al USB: [es
 
 Ejecuta todos los tests (JVM y Robolectric), el lint y genera `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Instalarla en el móvil por USB
+
+```
+.\install_phone.ps1
+```
+
+Compila la app, la instala sobre la que haya (conserva la sesión y la biblioteca) y la abre. El móvil
+necesita la *depuración USB* activada (Ajustes > Sistema > Opciones para desarrolladores). Con
+`-Test` pasa antes los tests y el lint, y con `-SkipBuild` instala la última compilación.
+
 ## Verla funcionando en el emulador
 
 `dev/local_stack.py` levanta en este PC el backend real (Postgres, gateway y analysis-worker) con

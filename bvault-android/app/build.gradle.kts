@@ -35,7 +35,10 @@ android {
 
     // Written by dev/local_stack.py, absent otherwise: makes debug builds (only)
     // trust the throwaway CA of a backend running on this PC.
-    sourceSets.named("debug") { res.directories.add("../dev/.local/res") }
+    // -PnoLocalCa leaves it out, for the builds that go to a phone (install_phone.ps1).
+    if (!providers.gradleProperty("noLocalCa").isPresent) {
+        sourceSets.named("debug") { res.directories.add("../dev/.local/res") }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
