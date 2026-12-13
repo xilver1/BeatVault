@@ -8,7 +8,8 @@
 ## Estado actual (2026-12-13)
 
 **La app funciona de principio a fin contra el clúster real, por HTTPS**, desde el emulador de
-Android. Falta probarla en un móvil de verdad y con tu biblioteca.
+Android. En tu móvil ya funcionan tu cuenta de YouTube y el export a un USB que abre rekordbox; falta
+probar allí lo demás, con tu biblioteca.
 
 Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact/5afuWWJ1ziPrLPpAygdBzL)
 (privado; se actualiza con cada hito).
@@ -20,7 +21,7 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Buscar, pegar o compartir un enlace de YouTube y descargarlo | ✅ Contra el clúster, con YouTube real |
 | Reproducir música, con la pantalla apagada y desde los auriculares | ✅ Contra el clúster |
 | Ver los dispositivos con la sesión abierta y cerrarlos | ✅ Contra el clúster |
-| Exportar al USB: añadir, actualizar y quitar playlists | 🟡 Funciona en el emulador con un disco FAT (M8 y M9). Falta probarlo con un USB en un móvil y en rekordbox |
+| Exportar al USB: añadir, actualizar y quitar playlists | 🟡 El export desde tu Pixel funciona en rekordbox (2026-12-13). Falta comprobar allí actualizar una playlist, las ondas y el beatgrid, y desconectar el USB a mitad (M9) |
 | Descargar una playlist entera de YouTube | ✅ Contra el clúster, con una playlist pública |
 | Conectar tu cuenta de YouTube y ver tus playlists privadas | ✅ En tu móvil, con tu cuenta (2026-12-13) |
 | Ondas y beatgrid como los de rekordbox | ✅ Desplegado; comparado con 129 canciones (técnico §19.31). Las ya importadas se rehacen al volver a importar su playlist (§19.21) |
@@ -70,9 +71,9 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M4 | 1 | Biblioteca y playlists (lectura + CRUD) con caché Room | M2 | 🟡 Automático y emulador hechos; falta tu biblioteca real |
 | M5 | 1 | Reproductor con forma de onda | M4 | 🟡 Hecho contra el clúster; falta en tu móvil |
 | M6 | 2 | Motor de exportación (Kotlin puro): `state.json`, fusión y planificador | M0 | ✅ Hecho |
-| M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | 🟡 Hecho y desplegado; falta abrir un USB en rekordbox |
-| M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | 🟡 Hecho, con el servidor desplegado; falta un USB de verdad en un móvil |
-| M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | 🟡 Falta rekordbox |
+| M7 | 2 | Backend de exportación: contenido explícito, ids, hash de `Staging`, `inspect`, TTL | — | 🟡 Hecho y desplegado; falta abrir en rekordbox un USB con huecos en los ids |
+| M8 | 2 | Escritor SAF + worker de exportación + reanudación | M6, M7 | 🟡 Hecho, y copia a un USB desde tu Pixel; falta desconectarlo a mitad y reanudar |
+| M9 | 2 | Pantalla de exportación de extremo a extremo, comprobada en rekordbox | M8 | 🟡 El export inicial funciona en rekordbox; faltan otras comprobaciones a mano |
 | **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | ⬜ |
 | **M20** | 2 | **Cue points y beatgrid**: editor en la app | M5, M19 | ⬜ |
 | M21 | 2 | Traer al servidor los cue points puestos en el CDJ | M19 | ⬜ |
@@ -272,7 +273,7 @@ Todo en `:engine`, sin Android, testeado en la JVM.
   Android sí lo permite. Tampoco se ha tirado del cable sin expulsar, salvo en los tests.
 - ✅ **Servidor en el clúster** (2026-12-13): contesta en 0,04 s y tiene listas 14 pistas en 3,2 s, con el
   avance; salen los mismos ficheros que sin `background`, y las comprobaciones de M7 siguen pasando.
-- **Pendiente**: un USB de verdad en un móvil, contra el clúster.
+- ✅ **Un USB desde tu Pixel** (2026-12-13). **Pendiente**: desconectarlo a mitad de la copia y reanudar.
 
 **Cómo quedó** (decidido el 2026-12-12):
 
@@ -310,7 +311,9 @@ Todo en `:engine`, sin Android, testeado en la JVM.
   limpieza. Solo se copian las dos nuevas, el cambio se conserva, un archivo ajeno sigue ahí y el
   `export.pdb` coincide con `state.json`, con huecos en los ids.
 - Un USB no puede quedarse sin ninguna playlist; para vaciarlo hay que formatearlo.
-- **Manual (bloqueante en rekordbox; en un CDJ cuando se pueda):** export inicial; añadir una playlist (la anterior
+- ✅ **Export inicial, a mano** (2026-12-13): desde tu Pixel, y funciona en rekordbox. Fue una comprobación
+  ligera.
+- **Manual, pendiente (bloqueante en rekordbox; en un CDJ cuando se pueda):** añadir una playlist (la anterior
   sigue); actualizar una playlist con +/− pistas; quitar pistas (huecos en los ids); la carpeta
   `BVAULT/` no molesta; formas de onda y beat grid correctos. Cortar el USB a mitad y reanudar.
   Solo en un CDJ: poner un cue, guardarlo y volver a exportar; el plan debe avisar.
