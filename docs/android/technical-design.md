@@ -870,6 +870,8 @@ cue  = {slot: 1–8, time_ms, color, name}  # hot cues A–H; color = código de
   versión leída (409 si ya no es la última), para que dos móviles no se pisen. La app mezcla entonces ambos
   cambios, cue a cue. Volver a analizar una canción no las toca.
 - Los tiempos son los de rekordbox. `player_lag_ms` es lo que hay que sumar a la posición del reproductor.
+- La posición no es la que dice el reproductor, que cada pocos segundos se corrige de golpe. `PlaybackClock` avanza al
+  ritmo de la música, se acerca poco a poco a lo que él dice y solo salta cuando avisa de un salto o una pausa.
 - Al arrastrar la onda no suena el reproductor, que no sabe ir hacia atrás ni a la velocidad del dedo. La app pausa la
   música, decodifica aparte el trozo bajo la aguja (`TrackPcm`) y lo reproduce siguiendo al dedo (`Platter`,
   `Scrubber`). Si algo de eso falla, se arrastra sin sonido y lo demás funciona.

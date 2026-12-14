@@ -3,6 +3,7 @@ package com.beatvault.app.playback
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToLong
 
 /**
  * Remote control of [PlaybackService]. Connected only while the app is on screen: the
@@ -45,10 +47,18 @@ class SessionMusicPlayer @Inject constructor(
 
     private val _state = MutableStateFlow(PlayerState())
     override val state: StateFlow<PlayerState> = _state.asStateFlow()
-    override val positionMs: Long get() = controller?.currentPosition ?: _state.value.positionMs
+    private val clock = PlaybackClock()
+    override val positionMs: Long get() {
+        val player = controller ?: return _state.value.positionMs
+        if (!player.isPlaying) return player.currentPosition
+        return clock.at(SystemClock.elapsedRealtimeNanos() / 1e6, player.currentPosition.toDouble()).roundToLong()
+    }
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                clock.restart()
+            }
             _state.value = playerState(player)
         }
     }
@@ -80,6 +90,7 @@ class SessionMusicPlayer @Inject constructor(
     }
 
     override fun release() {
+        clock.restart()
         controller?.removeListener(listener)
         controller = null
         connection?.let(MediaController::releaseFuture)

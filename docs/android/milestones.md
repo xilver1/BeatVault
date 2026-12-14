@@ -376,8 +376,11 @@ alternar entre la canción entera y la onda que se desplaza.
   constante: una muestra de diferencia como mucho. En uno de ellos, los saltos del reproductor se iban unos 5 ms a los 40 s; corregido.
 - ✅ **JVM y Robolectric**: ajuste al pulso, numeración de compases, deshacer, cola sin conexión, conflictos; poner,
   saltar y cambiar sin arrastrar; que en horizontal quepa todo.
-- ✅ **Emulador**, con el backend local: poner cues, mover la rejilla, deshacer, girar y letra al doble. La onda
-  avanza sin retroceder; el emulador no pasa de unos 50 fotogramas por segundo.
+- ✅ **Emulador**, con el backend local: poner cues, mover la rejilla, deshacer, girar y letra al doble. El emulador
+  no pasa de unos 50 fotogramas por segundo.
+- ✅ **La onda avanza pareja**: viste en tu móvil pequeños saltos cada pocos segundos. Eran las correcciones de posición
+  del reproductor, que ahora se reparten. Medido en el emulador durante un minuto: él corrige hasta 200 ms de golpe y
+  la onda no se aparta más de 1,5 ms por fotograma.
 - **Límites**: en las partes muy flojas la onda va a saltos de altura, porque el análisis guarda 32 niveles. Las
   400 columnas antiguas se siguen sirviendo para las APK ya instaladas.
 - **Fuera de esta versión**: memory cues y loops (M19), metrónomo, rejillas de tempo variable, y que el plan de

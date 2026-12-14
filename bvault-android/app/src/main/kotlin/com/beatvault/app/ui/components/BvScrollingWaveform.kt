@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DoubleState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -84,18 +85,11 @@ fun BvScrollingWaveform(
     val colors = BvTheme.colors
     val flags = rememberCueFlags()
 
-    val ask by rememberUpdatedState(position)
-    var now by remember { mutableDoubleStateOf(position()) }
     // Where the finger is.
     var held by remember { mutableStateOf<Double?>(null) }
     var touching by remember { mutableStateOf(false) }
-    LaunchedEffect(playing, restingAt, touching) {
-        now = ask()
-        if (!touching) held = null
-        if (!playing) return@LaunchedEffect
-        val clock = SteadyClock(now)
-        while (true) withInfiniteAnimationFrameMillis { frame -> now = clock.at(frame, ask()) }
-    }
+    val now by rememberSteadyPosition(position, playing, restingAt, touching)
+    LaunchedEffect(touching) { if (!touching) held = null }
 
     val scrub by rememberUpdatedState(onScrub)
     val seek by rememberUpdatedState(onSeek)
@@ -162,6 +156,21 @@ fun BvScrollingWaveform(
     }
 }
 
+/** [position] on every frame while [playing]; otherwise, when [restingAt] or [touching] change. */
+@Composable
+internal fun rememberSteadyPosition(position: () -> Double, playing: Boolean, restingAt: Double, touching: Boolean): DoubleState {
+    val ask by rememberUpdatedState(position)
+    val now = remember { mutableDoubleStateOf(position()) }
+    // It also changes while playing, and starting over each time would show every stumble.
+    LaunchedEffect(playing, touching, if (playing) null else restingAt) {
+        now.doubleValue = ask()
+        if (!playing) return@LaunchedEffect
+        val clock = SteadyClock(now.doubleValue)
+        while (true) withInfiniteAnimationFrameMillis { frame -> now.doubleValue = clock.at(frame, ask()) }
+    }
+    return now
+}
+
 /**
  * The position of the player, without its stumbles: it corrects itself by some
  * hundredths of a second now and then, which at this zoom is a visible jerk.
@@ -169,14 +178,18 @@ fun BvScrollingWaveform(
 internal class SteadyClock(private var now: Double) {
     private var lastFrame = -1L
     private var lastReal = Double.NaN
+    private var movedAt = -1L
 
     /** At the frame of [frameMs], the player saying it is at [real]. */
     fun at(frameMs: Long, real: Double): Double {
         val elapsed = if (lastFrame < 0) 0L else frameMs - lastFrame
-        val stopped = real == lastReal // loading, for instance
         lastFrame = frameMs
-        lastReal = real
-        if (stopped) return now
+        if (real != lastReal) {
+            if (!lastReal.isNaN()) movedAt = frameMs
+            lastReal = real
+        }
+        // Loading, for instance. Not for a single frame: a correction backwards can look like it.
+        if (movedAt < 0 || frameMs - movedAt >= STOPPED_MS) return now
         val predicted = now + elapsed
         val error = real - predicted
         now = if (abs(error) > JUMP_MS) real else predicted + error * (elapsed / SETTLE_MS).coerceAtMost(1.0)
@@ -186,6 +199,7 @@ internal class SteadyClock(private var now: Double) {
     private companion object {
         /** More than this is somebody going elsewhere. */
         const val JUMP_MS = 120.0
+        const val STOPPED_MS = 50L
         const val SETTLE_MS = 1_000.0
     }
 }

@@ -1,6 +1,7 @@
 package com.beatvault.app.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DoubleState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -29,6 +30,7 @@ import com.beatvault.app.playback.PlayerState
 import com.beatvault.app.playback.RepeatMode
 import com.beatvault.app.playing
 import com.beatvault.app.ui.components.SteadyClock
+import com.beatvault.app.ui.components.rememberSteadyPosition
 import com.beatvault.app.ui.components.mix
 import com.beatvault.app.ui.components.overview
 import com.beatvault.app.ui.player.MarksActions
@@ -241,8 +243,30 @@ class PlayerScreenTest {
             last = now
         }
         last = clock.at(601 * 16L, 10_600.0)
-        assertEquals("loading", last, clock.at(602 * 16L, 10_600.0), 0.0)
-        assertEquals("elsewhere", 90_000.0, clock.at(603 * 16L, 90_000.0), 0.0)
+        assertEquals("the same once is a correction", last + 16, clock.at(602 * 16L, 10_600.0), 0.6)
+        last = (603..605).map { clock.at(it * 16L, 10_600.0) }.last()
+        assertEquals("loading", last, clock.at(606 * 16L, 10_600.0), 0.0)
+        assertEquals("elsewhere", 90_000.0, clock.at(607 * 16L, 90_000.0), 0.0)
+    }
+
+    @Test
+    fun theWaveformMovesEvenlyWhileTheTimeOnScreenChanges() {
+        compose.mainClock.autoAdvance = false
+        val clock = compose.mainClock
+        // Every two seconds, the player finds out that it was 40 ms off.
+        fun real() = clock.currentTime + if (clock.currentTime / 2_000 % 2 == 1L) 40.0 else 0.0
+        var resting by mutableStateOf(0.0)
+        lateinit var position: DoubleState
+        compose.setContent { position = rememberSteadyPosition(::real, true, resting, false) }
+        repeat(20) { clock.advanceTimeByFrame() }
+        var last = position.doubleValue
+        for (frame in 1..500) {
+            if (frame % 15 == 0) resting = real()
+            clock.advanceTimeByFrame()
+            assertEquals("frame $frame", 16.0, position.doubleValue - last, 1.0)
+            last = position.doubleValue
+        }
+        assertEquals(real(), last, 45.0)
     }
 
     /** Columns of only bass, with these heights, from 0 to 31. */
