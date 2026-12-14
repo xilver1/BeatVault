@@ -359,6 +359,9 @@ alternar entre la canción entera y la onda que se desplaza.
   compás numerado como en rekordbox. Se arrastra, y se acerca con dos dedos o con botones.
 - **Horizontal**: con la misma onda más ancha y todo lo demás alrededor. Un botón gira la pantalla aunque el móvil la
   tenga bloqueada, hasta salir del reproductor.
+- **En vertical**, rehecha tras probarla tú: la canción entera va en cuatro líneas y la ampliada, de borde a borde.
+- **Se oye al arrastrar**: en la ampliada, lo que pasa bajo la aguja, hacia delante y hacia atrás y a la velocidad del
+  dedo, como un vinilo. En la canción entera el dedo recorre minutos, así que la música sigue desde donde lo dejas.
 - **Ir adelante y atrás** de pulso en pulso o de compás en compás.
 - **Cue points**: ocho hot cues A–H. Tocar uno vacío lo pone, tocar uno puesto salta a él, y mantenerlo pulsado
   permite moverlo, borrarlo, darle nombre y uno de los 16 colores de rekordbox. Se ajustan al pulso, salvo que se desactive.
@@ -369,6 +372,8 @@ alternar entre la canción entera y la onda que se desplaza.
   forma. La mezcla de colores se ajustó con esa canción y otra: queda cerca, no idéntica.
 - ✅ **MP3 de tasa variable**: los saltos caían hasta 1,2 s fuera de donde decía el reproductor. Ahora, 0 ms, medido con
   un fichero de prueba. A cambio, el primer salto hacia delante lee lo que hay en medio.
+- ✅ **El sonido al arrastrar sale del mismo punto que el del reproductor**, medido en el emulador con dos MP3 de tasa
+  constante: una muestra de diferencia como mucho. En uno de ellos, los saltos del reproductor se iban unos 5 ms a los 40 s; corregido.
 - ✅ **JVM y Robolectric**: ajuste al pulso, numeración de compases, deshacer, cola sin conexión, conflictos; poner,
   saltar y cambiar sin arrastrar; que en horizontal quepa todo.
 - ✅ **Emulador**, con el backend local: poner cues, mover la rejilla, deshacer, girar y letra al doble. La onda

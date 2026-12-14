@@ -16,6 +16,7 @@ import androidx.media3.extractor.mp3.Mp3Extractor
  * In an MP3 of variable bit rate, the player jumps by a table in its header that can be
  * off by a second, and believes to be where it was asked to. Without the table it
  * builds an exact one as it reads; jumping ahead then means reading what is in between.
+ * In one of constant bit rate it can be off by some hundredths; see [removeMisleading].
  */
 @OptIn(UnstableApi::class)
 internal class ExactExtractors : ExtractorsFactory {
@@ -37,27 +38,41 @@ private class ExactMp3(private val real: Extractor) : Extractor by real {
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int = real.read(WithoutTable(input), seekPosition)
 }
 
-/** What is read from [input], but for the table of the `Xing` header, if there is one. */
+/** What is read from [input], without what leads to wrong times. */
 @OptIn(UnstableApi::class)
 private class WithoutTable(private val input: ExtractorInput) : ExtractorInput by input {
     override fun peekFully(target: ByteArray, offset: Int, length: Int) {
         input.peekFully(target, offset, length)
-        removeTable(target, offset, offset + length)
+        removeMisleading(target, offset, offset + length)
     }
 }
 
+private const val HAS_FRAMES = 1
+private const val HAS_BYTES = 2
 private const val HAS_TABLE = 4
 private const val TABLE_SIZE = 100
 
-/** `Xing`, flags, and then the fields these announce: frames, bytes, table and quality. */
-internal fun removeTable(frame: ByteArray, from: Int, to: Int) {
+/**
+ * The header is its name, flags, and then the fields these announce: how many frames, how
+ * many bytes, the table and the quality. Of a `Xing` one, the table goes. Of an `Info` one,
+ * the frames: the player would work out the bit rate with them, a little off, when the
+ * frames themselves say it.
+ */
+internal fun removeMisleading(frame: ByteArray, from: Int, to: Int) {
     // Where it is depends on the format: after the frame's header and side information.
-    val at = (from..minOf(from + 36, to - 8)).find { String(frame, it, 4, Charsets.ISO_8859_1) == "Xing" } ?: return
-    val flags = frame[at + 7].toInt()
-    if (flags and HAS_TABLE == 0) return
-    val table = at + 8 + 4 * (flags and 3).countOneBits()
-    if (table + TABLE_SIZE > to) return
-    frame.copyInto(frame, table, table + TABLE_SIZE, to)
-    frame.fill(0, to - TABLE_SIZE, to)
-    frame[at + 7] = (flags and HAS_TABLE.inv()).toByte()
+    for (at in from..minOf(from + 36, to - 8)) {
+        val flags = frame[at + 7].toInt()
+        when (String(frame, at, 4, Charsets.ISO_8859_1)) {
+            "Xing" -> return remove(frame, at, HAS_TABLE, at + 8 + 4 * (flags and (HAS_FRAMES or HAS_BYTES)).countOneBits(), TABLE_SIZE, to)
+            "Info" -> return remove(frame, at, HAS_FRAMES, at + 8, 4, to)
+        }
+    }
+}
+
+private fun remove(frame: ByteArray, header: Int, flag: Int, field: Int, size: Int, to: Int) {
+    val flags = frame[header + 7].toInt()
+    if (flags and flag == 0 || field + size > to) return
+    frame.copyInto(frame, field, field + size, to)
+    frame.fill(0, to - size, to)
+    frame[header + 7] = (flags and flag.inv()).toByte()
 }

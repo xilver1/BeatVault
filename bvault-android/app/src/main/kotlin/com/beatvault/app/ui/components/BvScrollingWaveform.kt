@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +47,9 @@ import kotlin.math.roundToLong
 val WaveZoom = 12f..600f
 const val DEFAULT_WAVE_ZOOM = 110f
 
+/** Standing up there is less room, and a few beats around are needed to know where one is. */
+const val NARROW_WAVE_ZOOM = 75f
+
 /** Beats closer than this are only noise. */
 private val MIN_BEAT_GAP = 7.dp
 
@@ -80,7 +82,6 @@ fun BvScrollingWaveform(
 ) {
     val palette = rememberWavePalette()
     val colors = BvTheme.colors
-    val needle = MaterialTheme.colorScheme.primary
     val flags = rememberCueFlags()
 
     val ask by rememberUpdatedState(position)
@@ -157,7 +158,7 @@ fun BvScrollingWaveform(
             drawRect(cueColor(cue.color, colors.cue), Offset(x - 1, 0f), Size(2f, size.height))
             flags.draw(this, cue, x)
         }
-        drawRect(needle, Offset(size.width / 2 - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+        drawRect(colors.downbeat, Offset(size.width / 2 - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
     }
 }
 

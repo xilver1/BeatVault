@@ -76,6 +76,7 @@ import com.beatvault.app.ui.components.BvPlaylistSheet
 import com.beatvault.app.ui.components.BvScrollingWaveform
 import com.beatvault.app.ui.components.BvWaveform
 import com.beatvault.app.ui.components.DEFAULT_WAVE_ZOOM
+import com.beatvault.app.ui.components.NARROW_WAVE_ZOOM
 import com.beatvault.app.ui.components.WaveZoom
 import com.beatvault.app.ui.components.previewWaveform
 import com.beatvault.app.ui.theme.BvTheme
@@ -121,6 +122,8 @@ fun PlayerRoute(onClose: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
             MarksActions(
                 position = viewModel::markTime,
                 onSeekTo = viewModel::onSeekTo,
+                onScrub = viewModel::onScrub,
+                onWaveShown = viewModel::onWaveShown,
                 onJump = viewModel::onJump,
                 onToggleSnap = viewModel::onToggleSnap,
                 onUndo = viewModel::onUndo,
@@ -210,6 +213,9 @@ fun PlayerScreen(
         // The player takes a moment to obey; meanwhile, don't jump back.
         var sought by remember(current.hash) { mutableStateOf<Float?>(null) }
         LaunchedEffect(positionMs, state) { sought = null }
+        LaunchedEffect(scrolling, current.hash, positionMs) { if (scrolling) marksActions.onWaveShown() }
+        // Turning the phone, or leaving, with the finger still on it.
+        DisposableEffect(current.hash, marksActions) { onDispose { marksActions.onScrub(null, true) } }
         val wave = WaveState(
             track = current,
             isPlaying = state.isPlaying,
@@ -218,7 +224,10 @@ fun PlayerScreen(
             marks = marks.track ?: TrackMarks(),
             scrubbing = { scrubbing },
             playerPosition = marksActions.position,
-            onScrub = { scrubbing = it },
+            onScrub = { at, exact ->
+                scrubbing = at
+                marksActions.onScrub(at?.let { it * current.durationMs.toDouble() + (marks.track?.playerLagMs ?: 0.0) }, exact)
+            },
             onSeek = {
                 sought = it
                 actions.onSeek(it)
@@ -242,11 +251,10 @@ fun PlayerScreen(
                     WorkbenchLandscape(state, wave, scrolling, viewSwitch, marks, actions, marksActions, onAdd)
                 }
                 scrolling -> Column(
-                    page.padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s),
+                    page.padding(vertical = BvTheme.spacing.s),
                     verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.m),
                 ) {
-                    viewSwitch()
-                    Workbench(state, wave, marks, actions, marksActions)
+                    Workbench(state, wave, viewSwitch, marks, actions, marksActions)
                 }
                 else -> Column(
                     modifier = page
@@ -258,7 +266,7 @@ fun PlayerScreen(
                     viewSwitch()
                     Description(current, wave.bpm, state.problem)
                     Column(Modifier.padding(vertical = BvTheme.spacing.xl), verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.s)) {
-                        WholeTrack(wave, Modifier.testTag(PlayerTags.WAVEFORM))
+                        WholeTrack(wave, Modifier.testTag(PlayerTags.WAVEFORM), height = BvTheme.spacing.waveformLines, lines = WHOLE_TRACK_LINES)
                         Times(wave)
                     }
                     Controls(state, actions)
@@ -282,6 +290,7 @@ fun PlayerScreen(
 }
 
 private val LANDSCAPE_MIN_HEIGHT = 320.dp
+private const val WHOLE_TRACK_LINES = 4
 
 /** The music and where it is, for whatever draws its waveform. */
 private class WaveState(
@@ -293,7 +302,7 @@ private class WaveState(
     val marks: TrackMarks,
     private val scrubbing: () -> Float?,
     private val playerPosition: () -> Double,
-    val onScrub: (Float?) -> Unit,
+    val onScrub: (Float?, exact: Boolean) -> Unit,
     val onSeek: (Float) -> Unit,
     private val onSeekTo: (Double, Float) -> Unit,
 ) {
@@ -305,7 +314,7 @@ private class WaveState(
 
     /** As of right now, and not of the last time the screen was drawn. */
     val position: () -> Double = { scrubbing()?.let(::timeAt) ?: playerPosition() }
-    fun scrubTo(timeMs: Double?) = onScrub(timeMs?.let(::progressAt))
+    fun scrubTo(timeMs: Double?) = onScrub(timeMs?.let(::progressAt), true)
     fun seekTo(timeMs: Double) = onSeekTo(timeMs, progressAt(timeMs))
 
     val bpm: Double? get() = marks.grid?.bpm ?: track.bpm
@@ -343,18 +352,31 @@ private fun ViewSwitch(scrolling: Boolean, onChoose: (Boolean) -> Unit) {
 // ---- where cue points and the beat grid are worked on
 
 @Composable
-private fun Workbench(state: PlayerState, wave: WaveState, marks: MarksState, actions: PlayerActions, marksActions: MarksActions) {
-    var zoom by rememberSaveable { mutableFloatStateOf(DEFAULT_WAVE_ZOOM) }
-    Title(wave)
-    Problem(state.problem)
-    WholeTrack(wave, height = BvTheme.spacing.waveformStrip)
-    ScrollingTrack(wave, zoom, { zoom = it }, Modifier.height(BvTheme.spacing.waveform))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Place(wave, Modifier.weight(1f))
-        ZoomButtons(zoom) { zoom = it }
+private fun Workbench(
+    state: PlayerState,
+    wave: WaveState,
+    viewSwitch: @Composable () -> Unit,
+    marks: MarksState,
+    actions: PlayerActions,
+    marksActions: MarksActions,
+) {
+    var zoom by rememberSaveable { mutableFloatStateOf(NARROW_WAVE_ZOOM) }
+    Column(Modifier.padding(horizontal = BvTheme.spacing.l), verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.m)) {
+        viewSwitch()
+        Title(wave)
+        Problem(state.problem)
+        WholeTrack(wave, height = BvTheme.spacing.xxl)
     }
-    Transport(state, actions, marksActions, Modifier.fillMaxWidth())
-    MarkEditor(marks, marksActions, columns = Cue.SLOTS / 2)
+    // From edge to edge: here width is what there is least of.
+    ScrollingTrack(wave, zoom, { zoom = it }, Modifier.height(BvTheme.spacing.waveform))
+    Column(Modifier.padding(horizontal = BvTheme.spacing.l), verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.s)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Place(wave, Modifier.weight(1f))
+            ZoomButtons(zoom) { zoom = it }
+        }
+        Transport(state, actions, marksActions, Modifier.fillMaxWidth())
+        MarkEditor(marks, marksActions, columns = Cue.SLOTS / 2)
+    }
 }
 
 @Composable
@@ -394,16 +416,17 @@ private fun ColumnScope.WorkbenchLandscape(
 }
 
 @Composable
-private fun WholeTrack(wave: WaveState, modifier: Modifier = Modifier, height: Dp = BvTheme.spacing.waveform) = BvWaveform(
+private fun WholeTrack(wave: WaveState, modifier: Modifier = Modifier, height: Dp, lines: Int = 1) = BvWaveform(
     waveform = wave.waveform,
     progress = wave.progress,
     label = stringResource(R.string.player_position),
     value = timeOf(wave),
-    onScrub = wave.onScrub,
+    onScrub = { wave.onScrub(it, false) },
     onSeek = wave.onSeek,
     modifier = modifier,
     cues = wave.marks.marks.cues,
     height = height,
+    lines = lines,
 )
 
 @Composable

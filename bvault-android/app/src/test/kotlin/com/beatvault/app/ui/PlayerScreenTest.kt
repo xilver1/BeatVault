@@ -53,6 +53,7 @@ import org.robolectric.annotation.Config
 
 /** Milestone M5: the mini player and the full one (Robolectric). */
 @RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h860dp")
 class PlayerScreenTest {
     @get:Rule val compose = createComposeRule()
 
@@ -97,20 +98,22 @@ class PlayerScreenTest {
     fun draggingPreviewsTheTimeAndSeeksOnceLifted() {
         val seeks = mutableListOf<Float>()
         player(playing("a"), actions = PlayerActions(onSeek = { seeks += it }))
+        // Four lines, of a minute and a half each.
         val waveform = compose.onNodeWithTag(PlayerTags.WAVEFORM)
         waveform.performTouchInput {
-            down(Offset(width * 0.25f, centerY))
-            moveTo(Offset(width * 0.5f, centerY))
+            down(Offset(width * 0.25f, height * 0.4f))
+            moveTo(Offset(width * 0.5f, height * 0.4f))
+            moveTo(Offset(width * 0.5f, height * 0.52f)) // a little out of its line, and still on it
         }
-        compose.onNodeWithText("3:00").assertIsDisplayed()
+        compose.onNodeWithText("2:15").assertIsDisplayed()
         assertTrue(seeks.isEmpty())
         waveform.performTouchInput { up() }
-        assertEquals(listOf(0.5f), seeks)
+        assertEquals(listOf(0.375f), seeks)
         // The player hasn't obeyed yet: it stays where it was let go.
-        compose.onNodeWithText("3:00").assertIsDisplayed()
+        compose.onNodeWithText("2:15").assertIsDisplayed()
 
-        waveform.performTouchInput { down(Offset(width * 0.75f, centerY)); up() }
-        assertEquals(0.75f, seeks.last(), 0.01f)
+        waveform.performTouchInput { down(Offset(width * 0.5f, height - 1f)); up() }
+        assertEquals(0.875f, seeks.last(), 0.01f)
     }
 
     @Test
@@ -158,7 +161,7 @@ class PlayerScreenTest {
         val waveform = compose.onNodeWithTag(PlayerTags.SCROLLING_WAVEFORM).assert(hasState("1:00 de 6:00"))
         waveform.performTouchInput {
             down(center)
-            moveBy(Offset(110.dp.toPx(), 0f)) // a second, to the right: back
+            moveBy(Offset(75.dp.toPx(), 0f)) // a second, to the right: back
         }
         compose.onNodeWithText("0:59.5").assertIsDisplayed()
         assertTrue(seeks.isEmpty())
@@ -187,7 +190,9 @@ class PlayerScreenTest {
         assertEquals(listOf<Any>(Triple(2, 0x31, "Drop")), done)
     }
 
+    // With more room, the simulated text field of the dialog never rests.
     @Test
+    @Config(qualifiers = "w320dp-h470dp")
     fun theGridIsPlacedAndItsTempoWritten() {
         val done = mutableListOf<Any>()
         workbench(MarksActions(onDownbeatHere = { done += "1" }, onShiftGrid = { done += it }, onTempo = { done += it }))

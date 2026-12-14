@@ -16,17 +16,21 @@ class ExactMp3Test {
     }.array()
 
     @Test
-    fun onlyTheTableIsTaken() {
+    fun onlyWhatMisleadsIsTaken() {
         val frame = frame("Xing", 0xF)
-        removeTable(frame, 0, frame.size)
+        removeMisleading(frame, 0, frame.size)
         val left = ByteBuffer.wrap(frame, 40, 360)
         assertEquals(listOf(0xB, 1234, 5678, 99), List(4) { left.int })
         assertEquals("Lavc", String(frame, 56, 4))
 
-        // Constant bit rate: exact already.
-        for (other in listOf(frame("Info", 0xF), frame("Xing", 3), ByteArray(20))) {
+        // Constant bit rate: only how many frames there are.
+        val constant = frame("Info", 0xF)
+        removeMisleading(constant, 0, constant.size)
+        assertEquals(listOf(0xE, 5678, 0x00010203), ByteBuffer.wrap(constant, 40, 360).let { b -> List(3) { b.int } })
+
+        for (other in listOf(frame("Info", 6), frame("Xing", 3), ByteArray(20))) {
             val before = other.clone()
-            removeTable(other, 0, other.size)
+            removeMisleading(other, 0, other.size)
             assertArrayEquals(before, other)
         }
     }

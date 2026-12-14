@@ -77,6 +77,10 @@ class MarksActions(
     /** Where the player is right now. */
     val position: () -> Double = { 0.0 },
     val onSeekTo: (Double) -> Unit = {},
+    /** Where a finger has the waveform, null when it lets go, and whether it is the scrolling one. */
+    val onScrub: (Double?, Boolean) -> Unit = { _, _ -> },
+    /** The one that can be dragged is on screen. Again and again, as the music moves on. */
+    val onWaveShown: () -> Unit = {},
     /** Beats, forward or back. */
     val onJump: (Int) -> Unit = {},
     val onToggleSnap: () -> Unit = {},

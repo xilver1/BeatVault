@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.beatvault.app.marks.MarksSender
 import com.beatvault.app.playback.MusicPlayer
 import com.beatvault.app.playback.PlayerState
+import com.beatvault.app.playback.Scrubber
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.library.PlaylistRepository
@@ -46,6 +47,7 @@ class PlayerViewModel @Inject constructor(
     private val repository: PlaylistRepository,
     private val marksRepository: MarksRepository,
     private val sender: MarksSender,
+    private val scrubber: Scrubber,
 ) : ViewModel() {
     val state: StateFlow<PlayerState> = player.state
 
@@ -133,8 +135,55 @@ class PlayerViewModel @Inject constructor(
 
     // ---- cue points and beat grid. Times are those of the marks.
 
-    /** Where the player is right now. */
-    fun markTime(): Double = player.positionMs + lag
+    /** Where the needle is right now: under the finger, or where the player is. */
+    fun markTime(): Double = drag?.timeMs ?: (player.positionMs + lag)
+
+    private class Drag(val hash: String, val wasPlaying: Boolean, var timeMs: Double) {
+        /** It has moved, and is heard. Until then it may be just a touch. */
+        var moved = false
+    }
+    private var drag: Drag? = null
+
+    /**
+     * A finger takes the waveform to [timeMs], or lets go of it if null. Meanwhile what is
+     * heard is what passes under the needle or, if not [exact], the music from there on;
+     * afterwards it goes on, if it was playing.
+     */
+    fun onScrub(timeMs: Double?, exact: Boolean = true) {
+        val now = state.value
+        val current = now.current
+        val drag = drag
+        when {
+            timeMs == null || current == null || (drag != null && drag.hash != current.hash) -> letGo()
+            drag == null -> this.drag = Drag(current.hash, now.isPlaying || now.isLoading, timeMs)
+            timeMs != drag.timeMs -> {
+                drag.timeMs = timeMs
+                if (drag.moved) {
+                    scrubber.move(timeMs - lag)
+                } else {
+                    drag.moved = true
+                    player.setPlaying(false)
+                    scrubber.start(drag.hash, timeMs - lag, exact)
+                }
+            }
+        }
+    }
+
+    /** The waveform that can be dragged is on screen, and the music moves on. */
+    fun onWaveShown() { if (drag == null) state.value.current?.let { scrubber.prepare(it.hash, player.positionMs.toDouble()) } }
+
+    private fun letGo() {
+        val drag = drag ?: return
+        this.drag = null
+        if (!drag.moved) return
+        scrubber.stop()
+        if (drag.wasPlaying) player.setPlaying(true)
+    }
+
+    override fun onCleared() {
+        letGo()
+        scrubber.release()
+    }
 
     private val lag: Double get() = marks.value?.playerLagMs ?: 0.0
     private val grid: Grid? get() = marks.value?.grid

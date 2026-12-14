@@ -15,6 +15,7 @@ interface MusicPlayer {
 
     /** Pauses or resumes; after a [PlayerState.problem], tries again. */
     fun togglePlaying()
+    fun setPlaying(playing: Boolean)
     fun seekTo(positionMs: Long)
     fun next()
 

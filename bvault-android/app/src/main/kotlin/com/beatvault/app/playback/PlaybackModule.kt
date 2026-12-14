@@ -45,6 +45,12 @@ object PlaybackModule {
 @Module
 @InstallIn(SingletonComponent::class)
 interface PlayerModule {
+    companion object {
+        /** One for each screen that uses it, as it keeps a track open. */
+        @Provides
+        fun scrubber(audio: TrackAudio): Scrubber = TrackScrubber(audio)
+    }
+
     @Binds
     fun musicPlayer(player: SessionMusicPlayer): MusicPlayer
 

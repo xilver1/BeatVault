@@ -2,6 +2,7 @@ package com.beatvault.app.ui
 
 import com.beatvault.app.FakeMusicPlayer
 import com.beatvault.app.FakePlaylistRepository
+import com.beatvault.app.FakeScrubber
 import com.beatvault.app.MainDispatcherRule
 import com.beatvault.app.playing
 import com.beatvault.app.ui.common.UiMessage
@@ -35,13 +36,14 @@ class PlayerViewModelTest {
     @get:Rule val main = MainDispatcherRule()
 
     private val player = FakeMusicPlayer()
+    private val scrubber = FakeScrubber()
     private val playlists = FakePlaylistRepository()
     private val waveforms = object : Waveforms {
         val pending = mutableMapOf<String, CompletableDeferred<Waveform?>>()
         override suspend fun waveform(hash: String) = pending.getOrPut(hash) { CompletableDeferred() }.await()
     }
 
-    private fun TestScope.viewModel() = PlayerViewModel(player, waveforms, playlists, marks, { sent++ }).also {
+    private fun TestScope.viewModel() = PlayerViewModel(player, waveforms, playlists, marks, { sent++ }, scrubber).also {
         backgroundScope.launch { it.positionMs.collect {} }
         backgroundScope.launch { it.waveform.collect {} }
         backgroundScope.launch { it.marks.collect {} }
@@ -154,6 +156,35 @@ class PlayerViewModelTest {
         vm.onDeleteCue(1)
         runCurrent()
         assertEquals(listOf(Cue(2, 2_020.0, 0x2A, "Drop")), now.cues)
+    }
+
+    @Test
+    fun theMusicFollowsTheFingerAndGoesOnAfterwards() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        player.state.value = playing("a")
+        runCurrent()
+        // A touch is not a drag: the music doesn't stop.
+        vm.onScrub(5_000.0)
+        vm.onScrub(null)
+        assertEquals(true, player.state.value.isPlaying)
+        assertEquals(emptyList<String>(), scrubber.done)
+
+        vm.onScrub(5_000.0)
+        vm.onScrub(4_990.0)
+        assertEquals(false, player.state.value.isPlaying)
+        vm.onScrub(1_120.0)
+        // With another finger, a cue where the needle is, and not where the player stayed.
+        vm.onCue(1)
+        runCurrent()
+        assertEquals(listOf(Cue(1, 1_100.0)), now.cues)
+        vm.onScrub(null)
+        assertEquals(listOf("start a 4970.0 true", "move 1100.0", "stop"), scrubber.done)
+        assertEquals(true, player.state.value.isPlaying)
+
+        // If it was paused, it stays so.
+        player.setPlaying(false)
+        listOf(100.0, 200.0, null).forEach { vm.onScrub(it, exact = false) }
+        assertEquals(false, player.state.value.isPlaying)
     }
 
     @Test

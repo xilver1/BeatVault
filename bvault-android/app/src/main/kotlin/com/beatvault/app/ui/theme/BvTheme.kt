@@ -64,9 +64,9 @@ data class BvSpacing(
     val iconLarge: Dp = 56.dp,
     /** Width of a 16:9 video thumbnail in a list. */
     val thumbnail: Dp = 96.dp,
-    val waveform: Dp = 200.dp,
-    /** The whole track above the part being worked on. */
-    val waveformStrip: Dp = 48.dp,
+    val waveform: Dp = 220.dp,
+    /** The whole track in lines, on a narrow screen. */
+    val waveformLines: Dp = 260.dp,
     /** The letter of a hot cue, on the waveform. */
     val cueFlag: Dp = 14.dp,
     /** The play button of the full player: the one hit without looking. */

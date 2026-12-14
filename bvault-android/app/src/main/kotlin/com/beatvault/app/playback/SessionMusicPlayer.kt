@@ -97,6 +97,7 @@ class SessionMusicPlayer @Inject constructor(
 
     override fun togglePlaying() = withController { toggle() }
 
+    override fun setPlaying(playing: Boolean) = withController { playWhenReady = playing }
     override fun seekTo(positionMs: Long) = withController { seekTo(positionMs) }
     override fun next() = withController { seekToNext() }
     override fun previous() = withController { seekToPrevious() }
