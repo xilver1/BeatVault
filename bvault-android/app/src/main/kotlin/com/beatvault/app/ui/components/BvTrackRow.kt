@@ -14,6 +14,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +36,8 @@ import com.beatvault.app.ui.common.formatBpm
 import com.beatvault.app.ui.common.formatDuration
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.library.AnalysisStatus
+import com.beatvault.core.library.Sound
+import com.beatvault.core.library.SoundQuality
 import com.beatvault.core.library.Track
 import java.time.Instant
 
@@ -102,6 +108,18 @@ fun BvTrackRow(
                 style = BvTheme.type.numericSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            track.quality?.let { quality ->
+                var open by rememberSaveable { mutableStateOf(false) }
+                BvQualityLine(quality, track.format, onClick = { open = true })
+                if (open) {
+                    BvQualitySheet(
+                        track.title ?: stringResource(R.string.track_untitled),
+                        quality,
+                        track.format,
+                        onDismiss = { open = false },
+                    )
+                }
+            }
         }
         val bpm = track.bpm
         if (track.status == AnalysisStatus.Analyzed && bpm != null) {
@@ -124,7 +142,9 @@ private fun Track.details(): String {
     val context = LocalContext.current
     return listOfNotNull(
         durationSecs?.let(::formatDuration),
-        listOfNotNull(format?.uppercase(), bitrate?.toString()).joinToString(" ").ifEmpty { null },
+        // Once measured, the quality line says it better than the file's own figures.
+        listOfNotNull(format?.uppercase(), bitrate?.toString()).joinToString(" ").ifEmpty { null }
+            .takeIf { quality == null },
         sizeBytes?.let { Formatter.formatShortFileSize(context, it) },
     ).joinToString(" · ")
 }
@@ -132,10 +152,12 @@ private fun Track.details(): String {
 internal val previewTracks = listOf(
     Track(
         "1", "Solar Drift (Extended Mix)", Instant.EPOCH, 412.0, 128.0, 320, 16_480_000, "mp3", AnalysisStatus.Analyzed,
+        SoundQuality(Sound.Lossy("mp3", 128), Sound.Lossy("mp3", 320), cutoffHz = 16_812, reaches320 = false),
     ),
     Track(
         "2", "A title that is far too long to fit on one line of any phone, as YouTube titles tend to be (Original Mix)",
         Instant.EPOCH, 371.0, 127.5, 1411, 65_000_000, "flac", AnalysisStatus.Analyzed,
+        SoundQuality(Sound.Lossless, Sound.Lossless, reaches320 = true, bits = 16),
     ),
     Track("3", "Recién subida", Instant.EPOCH, null, null, null, 9_100_000, "mp3", AnalysisStatus.Pending),
     Track("4", "Analizándose ahora", Instant.EPOCH, null, null, null, 9_100_000, "mp3", AnalysisStatus.Running),

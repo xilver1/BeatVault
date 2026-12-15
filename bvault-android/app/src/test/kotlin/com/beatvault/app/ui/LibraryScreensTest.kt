@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +26,7 @@ import com.beatvault.app.ui.common.SyncState
 import com.beatvault.app.ui.common.formatBpm
 import com.beatvault.app.ui.common.formatDuration
 import com.beatvault.app.ui.components.DialogTags
+import com.beatvault.app.ui.components.QualityTags
 import com.beatvault.app.ui.library.LibraryActions
 import com.beatvault.app.ui.library.LibraryScreen
 import com.beatvault.app.ui.library.LibraryTags
@@ -35,6 +37,8 @@ import com.beatvault.app.ui.playlists.PlaylistDetailUiState
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.library.AnalysisStatus
 import com.beatvault.core.library.Playlist
+import com.beatvault.core.library.Sound
+import com.beatvault.core.library.SoundQuality
 import com.beatvault.core.library.TrackFilter
 import com.beatvault.core.library.TrackSort
 import com.beatvault.core.network.AppError
@@ -70,6 +74,75 @@ class LibraryScreensTest {
         shows("Fallida")
         shows("Sin título")
         shows("2 pistas")
+    }
+
+    @Test
+    fun rowsSayWhatTheSoundIsWorth() {
+        val mp3 = { kbps: Int -> Sound.Lossy("mp3", kbps) }
+        library(
+            LibraryUiState(
+                listOf(
+                    track("a").copy(quality = SoundQuality(mp3(128), mp3(320), cutoffHz = 16_800, reaches320 = false)),
+                    track("b").copy(
+                        format = "flac",
+                        quality = SoundQuality(mp3(192), Sound.Lossless, cutoffHz = 18_900, reaches320 = false),
+                    ),
+                ),
+            ),
+        )
+        seen("MP3 320, pero suena a 128 · ⚠ no llega a 320")
+        seen("FLAC, pero suena a 192 · ⚠ no llega a 320")
+    }
+
+    @Test
+    fun rowsSayWhenTheSoundIsAllTheFileSays() {
+        library(
+            LibraryUiState(
+                listOf(
+                    track("c").copy(format = "wav", quality = SoundQuality(Sound.Lossless, Sound.Lossless, reaches320 = true)),
+                    track("e").copy(quality = SoundQuality(Sound.Unknown, Sound.Lossy("mp3", 320))),
+                ),
+            ),
+        )
+        seen("Suena a FLAC")
+        seen("Calidad: no se puede saber")
+        compose.onNodeWithText("⚠", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theQualityLineOpensItsCard() {
+        library(
+            LibraryUiState(
+                listOf(
+                    track("a").copy(
+                        format = "flac",
+                        quality = SoundQuality(
+                            soundsLike = Sound.Lossy("mp3", 128),
+                            claims = Sound.Lossless,
+                            cutoffHz = 16_812,
+                            sampleRate = 96_000,
+                            realSampleRate = 44_100,
+                            bits = 24,
+                            realBits = 16,
+                            clipped = 1,
+                            reaches320 = false,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithTag(QualityTags.LINE).performClick()
+        compose.onNodeWithTag(QualityTags.SHEET).assertExists()
+        seen("El archivo dice: FLAC")
+        seen("Hasta 16,8 kHz")
+        seen("96 kHz, pero no tiene nada más de lo que cabe en 44,1")
+        seen("24, pero usa 16")
+        seen("1 momento aplanado")
+    }
+
+    /** On a small test screen the rows and facts lower down are there, scrolled away. */
+    private fun seen(text: String) {
+        compose.onNodeWithText(text, substring = true).assertExists()
     }
 
     @Test

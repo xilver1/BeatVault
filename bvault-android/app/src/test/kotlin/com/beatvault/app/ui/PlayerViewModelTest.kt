@@ -67,7 +67,7 @@ class PlayerViewModelTest {
     private val now get() = marks.all.value.getValue("a").marks
 
     @Test
-    fun thePositionMovesOnlyWhilePlaying() = runTest(main.dispatcher) {
+    fun thePositionFollowsThePlayer() = runTest(main.dispatcher) {
         val vm = viewModel()
         player.positionMs = 5_000
         player.state.value = playing("a").copy(positionMs = 5_000)
@@ -78,13 +78,9 @@ class PlayerViewModelTest {
         advanceTimeBy(300)
         assertEquals(5_300, vm.positionMs.value)
 
-        player.state.value = player.state.value.copy(isPlaying = false, positionMs = 5_400)
-        player.positionMs = 9_999
-        advanceTimeBy(2_000)
-        assertEquals(5_400, vm.positionMs.value)
-
         // Moved while paused.
-        player.state.value = player.state.value.copy(positionMs = 60_000)
+        player.state.value = player.state.value.copy(isPlaying = false, positionMs = 60_000)
+        player.positionMs = 60_000
         runCurrent()
         assertEquals(60_000, vm.positionMs.value)
     }
@@ -212,6 +208,35 @@ class PlayerViewModelTest {
         player.state.value = playing("b")
         runCurrent()
         assertEquals(false, vm.canUndo.value)
+    }
+
+    @Test
+    fun whatIsShownWhilePausedIsWhatIsMarked() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        player.state.value = playing("a").copy(isPlaying = false, positionMs = 5_000)
+        runCurrent()
+        player.positionMs = 4_900 // where it really stopped
+        advanceTimeBy(300)
+        assertEquals(4_900, vm.positionMs.value)
+        assertEquals(4_920.0, vm.markTime(), 0.0)
+    }
+
+    @Test
+    fun anotherDownbeatFartherOnSaysTheTempo() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        player.state.value = playing("a")
+        runCurrent()
+        player.positionMs = 480
+        vm.onDownbeatHere()
+        // Ten bars on, where at 120 it would be at 20500.
+        player.positionMs = 19_980
+        vm.onDownbeatAlsoHere()
+        runCurrent()
+        assertEquals(500.0, now.grid!!.downbeatMs, 0.0)
+        assertEquals(123.0769, now.grid!!.bpm, 0.0)
+        vm.onUndo()
+        runCurrent()
+        assertEquals(Grid(120.0, 500.0), now.grid)
     }
 
     @Test

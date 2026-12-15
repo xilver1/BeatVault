@@ -2,6 +2,7 @@ package com.beatvault.core.network
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 // Wire models, mirroring bvault-app/api/openapi.yaml. Field names match the API
 // (snake_case) through @SerialName; Kotlin names stay idiomatic.
@@ -33,6 +34,30 @@ data class TrackDto(
     val format: String? = null,
     /** `analyzed`, `pending`, `running` or `failed`. A string so a new state can't break parsing. */
     @SerialName("analysis_status") val analysisStatus: String? = null,
+    /** A [QualityDto], read only when shown: a shape this app doesn't know can't break the sync. */
+    val quality: JsonElement? = null,
+)
+
+@Serializable
+data class SoundDto(
+    /** `lossless`, `lossy` or `unknown`. A string so a new kind can't break parsing. */
+    val kind: String,
+    val codec: String? = null,
+    val kbps: Int? = null,
+)
+
+@Serializable
+data class QualityDto(
+    @SerialName("sounds_like") val soundsLike: SoundDto,
+    val claims: SoundDto,
+    @SerialName("cutoff_hz") val cutoffHz: Int? = null,
+    @SerialName("sample_rate") val sampleRate: Int = 44_100,
+    @SerialName("real_sample_rate") val realSampleRate: Int? = null,
+    val bits: Int? = null,
+    @SerialName("real_bits") val realBits: Int? = null,
+    @SerialName("fake_stereo") val fakeStereo: Boolean = false,
+    val clipped: Int = 0,
+    @SerialName("reaches_320") val reaches320: Boolean? = null,
 )
 
 @Serializable

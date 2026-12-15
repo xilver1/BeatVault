@@ -55,7 +55,9 @@ class PlayerViewModel @Inject constructor(
         .flatMapLatest { state ->
             flow {
                 emit(state.positionMs)
-                while (state.isPlaying) {
+                // Paused too: it finds out where it really stopped a moment later, and
+                // what is marked then has to be what is under the needle.
+                while (state.current != null) {
                     delay(TICK_MS)
                     emit(player.positionMs)
                 }
@@ -172,6 +174,9 @@ class PlayerViewModel @Inject constructor(
     /** The waveform that can be dragged is on screen, and the music moves on. */
     fun onWaveShown() { if (drag == null) state.value.current?.let { scrubber.prepare(it.hash, player.positionMs.toDouble()) } }
 
+    /** Cues are being played, and not just music. */
+    fun onWaveVisible(visible: Boolean) = player.quickStart(visible)
+
     private fun letGo() {
         val drag = drag ?: return
         this.drag = null
@@ -220,6 +225,12 @@ class PlayerViewModel @Inject constructor(
     fun onDownbeatHere() {
         val here = markTime()
         editGrid { it.copy(downbeatMs = here) }
+    }
+
+    /** And another one here: between both, they say the tempo. */
+    fun onDownbeatAlsoHere() {
+        val here = markTime()
+        editGrid { it.withDownbeatAlsoAt(here) }
     }
 
     fun onShiftGrid(ms: Double) = editGrid { it.copy(downbeatMs = it.downbeatMs + ms) }

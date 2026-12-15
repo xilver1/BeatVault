@@ -180,6 +180,36 @@
 
     <string name="track_untitled">Sin título</string>
     <string name="track_bpm">BPM</string>
+    <string name="quality_sounds_like">Suena a %1$s</string>
+    <string name="quality_but_sounds_like">%1$s, pero suena a %2$s</string>
+    <string name="quality_below_320">no llega a 320</string>
+    <string name="quality_unknown">Calidad: no se puede saber</string>
+    <string name="quality_unknown_short">¿?</string>
+    <string name="sound_lossless">FLAC</string>
+    <string name="quality_title">Calidad del audio</string>
+    <string name="quality_file_says">El archivo dice: %1$s</string>
+    <string name="quality_unknown_note">No se puede saber: el tema es muy corto o casi no tiene agudos, y sin agudos no se ve dónde se cortaron.</string>
+    <string name="quality_below_320_note">Por debajo de 320, en un equipo de club se nota en los platillos y los hi-hats: menos brillo, y un chisporroteo en los agudos fuertes.</string>
+    <string name="quality_treble">Agudos</string>
+    <string name="quality_treble_cut">Hasta %1$s kHz</string>
+    <string name="quality_treble_full">Hasta el final</string>
+    <string name="quality_treble_reference">Un 128 llega a unos 17 kHz, un 320 a 20,5 y un FLAC hasta el final (22).</string>
+    <string name="quality_rate">Muestreo</string>
+    <string name="quality_rate_value">%1$s kHz</string>
+    <string name="quality_rate_made_at">%1$s kHz, pero no tiene nada más de lo que cabe en %2$s</string>
+    <string name="quality_bits">Bits</string>
+    <string name="quality_bits_padded">%1$d, pero usa %2$d</string>
+    <string name="quality_stereo">Estéreo</string>
+    <string name="quality_stereo_yes">Sí</string>
+    <string name="quality_stereo_fake">Los dos canales son iguales: es mono</string>
+    <string name="quality_clipped">Recortes a 0 dB</string>
+    <string name="quality_clipped_none">Ninguno</string>
+    <plurals name="quality_clipped_some">
+        <item quantity="one">%1$d momento aplanado</item>
+        <item quantity="many">%1$d momentos aplanados</item>
+        <item quantity="other">%1$d momentos aplanados</item>
+    </plurals>
+    <string name="quality_clipped_note">Es cosa del master: todas las copias de esta edición los tienen.</string>
     <string name="track_playing">Sonando</string>
     <string name="track_play">Reproducir</string>
     <string name="track_select">Seleccionar</string>
@@ -235,6 +265,8 @@
     <string name="cue_move">Mover a donde suena</string>
 
     <string name="grid_downbeat">Aquí va el 1</string>
+    <string name="grid_downbeat_also">Aquí también va un 1</string>
+    <string name="grid_hint">Pon el 1 al principio. Si más adelante la rejilla ya no cuadra, ve a otro 1 y pulsa «Aquí también va un 1»: el tempo sale solo.</string>
     <string name="grid_earlier">Rejilla %1$d ms antes</string>
     <string name="grid_later">Rejilla %1$d ms después</string>
     <string name="grid_tempo">Tempo: %1$s BPM. Escribir otro</string>

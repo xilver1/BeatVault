@@ -40,6 +40,18 @@ data class Grid(val bpm: Double, val downbeatMs: Double) {
         return if (nearest < 0) nearest + beatMs else nearest
     }
 
+    /**
+     * The tempo with which a bar starts at [timeMs] too, and the downbeat stays where it is.
+     * The farther they are, the more exact. Next to the downbeat it is that one that moves.
+     */
+    fun withDownbeatAlsoAt(timeMs: Double): Grid {
+        val bars = (beatAt(timeMs) / BAR).roundToLong()
+        if (bars == 0L) return copy(downbeatMs = timeMs)
+        // Finer than what is shown: a hundredth of a BPM is some 30 ms after six minutes.
+        val tempo = (60_000.0 * BAR * bars / (timeMs - downbeatMs) * 10_000).roundToLong() / 10_000.0
+        return if (tempo in BPM_RANGE) copy(bpm = tempo) else this
+    }
+
     /** Bar and beat at [timeMs], as rekordbox counts them: the first whole bar is the 1. */
     fun place(timeMs: Double): Pair<Long, Int> {
         val first = ceil(beatAt(0.0) / BAR).toLong()

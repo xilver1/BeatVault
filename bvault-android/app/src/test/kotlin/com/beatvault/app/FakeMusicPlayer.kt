@@ -35,6 +35,8 @@ class FakeMusicPlayer : MusicPlayer {
     override fun togglePlaying() { state.value = state.value.copy(isPlaying = !state.value.isPlaying) }
     override fun setPlaying(playing: Boolean) { state.value = state.value.copy(isPlaying = playing) }
     override fun seekTo(positionMs: Long) { seeks += positionMs }
+    var quick = false
+    override fun quickStart(wanted: Boolean) { quick = wanted }
     override fun next() = Unit
     override fun previous() = Unit
     override fun toggleShuffle() = Unit

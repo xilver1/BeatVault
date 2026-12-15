@@ -59,6 +59,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.beatvault.app.R
 import com.beatvault.app.playback.NowPlaying
@@ -124,6 +125,7 @@ fun PlayerRoute(onClose: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                 onSeekTo = viewModel::onSeekTo,
                 onScrub = viewModel::onScrub,
                 onWaveShown = viewModel::onWaveShown,
+                onWaveVisible = viewModel::onWaveVisible,
                 onJump = viewModel::onJump,
                 onToggleSnap = viewModel::onToggleSnap,
                 onUndo = viewModel::onUndo,
@@ -132,6 +134,7 @@ fun PlayerRoute(onClose: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                 onChangeCue = viewModel::onChangeCue,
                 onDeleteCue = viewModel::onDeleteCue,
                 onDownbeatHere = viewModel::onDownbeatHere,
+                onDownbeatAlsoHere = viewModel::onDownbeatAlsoHere,
                 onShiftGrid = viewModel::onShiftGrid,
                 onTempo = viewModel::onTempo,
                 onMultiplyTempo = viewModel::onMultiplyTempo,
@@ -214,6 +217,11 @@ fun PlayerScreen(
         var sought by remember(current.hash) { mutableStateOf<Float?>(null) }
         LaunchedEffect(positionMs, state) { sought = null }
         LaunchedEffect(scrolling, current.hash, positionMs) { if (scrolling) marksActions.onWaveShown() }
+        // Not with the screen off.
+        LifecycleStartEffect(scrolling, marksActions) {
+            marksActions.onWaveVisible(scrolling)
+            onStopOrDispose { marksActions.onWaveVisible(false) }
+        }
         // Turning the phone, or leaving, with the finger still on it.
         DisposableEffect(current.hash, marksActions) { onDispose { marksActions.onScrub(null, true) } }
         val wave = WaveState(

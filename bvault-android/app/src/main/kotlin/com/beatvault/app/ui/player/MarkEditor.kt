@@ -81,6 +81,7 @@ class MarksActions(
     val onScrub: (Double?, Boolean) -> Unit = { _, _ -> },
     /** The one that can be dragged is on screen. Again and again, as the music moves on. */
     val onWaveShown: () -> Unit = {},
+    val onWaveVisible: (Boolean) -> Unit = {},
     /** Beats, forward or back. */
     val onJump: (Int) -> Unit = {},
     val onToggleSnap: () -> Unit = {},
@@ -90,6 +91,7 @@ class MarksActions(
     val onChangeCue: (slot: Int, color: Int, name: String) -> Unit = { _, _, _ -> },
     val onDeleteCue: (slot: Int) -> Unit = {},
     val onDownbeatHere: () -> Unit = {},
+    val onDownbeatAlsoHere: () -> Unit = {},
     val onShiftGrid: (Double) -> Unit = {},
     val onTempo: (Double) -> Unit = {},
     val onMultiplyTempo: (Double) -> Unit = {},
@@ -259,6 +261,7 @@ private fun GridPanel(track: TrackMarks, actions: MarksActions) {
     ) {
         if (grid != null) {
             FilledTonalButton(actions.onDownbeatHere) { Text(stringResource(R.string.grid_downbeat)) }
+            FilledTonalButton(actions.onDownbeatAlsoHere) { Text(stringResource(R.string.grid_downbeat_also)) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 for (ms in SHIFTS_MS) {
                     val label = stringResource(if (ms < 0) R.string.grid_earlier else R.string.grid_later, abs(ms))
@@ -283,6 +286,7 @@ private fun GridPanel(track: TrackMarks, actions: MarksActions) {
             TextButton(actions.onResetGrid) { Text(stringResource(R.string.grid_reset)) }
         }
     }
+    if (grid != null) Hint(stringResource(R.string.grid_hint))
     if (writing) {
         TempoDialog(grid?.bpm, { writing = false }) {
             writing = false

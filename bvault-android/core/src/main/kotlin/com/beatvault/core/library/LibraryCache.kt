@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.Flow
 /** Local copy of the library and playlists. The server is the source of truth. */
 @Database(
     entities = [TrackEntity::class, PlaylistEntity::class, PlaylistTrackEntity::class],
-    version = 1,
+    version = 3, // 3: the sound quality as one JSON column
     exportSchema = false, // rebuilt from the server on schema changes, never migrated
 )
 abstract class LibraryCache : RoomDatabase() {
@@ -35,6 +35,8 @@ data class TrackEntity(
     val sizeBytes: Long?,
     val format: String?,
     val status: AnalysisStatus,
+    /** The server's quality object as JSON, read back by [toModel]. */
+    val quality: String? = null,
 )
 
 @Entity(tableName = "playlists")

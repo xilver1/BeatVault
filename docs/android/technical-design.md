@@ -840,6 +840,52 @@ en directo de la red al USB.
 - Reintento manual de fallidas: `POST /analyze` con las playlists. Fase 2: un
   `POST /tracks/{hash}/analyze` para reintentar una pista concreta.
 
+### 11.2 Calidad real del sonido
+
+Lo que enseña Spek, sin la imagen, y juzgado solo por el sonido: da igual de dónde venga el archivo. Cada
+códec con pérdida corta los agudos a una altura que depende del bitrate (LAME: 128 kbps a 17 kHz, 192 a 18,8,
+320 a 20,3), y volver a codificar a más bitrate no los devuelve: un 320 hecho de un 128 sigue cortado a
+17 kHz. Las trampas, las alturas medidas y las fuentes están en `audio-quality-research.md`.
+
+- **Una escala que el DJ ya conoce**, sin adjetivos: a qué *suena* el tema, en los mismos términos que se
+  compra la música. «Suena a FLAC», «Suena a 320», «Suena a 128». Si el archivo dice más de lo que tiene:
+  «FLAC, pero suena a 128». Por debajo de 320 lleva «⚠ no llega a 320»: el listón de un club.
+- **Medida**, en la misma pasada que el BPM y la onda: el espectro medio de los bloques con sonido (FFT de
+  4096, bandas de 100 Hz) y el escalón más alto entre 10 kHz y el final: 12 dB o más por debajo de las tres
+  bandas anteriores en todo lo que queda a partir de 500 Hz más arriba, y de pie sobre música (por encima
+  de -105 dB), no sobre el ruido de fondo. 12 dB y no más porque encima del corte no queda silencio: en un
+  tema brillante, LAME deja un suelo plano solo 15 dB por debajo.
+- **`quality` en `analysis.json` y en `/tracks`** (`bvault_core::Quality`):
+  - `claims`: lo que dice el archivo. FLAC, WAV y AIFF son sin pérdida (contenedores distintos para lo
+    mismo); los demás, su códec y el bitrate habitual más cercano a su media.
+  - `sounds_like`: el bitrate de MP3 cuyo corte coincide, o sin pérdida si no hay corte. Nunca mejor que
+    `claims`, y un escalón por debajo no cuenta (las medias de VBR y los codificadores varían eso). Sin
+    saber si el tema dura menos de 10 s con sonido, o no tiene corte y sus agudos (19–20,5 kHz) quedan por
+    debajo de -85 dB: en un tema oscuro un corte se hundiría en el ruido.
+  - `reaches_320`: al menos como un MP3 de 320. AAC y Opus valen algo más por kbps (×1,25): un AAC 256 llega.
+  - `real_sample_rate`: en un archivo de más de 48 kHz, 44,1 o 48 si no tiene nada por encima de 24,5 kHz
+    (40 dB por debajo de la música): un CD hecho pasar por alta resolución.
+  - `real_bits`: los bits usados, si son menos que los del archivo (16 rellenados a 24).
+  - `fake_stereo`: los dos canales iguales.
+  - `clipped`: tramos de tres muestras o más planos a 0 dB. Solo en sin pérdida: los decodificadores con
+    pérdida se pasan de 0 dB y aplanan solos. Es cosa del master, no de la copia.
+- **Límites**: un Opus o AAC de 128 bien hecho llega a 20 kHz, así que convertido a 320 suena a 320 y no se
+  delata por el corte. Tampoco un MP3 V0 o un AAC 256 convertidos (no cortan por debajo de 21 kHz); harían
+  falta otros métodos (la rejilla de MDCT de Derrien), fuera de este hito. Un 96 kHz de grabación real
+  filtrada a 24 kHz se confunde con un CD.
+- **Calibrado** (2026-12-15) con 6 FLAC locales y sus falsificaciones hechas con ffmpeg: 6 de 6 MP3 320
+  hechos de un 128, 6 de 6 desde AAC 128 y 6 de 6 FLAC desde un 128 suenan a 128 (o a 112, un tema oscuro);
+  desde un 192, 4 de 6 (los otros 2, temas oscuros, sin saber); ningún original rebajado. Un FLAC de 44,1
+  subido a 96 kHz, uno de 16 bits rellenado a 24 y uno mono duplicado: los tres se ven. En 173 canciones
+  reales del PC rebaja 18: 320 cortados a 15,3–17 kHz, MP3 de 224 que suenan a 128 o 192, conversiones de
+  ffmpeg y cuatro FLAC que no lo son. Revisados a mano en el espectro: todos con el escalón claro.
+- Los análisis anteriores no lo tienen: la revisión 4 del análisis rehace cada tema cuando se vuelve a pedir
+  (importar su playlist), no todos a la vez.
+- **App**: la frase en la fila de la biblioteca, en lugar del formato y el bitrate, roja si no llega a 320.
+  Al tocarla, una tarjeta con lo medido: a qué suena y qué dice el archivo, hasta dónde llegan los agudos
+  (con la referencia: un 128 a 17 kHz, un 320 a 20,5, un FLAC hasta el final), el muestreo, los bits, si es
+  estéreo de verdad y los recortes del master.
+
 ### 11.1 Cue points y beatgrid editables
 
 **Hecho el 2026-12-14** (M19 y M20).
@@ -872,6 +918,10 @@ cue  = {slot: 1–8, time_ms, color, name}  # hot cues A–H; color = código de
 - Los tiempos son los de rekordbox. `player_lag_ms` es lo que hay que sumar a la posición del reproductor.
 - La posición no es la que dice el reproductor, que cada pocos segundos se corrige de golpe. `PlaybackClock` avanza al
   ritmo de la música, se acerca poco a poco a lo que él dice y solo salta cuando avisa de un salto o una pausa.
+- Al pausar, el reproductor vuelve a la posición que se mostraba, para que la línea no se mueva luego.
+- Tras un salto, el sonido empieza en cuanto hay 20 ms descodificados, y con la vista ampliada abierta el reproductor usa la
+  salida de baja latencia (`QuickStart`). Medido en el emulador: leer el fichero no influye; el resto es descodificar y
+  abrir la salida.
 - Al arrastrar la onda no suena el reproductor, que no sabe ir hacia atrás ni a la velocidad del dedo. La app pausa la
   música, decodifica aparte el trozo bajo la aguja (`TrackPcm`) y lo reproduce siguiendo al dedo (`Platter`,
   `Scrubber`). Si algo de eso falla, se arrastra sin sonido y lo demás funciona.

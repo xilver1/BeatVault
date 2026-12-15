@@ -25,12 +25,13 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
     @Inject lateinit var audio: TrackAudio
+    @Inject lateinit var quickStart: QuickStart
 
     private var session: MediaSession? = null
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, QuickStartRenderers(this, quickStart))
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(audio.dataSourceFactory(), ExactExtractors()),
             )

@@ -39,6 +39,7 @@ import kotlin.math.roundToLong
 class SessionMusicPlayer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val sessions: SessionManager,
+    private val quickStart: QuickStart,
     @ApplicationScope scope: CoroutineScope,
 ) : MusicPlayer, PlayerConnection {
     private val mainThread = ContextCompat.getMainExecutor(context)
@@ -106,9 +107,22 @@ class SessionMusicPlayer @Inject constructor(
         }
     }
 
-    override fun togglePlaying() = withController { toggle() }
+    override fun togglePlaying() = withController { if (isPlaying) pauseWhereShown() else toggle() }
 
-    override fun setPlaying(playing: Boolean) = withController { playWhenReady = playing }
+    override fun setPlaying(playing: Boolean) = withController {
+        if (!playing && isPlaying) pauseWhereShown() else playWhenReady = playing
+    }
+
+    /**
+     * Where the screen says, which is where the music sounded: the player would find out a
+     * moment later that it was elsewhere, and the needle would move with nothing playing.
+     */
+    private fun MediaController.pauseWhereShown() {
+        val shown = positionMs
+        pause()
+        seekTo(shown)
+    }
+    override fun quickStart(wanted: Boolean) { quickStart.wanted = wanted }
     override fun seekTo(positionMs: Long) = withController { seekTo(positionMs) }
     override fun next() = withController { seekToNext() }
     override fun previous() = withController { seekToPrevious() }

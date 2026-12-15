@@ -23,6 +23,9 @@ interface MusicPlayer {
     fun previous()
     fun toggleShuffle()
 
+    /** While [wanted], jumps are heard sooner, at the cost of some battery. */
+    fun quickStart(wanted: Boolean)
+
     /** Off, then the whole queue, then this track. */
     fun cycleRepeat()
 }

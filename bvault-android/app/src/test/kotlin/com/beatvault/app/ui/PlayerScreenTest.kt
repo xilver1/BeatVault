@@ -197,10 +197,11 @@ class PlayerScreenTest {
     @Config(qualifiers = "w320dp-h470dp")
     fun theGridIsPlacedAndItsTempoWritten() {
         val done = mutableListOf<Any>()
-        workbench(MarksActions(onDownbeatHere = { done += "1" }, onShiftGrid = { done += it }, onTempo = { done += it }))
+        workbench(MarksActions(onDownbeatHere = { done += "1" }, onDownbeatAlsoHere = { done += "another" }, onShiftGrid = { done += it }, onTempo = { done += it }))
         compose.onNodeWithText("Ampliada").performClick()
         compose.onNodeWithText("Beatgrid").performScrollTo().performClick()
         compose.onNodeWithText("Aquí va el 1").performScrollTo().performClick()
+        compose.onNodeWithText("Aquí también va un 1").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Rejilla 10 ms antes").performScrollTo().performClick()
         compose.onNodeWithText("Volver al del análisis").assertDoesNotExist() // it is the analysis'
         compose.onNodeWithContentDescription("Tempo: 120", substring = true).performScrollTo().performClick()
@@ -208,7 +209,7 @@ class PlayerScreenTest {
         compose.onNodeWithText("Guardar").assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextReplacement("127,5")
         compose.onNodeWithText("Guardar").performClick()
-        assertEquals(listOf<Any>("1", -10.0, 127.5), done)
+        assertEquals(listOf<Any>("1", "another", -10.0, 127.5), done)
     }
 
     @Test

@@ -366,6 +366,8 @@ alternar entre la canción entera y la onda que se desplaza.
 - **Cue points**: ocho hot cues A–H. Tocar uno vacío lo pone, tocar uno puesto salta a él, y mantenerlo pulsado
   permite moverlo, borrarlo, darle nombre y uno de los 16 colores de rekordbox. Se ajustan al pulso, salvo que se desactive.
 - **Beatgrid**: «Aquí va el 1», ±1 y ±10 ms, BPM a mano o marcando el ritmo, ×2, ÷2 y volver al del análisis.
+  «Aquí también va un 1», más adelante, saca el tempo exacto entre los dos 1, con cuatro decimales: lo pediste porque
+  fuera del techno el análisis falla más.
 - Se guarda solo y se puede deshacer. Sin conexión queda en el móvil y se envía al volver. Si otro móvil cambió algo
   entretanto, se conserva lo de ambos, cue a cue. Exportar envía primero lo pendiente.
 - ✅ **Comparado con tu captura de rekordbox**, en el mismo segundo de la misma canción: mismo compás y misma
@@ -378,6 +380,11 @@ alternar entre la canción entera y la onda que se desplaza.
   saltar y cambiar sin arrastrar; que en horizontal quepa todo.
 - ✅ **Emulador**, con el backend local: poner cues, mover la rejilla, deshacer, girar y letra al doble. El emulador
   no pasa de unos 50 fotogramas por segundo.
+- ✅ **Al pausar, la música se queda donde está la línea**. Antes la línea se movía un poco después, y lo que se
+  marcaba en pausa podía caer unos 100 ms al lado de lo que se veía.
+- 🟡 **Saltar a un cue o soltar la onda**: se notaba un pequeño silencio. Android esperaba a tener medio segundo de
+  sonido antes de empezar, y con la vista ampliada abierta usaba la salida que ahorra batería. Ya no hace ninguna de las
+  dos cosas: en el emulador, de unos 240 a unos 190 ms. Falta oírlo en tu móvil.
 - ✅ **La onda avanza pareja**: viste en tu móvil pequeños saltos cada pocos segundos. Eran las correcciones de posición
   del reproductor, que ahora se reparten. Medido en el emulador durante un minuto: él corrige hasta 200 ms de golpe y
   la onda no se aparta más de 1,5 ms por fotograma.
@@ -419,6 +426,32 @@ Pedido el 2026-12-13, después de usar la app con muchas descargas.
   delante y detrás; las dos notificaciones y sus saltos; export real de 15 pistas a un disco virtual. No se ha
   visto todavía que la notificación salga al momento: se pidió a Android al final, porque tardaba 10 s.
 - **Manual**: en tu móvil, una descarga de varias canciones y un export, cada uno con la app cerrada.
+
+## M23 — Calidad real del sonido
+
+Pedido el 2026-12-15: comprobar, como hace Spek, que cada canción tiene la calidad que dice su bitrate.
+Diseño en `technical-design.md` §11.2.
+
+Rehecho el mismo día a petición del usuario: sin adjetivos (buena, mala, inflada) y sin mirar de dónde viene
+el archivo. Se dice a qué suena, en la escala que ya conoce: 128, 320, FLAC.
+
+- **Análisis**: hasta dónde llegan los agudos y a qué bitrate suena eso; además, alta resolución falsa, bits
+  rellenados, estéreo falso y recortes del master. Revisión 4 del análisis: los temas ya analizados lo ganan
+  cuando se vuelven a importar.
+- **Servidor**: el objeto `quality` entero en cada pista.
+- **App**: «Suena a 320» o «FLAC, pero suena a 128 · ⚠ no llega a 320» en la fila, y una tarjeta con el
+  detalle al tocarla.
+- ✅ **Rust**: cortes sintéticos (128, 192 y 320 de LAME, FLAC hechos de MP3, el suelo que deja el códec, temas
+  que se apagan solos, cortos, silenciosos y oscuros, un escalón de diferencia), 96 kHz hecho de un CD, bits
+  rellenados, estéreo falso, recortes, y la lista de pistas con y sin el dato.
+- ✅ **Calibrado** con canciones reales del PC y falsificaciones hechas con ffmpeg: ver §11.2.
+- ✅ **Robolectric**: la frase de cada caso, el aviso solo por debajo de 320, la tarjeta al tocarla; el dato
+  llega de la API a la caché, y uno con una forma desconocida no rompe la sincronización.
+- ✅ **Emulador** (2026-12-16), con el backend local: seis archivos subidos y analizados por el worker. Un FLAC
+  y un 320 auténticos dicen «Suena a FLAC» y «Suena a 320»; un 320 y un FLAC hechos de un 128, «…, pero suena a
+  128 · ⚠ no llega a 320», en rojo; en la tarjeta, un 96 kHz hecho de un CD dice «96 kHz, pero no tiene nada
+  más de lo que cabe en 44,1», y un WAV de 24 bits rellenado, «24, pero usa 16».
+- **Manual**: en el móvil, una descarga de Soulseek que se sepa falsa, y ver la frase al analizarse.
 
 ## M10 — Tiempo real
 

@@ -221,8 +221,41 @@ class RepositoriesTest {
         assertEquals(Outcome.Success(Unit), library.refresh())
         assertEquals(AnalysisStatus.Analyzed, library.tracks(TrackFilter()).first().single().status)
 
-        intercept = { json("""[{"hash":"y","added_at":"not a date","analysis_status":"quantum"}]""") }
+        intercept = { json("""[{"hash":"y","added_at":"not a date","analysis_status":"quantum","quality":"odd"}]""") }
+        // A quality in a shape this app doesn't know is no quality, and nothing else is lost.
         assertEquals(Outcome.Success(Unit), library.refresh())
-        assertEquals(AnalysisStatus.Pending, library.tracks(TrackFilter()).first().single().status)
+        val odd = library.tracks(TrackFilter()).first().single()
+        assertEquals(AnalysisStatus.Pending, odd.status)
+        assertEquals(null, odd.quality)
+    }
+
+    @Test
+    fun keepsWhatTheSoundIsWorth() = runBlocking {
+        intercept = {
+            json(
+                """[{"hash":"x","added_at":"2026-12-01T10:00:00Z","bpm":120.0,"bitrate":320,
+                    "quality":{"sounds_like":{"kind":"lossy","codec":"mp3","kbps":128},
+                    "claims":{"kind":"lossless"},"cutoff_hz":16812,"sample_rate":96000,
+                    "real_sample_rate":44100,"bits":24,"real_bits":16,"fake_stereo":true,
+                    "clipped":37,"reaches_320":false,"something_new":1}}]""",
+            ).takeIf { _ -> it.url.queryParameter("offset") == "0" }
+        }
+        assertEquals(Outcome.Success(Unit), library.refresh())
+        val quality = library.tracks(TrackFilter()).first().single().quality
+        assertEquals(
+            SoundQuality(
+                soundsLike = Sound.Lossy("mp3", 128),
+                claims = Sound.Lossless,
+                cutoffHz = 16_812,
+                sampleRate = 96_000,
+                realSampleRate = 44_100,
+                bits = 24,
+                realBits = 16,
+                fakeStereo = true,
+                clipped = 37,
+                reaches320 = false,
+            ),
+            quality,
+        )
     }
 }

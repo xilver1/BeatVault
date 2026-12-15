@@ -28,6 +28,22 @@ class MarksTest {
     }
 
     @Test
+    fun twoDownbeatsSayTheTempo() {
+        // The analysis says 128, and it is 128.05: after 180 bars, some 130 ms too late.
+        val grid = Grid(128.0, 500.0)
+        val real = Grid(128.05, 500.0)
+        val later = real.timeOf(180 * 4)
+        assertEquals(real, grid.withDownbeatAlsoAt(later))
+        assertEquals("from the end to the start", Grid(128.05, later), Grid(128.0, later).withDownbeatAlsoAt(500.0))
+
+        // Finer than two decimals, or it would be off again at the end.
+        val fine = Grid(174.0037, 500.0)
+        assertEquals(fine.bpm, Grid(174.0, 500.0).withDownbeatAlsoAt(fine.timeOf(1_000)).bpm, 1e-9)
+
+        assertEquals("the same one, moved", Grid(128.0, 530.0), grid.withDownbeatAlsoAt(530.0))
+    }
+
+    @Test
     fun eachPhonesChangesSurviveTheOthers() {
         fun cue(slot: Int, at: Int) = Cue(slot, at.toDouble())
         val base = Marks(Grid(120.0, 0.0), listOf(cue(1, 10), cue(2, 20), cue(3, 30)))

@@ -1,7 +1,12 @@
 package com.beatvault.core.library
 
 import com.beatvault.core.network.PlaylistDto
+import com.beatvault.core.network.QualityDto
+import com.beatvault.core.network.SoundDto
 import com.beatvault.core.network.TrackDto
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import java.text.Normalizer
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -39,7 +44,40 @@ internal fun TrackDto.toEntity() = TrackEntity(
         // A server without the field, or with a state this app doesn't know yet.
         else -> if (bpm != null) AnalysisStatus.Analyzed else AnalysisStatus.Pending
     },
+    quality = quality?.takeIf { it !is JsonNull }?.toString(),
 )
+
+private val qualityJson = Json { ignoreUnknownKeys = true }
+
+/** A quality the cache can't read (a newer shape, say) is no quality, not a failure. */
+internal fun qualityOf(json: String?): SoundQuality? = json?.let {
+    try {
+        qualityJson.decodeFromString(QualityDto.serializer(), it).toModel()
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
+internal fun QualityDto.toModel() = SoundQuality(
+    soundsLike = soundsLike.toModel(),
+    claims = claims.toModel(),
+    cutoffHz = cutoffHz,
+    sampleRate = sampleRate,
+    realSampleRate = realSampleRate,
+    bits = bits,
+    realBits = realBits,
+    fakeStereo = fakeStereo,
+    clipped = clipped,
+    reaches320 = reaches320,
+)
+
+private fun SoundDto.toModel(): Sound = when {
+    kind == "lossless" -> Sound.Lossless
+    kind == "lossy" && kbps != null -> Sound.Lossy(codec ?: "lossy", kbps)
+    else -> Sound.Unknown
+}
 
 internal fun PlaylistDto.toEntity() = PlaylistEntity(id, name, trackCount, epochMillis(createdAt))
 
@@ -53,6 +91,7 @@ internal fun TrackEntity.toModel() = Track(
     sizeBytes = sizeBytes,
     format = format,
     status = status,
+    quality = qualityOf(quality),
 )
 
 internal fun PlaylistEntity.toModel() = Playlist(id, name, trackCount)
