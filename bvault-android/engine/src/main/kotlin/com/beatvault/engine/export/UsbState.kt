@@ -19,9 +19,45 @@ data class UsbState(
     val tracks: Map<String, UsbTrack> = emptyMap(),
     val playlists: List<UsbPlaylist> = emptyList(),
     val files: Map<String, FileRecord> = emptyMap(),
+    /** Tracks another program put on the stick, kept as they are. Playlists name them [KeptTrack.member]. */
+    val kept: List<KeptTrack> = emptyList(),
 ) {
     companion object {
-        const val FORMAT = 1
+        /** 2: [kept]. An app that knows only 1 would drop those tracks, so it must not write here. */
+        const val FORMAT = 2
+    }
+}
+
+/**
+ * A track another program (rekordbox) put on the stick. BeatVault never copies,
+ * rewrites nor deletes its files, and writes its row in `export.pdb` again as it
+ * was (design §10.3.2).
+ */
+@Serializable
+data class KeptTrack(
+    /** Its id on the stick, which it keeps. */
+    val id: Int,
+    /** Its audio, e.g. `Contents/Artist/Album/01 Title.mp3`. */
+    val path: String,
+    val title: String,
+    val artist: String = "",
+    /** Its analysis, e.g. `PIONEER/USBANLZ/P040/0001C81A/ANLZ0000.DAT`. */
+    @SerialName("analyze_path") val analyzePath: String = "",
+    val artwork: String = "",
+) {
+    /** How playlists name it among their hashes. */
+    val member: String get() = memberOf(id)
+
+    /** Its analysis files: the `.DAT` and, beside it, the `.EXT` and `.2EX` newer players read. */
+    val analysisFiles: List<String>
+        get() = analyzePath.takeIf { it.isNotEmpty() }?.substringBeforeLast('.')?.let { stem ->
+            listOf("DAT", "EXT", "2EX").map { "$stem.$it" }
+        }.orEmpty()
+
+    companion object {
+        private const val PREFIX = "kept:"
+        fun memberOf(id: Int) = "$PREFIX$id"
+        fun idOf(member: String): Int? = member.removePrefix(PREFIX).takeIf { member.startsWith(PREFIX) }?.toIntOrNull()
     }
 }
 
@@ -65,7 +101,7 @@ object UsbStateCodec {
         val format = json.parseToJsonElement(text).jsonObject["format"]?.jsonPrimitive?.int
         when {
             format == null -> Decoded.Corrupt
-            format != UsbState.FORMAT -> Decoded.UnsupportedFormat(format)
+            format !in 1..UsbState.FORMAT -> Decoded.UnsupportedFormat(format)
             else -> Decoded.Ok(json.decodeFromString(UsbState.serializer(), text))
         }
     } catch (_: SerializationException) {

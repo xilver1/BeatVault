@@ -49,6 +49,9 @@ object UsbLayout {
 
     fun isPlayable(path: String): Boolean = path.substringAfterLast('.').lowercase() in PLAYABLE
 
+    /** Where the server puts the analysis of track [id]; its `.EXT` and `.2EX` go beside it. */
+    fun analysisOf(id: Int): String = "${ANLZ}P%03d/%08X/ANLZ0000.DAT".format((id / 256) % 1000, id)
+
     /** Of an analysis file, which is in a folder named after it. */
     fun trackIdOf(anlzPath: String): Int? = anlzPath.substringBeforeLast('/').substringAfterLast('/').toIntOrNull(16)
 

@@ -24,9 +24,13 @@ object UsbMerger {
         val additions: List<ServerPlaylist> = emptyList(),
         /** Current server content of the stick's playlists, by source id (needed for Update and diffs). */
         val serverPlaylists: Map<String, ServerPlaylist> = emptyMap(),
+        /** Playlists on the stick edited by hand, by name there: their new members, hashes or [KeptTrack.member]s. */
+        val edits: Map<String, List<String>> = emptyMap(),
+        /** New playlists made by hand, name to members, in the order they were made. */
+        val created: Map<String, List<String>> = emptyMap(),
     )
 
-    enum class ChangeKind { Added, Updated, Kept, Removed }
+    enum class ChangeKind { Added, Updated, Edited, Kept, Removed }
 
     data class PlaylistChange(
         val name: String,
@@ -51,6 +55,8 @@ object UsbMerger {
     data class Result(
         val playlists: List<ExportPlaylist>,
         val trackIds: Map<String, Int>,
+        /** Every track another program put there stays, in a playlist or not. */
+        val keep: List<KeptTrack>,
         val changes: List<PlaylistChange>,
         val warnings: List<Warning>,
     )
@@ -90,6 +96,16 @@ object UsbMerger {
             else input.actions[pl.name] ?: Action.Keep
             pl.sourceId?.let { handledSources += it }
 
+            val edited = input.edits[pl.name]
+            if (edited != null && requested != Action.Remove) {
+                // Still the server's, if it was: it can be made equal to it again.
+                val next = edited.distinct().filter { member -> KeptTrack.idOf(member)?.let { id -> current?.kept.orEmpty().any { it.id == id } } ?: true }
+                val d = delta(pl.hashes, next)
+                out += ExportPlaylist(pl.name, next, pl.sourceId)
+                changes += PlaylistChange(pl.name, ChangeKind.Edited, added = d.added, removed = d.removed)
+                continue
+            }
+
             when (requested) {
                 Action.Remove -> changes += PlaylistChange(pl.name, ChangeKind.Removed, removed = pl.hashes.distinct().size)
                 Action.Update -> if (onServer == null) {
@@ -127,9 +143,17 @@ object UsbMerger {
             )
         }
 
+        val keptIds = current?.kept.orEmpty().mapTo(HashSet()) { it.id }
+        for ((wanted, members) in input.created) {
+            val name = uniqueName(wanted.trim(), out.map { it.name }.toSet())
+            val hashes = members.distinct().filter { member -> KeptTrack.idOf(member)?.let { it in keptIds } ?: true }
+            out += ExportPlaylist(name, hashes, null)
+            changes += PlaylistChange(name, ChangeKind.Added, added = hashes.size, renamedFrom = wanted.takeIf { it != name })
+        }
+
         if (out.isEmpty() || out.all { it.hashes.isEmpty() }) return Outcome.Failed(Error.NothingToExport)
 
-        return Outcome.Ok(Result(out, assignIds(current, out), changes, warnings))
+        return Outcome.Ok(Result(out, assignIds(current, out), current?.kept.orEmpty(), changes, warnings))
     }
 
     /**
@@ -139,11 +163,19 @@ object UsbMerger {
      */
     private fun assignIds(current: UsbState?, playlists: List<ExportPlaylist>): Map<String, Int> {
         val existing = current?.tracks.orEmpty()
-        var next = (existing.values.maxOfOrNull { it.id } ?: 0) + 1
+        val kept = current?.kept.orEmpty()
+        var next = (existing.values.map { it.id } + kept.map { it.id }).maxOrNull().let { (it ?: 0) + 1 }
         val needed = playlists.flatMap { it.hashes }.toSortedSet()
         val ids = LinkedHashMap<String, Int>()
+        // Every kept track, so that the server gives none of ours its id.
+        for (track in kept) ids[track.member] = track.id
         for (hash in needed) existing[hash]?.let { ids[hash] = it.id }
-        for (hash in needed) if (hash !in ids) ids[hash] = next++
+        // Another program names its analyses its own way, which could be ours for some id.
+        val taken = kept.flatMapTo(HashSet()) { it.analysisFiles }
+        for (hash in needed) if (hash !in ids) {
+            while (UsbLayout.analysisOf(next) in taken) next++
+            ids[hash] = next++
+        }
         return ids
     }
 

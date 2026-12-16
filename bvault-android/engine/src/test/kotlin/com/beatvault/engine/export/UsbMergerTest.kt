@@ -149,6 +149,48 @@ class UsbMergerTest {
         assertEquals(listOf(h(1), h(2)), r.hashesOf("X"))
     }
 
+    /** Milestone M24: a stick rekordbox wrote, with a track of ours added later. */
+    private val theirs = KeptTrack(4, "Contents/Artist/a.mp3", "Theirs", analyzePath = "PIONEER/USBANLZ/P000/00000006/ANLZ0000.DAT")
+    private val mixed = state(emptyList()).copy(
+        tracks = mapOf(h(1) to UsbTrack(1, "Contents/${h(1)}.mp3")),
+        playlists = listOf(UsbPlaylist(null, "Rekordbox", listOf(theirs.member, h(1)))),
+        kept = listOf(theirs),
+    )
+
+    @Test
+    fun anyPlaylistCanBeEditedByHand() {
+        val r = ok(Input(OWNER, mixed, edits = mapOf("Rekordbox" to listOf(h(2), theirs.member, h(2), "kept:99"))))
+        assertEquals(listOf(h(2), theirs.member), r.hashesOf("Rekordbox"))
+        assertEquals(ChangeKind.Edited, r.change("Rekordbox").kind)
+        assertEquals(1 to 1, r.change("Rekordbox").let { it.added to it.removed })
+        // Even out of every playlist, what rekordbox put there stays.
+        val emptied = ok(Input(OWNER, mixed, edits = mapOf("Rekordbox" to listOf(h(1)))))
+        assertEquals(listOf(theirs), emptied.keep)
+        assertEquals(4, emptied.trackIds[theirs.member])
+    }
+
+    @Test
+    fun removingWinsOverEditing() {
+        val r = UsbMerger.merge(Input(OWNER, mixed, actions = mapOf("Rekordbox" to Action.Remove), edits = mapOf("Rekordbox" to listOf(h(1)))))
+        assertEquals(UsbMerger.Outcome.Failed(UsbMerger.Error.NothingToExport), r)
+    }
+
+    @Test
+    fun newPlaylistsMixBothAndTakeNoTakenName() {
+        val r = ok(Input(OWNER, mixed, created = linkedMapOf("Rekordbox" to listOf(theirs.member, h(3)))))
+        assertEquals(listOf("Rekordbox", "Rekordbox (2)"), r.names())
+        assertEquals(listOf(theirs.member, h(3)), r.hashesOf("Rekordbox (2)"))
+        assertNull(r.playlists.last().sourceId)
+        assertEquals(ChangeKind.Added, r.change("Rekordbox (2)").kind)
+    }
+
+    @Test
+    fun newIdsSkipThoseAndTheAnalysisFoldersOfAnotherProgram() {
+        // Ids 1 and 4 are taken; 5 is free; 6 would land in rekordbox's analysis folder.
+        val r = ok(Input(OWNER, mixed, edits = mapOf("Rekordbox" to listOf(h(1), h(2), h(3)))))
+        assertEquals(mapOf(theirs.member to 4, h(1) to 1, h(2) to 5, h(3) to 7), r.trackIds)
+    }
+
     @Test
     fun foreignStickIsRefused() {
         val foreign = state(listOf(a), userId = "someone-else")

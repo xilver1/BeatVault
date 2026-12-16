@@ -20,14 +20,14 @@ class UsbStateCodecTest {
     @Test
     fun usesDocumentedFieldNames() {
         val text = UsbStateCodec.encode(sample)
-        for (key in listOf("\"format\": 1", "\"user_id\"", "\"exported_at\"", "\"app_version\"", "\"source_id\"", "\"synced_at\"")) {
+        for (key in listOf("\"format\": 2", "\"user_id\"", "\"exported_at\"", "\"app_version\"", "\"source_id\"", "\"synced_at\"")) {
             assert(key in text) { "missing $key in\n$text" }
         }
     }
 
     @Test
     fun newerFormatIsReportedNotParsed() =
-        assertEquals(UsbStateCodec.Decoded.UnsupportedFormat(2), UsbStateCodec.decode("""{"format":2,"whatever":true}"""))
+        assertEquals(UsbStateCodec.Decoded.UnsupportedFormat(3), UsbStateCodec.decode("""{"format":3,"whatever":true}"""))
 
     @Test
     fun garbageIsCorrupt() {

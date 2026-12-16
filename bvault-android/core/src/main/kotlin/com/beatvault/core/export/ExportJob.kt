@@ -1,5 +1,6 @@
 package com.beatvault.core.export
 
+import com.beatvault.engine.export.KeptTrack
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -20,6 +21,8 @@ data class ExportJob(
     val overwriteChangedOutside: Boolean = false,
     /** Delete the tracks that no playlist uses any more. */
     val removeOrphans: Boolean = false,
+    /** Another program's tracks on the stick, which stay whatever the playlists say. */
+    val kept: List<KeptTrack> = emptyList(),
 )
 
 @Serializable

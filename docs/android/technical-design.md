@@ -561,6 +561,11 @@ queda con A y B. Las operaciones posibles sobre un USB son:
 | **Actualizar** playlist ya presente | Su contenido en el USB pasa a ser el actual del servidor (pistas añadidas y quitadas) |
 | **Mantener** (por defecto) | Se queda exactamente como estaba en el USB, aunque haya cambiado en el servidor |
 | **Quitar** playlist | Deja de aparecer en el CDJ; su audio solo se borra si se marcan los huérfanos |
+| **Editar** playlist (M24) | Cualquiera del USB, la haya hecho BeatVault o rekordbox: quitar pistas, cambiarlas de orden, añadir de la biblioteca o de las que ya hay en el USB |
+| **Nueva** playlist (M24) | Hecha a mano en la app, mezclando pistas de la biblioteca y del USB |
+
+Una playlist editada sigue ligada a la del servidor, si lo estaba: "Actualizar" la deja otra vez igual que
+la del servidor y descarta la edición.
 
 Una misma pista en varias playlists ocupa espacio **una sola vez** (`Contents/{hash}`).
 
@@ -635,11 +640,35 @@ así la próxima vez se sabe qué hay en el USB sin tener que parsear nada.
   siguiente export. La parte que no se puede adoptar se trata como contenido ajeno (siguiente
   punto).
 - **USB con contenido ajeno** (un export de rekordbox, o pistas que no están en la biblioteca
-  del usuario): en v1 **no se fusiona**. Se muestra qué hay y se ofrece "Sustituir" (con un
-  aviso explícito) o "Cancelar". Conservar contenido de rekordbox exigiría importar sus filas y
-  sus ANLZ tal cual; queda para una fase posterior (§17, A8).
+  del usuario): desde M24 **se conserva** (§10.3.2). Solo se rechaza un `export.pdb` que el
+  servidor no sabe leer.
 - **CDJ y la carpeta `BVAULT/`:** los reproductores Pioneer ignoran las carpetas desconocidas
   en la raíz. Hay que verificarlo en un CDJ real en la fase de pruebas (§16).
+
+### 10.3.2 Pistas conservadas (M24)
+
+Las pistas que puso otro programa se quedan como están y se pueden usar en cualquier playlist:
+
+- **En `state.json`** (`format: 2`): `kept: [{id, path, title, artist, analyze_path, artwork}]`. Las
+  playlists las nombran `kept:<id>` entre sus hashes. Una app que solo conoce el formato 1 ve un USB "de
+  una versión más nueva" y no lo toca, porque perdería esas pistas.
+- **Se adoptan** al leer un USB sin `state.json`: `/exports/inspect` devuelve además la ruta del análisis,
+  la portada y el artista de cada pista, y las que no son del usuario pasan a `kept`.
+- **Al exportar**, la app envía `keep: [ids]` y el `export.pdb` actual del USB en base64 (`stick_pdb`). El
+  servidor lee de él las filas enteras (`bvault_core::read_kept`) y las vuelve a escribir **byte a byte**,
+  cambiando solo los ids de artista, álbum, género, sello, tono y portada, que se renumeran al juntarlas con
+  las nuestras. Su audio, sus ANLZ y su portada no se copian ni se tocan; tampoco entran en el manifest.
+  `exportLibrary.db` también las lleva, con su análisis y su portada.
+- **Su perfil se queda**: con pistas que conservar, el export no trae `DEVSETTING.DAT` ni `djprofile.nxs`
+  (nombre del DJ y ajustes del reproductor).
+- **Nunca se borran**: la limpieza de huérfanos se salta sus ficheros, aunque su nombre parezca nuestro
+  (rekordbox también usa `USBANLZ/P{nnn}/{8 hex}/`). Siguen en el USB aunque no estén en ninguna playlist.
+- **Ids**: conservan el suyo. Los nuevos empiezan después de todos, y se salta cualquier id cuya carpeta de
+  análisis ya use una pista conservada.
+- **Límites**: las carpetas de playlists de rekordbox se aplanan (sus playlists quedan sueltas), y dos
+  playlists con el mismo nombre en carpetas distintas pasan a "Nombre" y "Nombre (2)". `exportExt.pdb`
+  (etiquetas de rekordbox) se deja como estaba: los ids que usa no cambian, y los CDJ-2000 y XDJ-700 no lo
+  leen.
 
 ### 10.3.1 Fusión: cómo se calcula el contenido final
 
@@ -1277,7 +1306,7 @@ Cada una tiene un valor por defecto. Si no se dice lo contrario, se aplica ese.
 | A5 | Tamaño de la caché de streaming por defecto | **1 GB** |
 | A6 | ¿Descargas visibles en la galería de música (MediaStore) o privadas? | **MediaStore** (`Music/BeatVault`) |
 | A7 | Idioma de la app | **Español** de base, con todos los textos en `strings.xml` (preparado para inglés) |
-| A8 | ¿Conservar en el USB contenido que no es de BeatVault (un export de rekordbox, pistas de otra persona)? | **No en v1**: se ofrece sustituir o cancelar. Fusionarlo requiere importar filas del PDB y sus ANLZ tal cual; se valorará después. |
+| A8 | ¿Conservar en el USB contenido que no es de BeatVault (un export de rekordbox, pistas de otra persona)? | **Sí, desde M24** (2026-12-16, a petición del usuario): sus filas del PDB se copian tal cual y sus ANLZ no se tocan; cualquier playlist se puede editar (§10.3.2). |
 | A9 | ¿Ofrecer también un `rekordbox.xml` para llevar los cue points a la colección del PC? | **No de momento**: basta con el USB. Necesita además los audios en el PC. |
 
 ---

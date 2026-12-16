@@ -85,8 +85,10 @@ object ExportPlanner {
         val wanted = manifest.entries.mapTo(HashSet()) { it.usbPath }
         val temps = listing.filterKeys { it.endsWith(UsbLayout.TMP_SUFFIX) }
             .map { (path, f) -> Step(path, Kind.Delete, Reason.LeftoverTemp, f.size) }
+        // Another program's names can look like ours: rekordbox's analyses do.
+        val kept = state?.kept.orEmpty().flatMapTo(HashSet()) { it.analysisFiles + it.path }
         val orphanFiles = listing.filter { (path, _) ->
-            path !in wanted && !path.endsWith(UsbLayout.TMP_SUFFIX) && UsbLayout.isManagedForCleanup(path)
+            path !in wanted && path !in kept && !path.endsWith(UsbLayout.TMP_SUFFIX) && UsbLayout.isManagedForCleanup(path)
         }
         val orphanSteps = if (options.removeOrphans) {
             orphanFiles.map { (path, f) -> Step(path, Kind.Delete, Reason.Orphan, f.size) }.sortedBy { it.path }

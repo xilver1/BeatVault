@@ -16,6 +16,7 @@ import com.beatvault.engine.export.ExportPlanner.Kind
 import com.beatvault.engine.export.ExportSource
 import com.beatvault.engine.export.FileRecord
 import com.beatvault.engine.export.FileRefusedException
+import com.beatvault.engine.export.KeptTrack
 import com.beatvault.engine.export.Manifest
 import com.beatvault.engine.export.Source
 import com.beatvault.engine.export.UsbContent
@@ -46,6 +47,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.time.Instant
+import java.util.Base64
 
 /** Exporting to a stick, for the screens. Everything here that fails throws [ExportStopped]. */
 interface Exports {
@@ -85,18 +87,24 @@ class UsbExports(
     private val copying = Mutex()
 
     override suspend fun contentsOf(usb: String): UsbContents = onUsb(usb) { stick ->
-        val playlists = libraryOn(stick)?.playlists.orEmpty()
+        val library = libraryOn(stick)
+        val playlists = library?.playlists.orEmpty()
         val onServer = serverPlaylists(playlists.mapNotNull { it.sourceId })
         UsbContents(
             playlists = playlists.map { playlist ->
                 val names = playlists.mapNotNullTo(HashSet()) { other -> other.name.takeIf { other !== playlist } }
-                UsbPlaylistInfo(playlist.name, playlist.hashes.size, playlist.sourceId, compare(playlist, onServer[playlist.sourceId], names))
+                UsbPlaylistInfo(
+                    playlist.name, playlist.hashes.size, playlist.sourceId, compare(playlist, onServer[playlist.sourceId], names),
+                    members = playlist.hashes,
+                )
             },
             freeBytes = stick.freeBytes(),
+            kept = library?.kept.orEmpty(),
         )
     }
 
     private fun compare(playlist: UsbPlaylist, server: UsbMerger.ServerPlaylist?, otherNames: Set<String>): ServerCopy {
+        if (playlist.sourceId == null) return ServerCopy.None
         if (server == null) return ServerCopy.Gone
         val delta = UsbMerger.delta(playlist.hashes, server.hashes)
         val newName = UsbMerger.uniqueName(server.name, otherNames).takeIf { it != playlist.name }
@@ -127,6 +135,8 @@ class UsbExports(
             actions = choice.update.associateWith { Action.Update } + choice.remove.associateWith { Action.Remove },
             additions = choice.add.mapNotNull(fromServer::get),
             serverPlaylists = fromServer,
+            edits = choice.edits,
+            created = choice.created,
         )
         val merged = when (val outcome = UsbMerger.merge(input)) {
             is UsbMerger.Outcome.Ok -> outcome.result
@@ -138,8 +148,8 @@ class UsbExports(
             val known = current?.playlists.orEmpty().find { it.name == playlist.name }
             JobPlaylist(playlist.name, playlist.hashes, playlist.sourceId, known?.syncedAt.takeIf { playlist.sourceId !in fromServer })
         }
-        val (id, export) = build(playlists, merged.trackIds, onProgress)
-        val job = ExportJob(owner.server, owner.userId, usb, id, playlists, export.trackIds)
+        val (id, export) = build(stick, playlists, merged.trackIds, merged.keep, onProgress)
+        val job = ExportJob(owner.server, owner.userId, usb, id, playlists, export.trackIds, kept = merged.keep)
 
         val plan = plan(stick, checkNotNull(export.manifest), stick.list(), current, job)
         val audio = plan.steps.filter { it.entry?.source is Source.Raw }
@@ -236,7 +246,7 @@ class UsbExports(
         // Looked at again: since it was confirmed, the stick may have been anywhere.
         val previous = libraryOn(stick)
 
-        val (id, export) = ready(job.exportId) ?: build(job.playlists, job.trackIds)
+        val (id, export) = ready(job.exportId) ?: build(stick, job.playlists, job.trackIds, job.kept)
         if (id != job.exportId) {
             job = job.copy(exportId = id)
             jobs.save(job)
@@ -270,6 +280,7 @@ class UsbExports(
 
     private fun describe(job: ExportJob, manifest: Manifest, trackIds: Map<String, Int>, files: Map<String, FileRecord>): UsbState {
         val now = Instant.now().toString()
+        val kept = job.kept.mapTo(HashSet()) { it.member }
         return UsbState(
             server = job.server,
             userId = job.userId,
@@ -280,9 +291,10 @@ class UsbExports(
                 trackIds[hash]?.let { hash to UsbTrack(it, entry.usbPath) }
             }.toMap(),
             playlists = job.playlists.map { playlist ->
-                UsbPlaylist(playlist.sourceId, playlist.name, playlist.hashes.filter { it in trackIds }, playlist.syncedAt ?: now)
+                UsbPlaylist(playlist.sourceId, playlist.name, playlist.hashes.filter { it in trackIds || it in kept }, playlist.syncedAt ?: now)
             },
             files = files,
+            kept = job.kept,
         )
     }
 
@@ -304,8 +316,8 @@ class UsbExports(
                     // Not a readable database. With a state next to it, it is ours and got damaged.
                     found == null -> state ?: stop(ExportProblem.ForeignLibrary)
                     state != null && state.mentionsAll(found) -> state
-                    found.tracks.all { it.hash != null } -> adopt(found, owner)
-                    else -> stop(ExportProblem.ForeignLibrary)
+                    // Ours without a state, rekordbox's, or both: what isn't ours is kept.
+                    else -> adopt(found, owner)
                 }
             }
         }
@@ -320,21 +332,36 @@ class UsbExports(
     }
 
     private fun UsbState.mentionsAll(found: InspectionDto): Boolean {
-        val known = tracks.values.mapTo(HashSet()) { it.id to it.path }
+        val known = tracks.values.mapTo(HashSet()) { it.id to it.path } + kept.map { it.id to it.path }
         return found.tracks.all { (it.id to it.path.removePrefix("/")) in known }
     }
 
-    /** An export of ours without a state, like those of the command line. */
+    /**
+     * A stick with no state of ours: an export of the command line, one of rekordbox,
+     * or rekordbox's with ours added. Tracks that aren't the user's are kept as they are.
+     */
     private suspend fun adopt(found: InspectionDto, owner: UsbMerger.Owner): UsbState {
         val onServer = call { playlists() }.associate { it.name to it.id }
-        val hashes = found.tracks.associate { it.id to checkNotNull(it.hash) }
+        val (ours, theirs) = found.tracks.partition { it.hash != null }
+        val kept = theirs.map {
+            KeptTrack(it.id, it.path.removePrefix("/"), it.title, it.artist, it.analyzePath.removePrefix("/"), it.artwork.removePrefix("/"))
+        }
+        val members = ours.associate { it.id to checkNotNull(it.hash) } + kept.associate { it.id to it.member }
+        // rekordbox lets two playlists in different folders share a name; here they can't.
+        val names = HashSet<String>()
         return UsbState(
             server = owner.server,
             userId = owner.userId,
             exportedAt = Instant.EPOCH.toString(),
             appVersion = appVersion,
-            tracks = found.tracks.associate { checkNotNull(it.hash) to UsbTrack(it.id, it.path.removePrefix("/")) },
-            playlists = found.playlists.map { UsbPlaylist(onServer[it.name], it.name, it.trackIds.mapNotNull(hashes::get)) },
+            tracks = ours.associate { checkNotNull(it.hash) to UsbTrack(it.id, it.path.removePrefix("/")) },
+            playlists = found.playlists.map { playlist ->
+                val name = UsbMerger.uniqueName(playlist.name, names).also { names += it }
+                // Only those of ours keep track of the server's.
+                val sourceId = onServer[playlist.name]?.takeIf { playlist.trackIds.all { members[it]?.let(KeptTrack::idOf) == null } }
+                UsbPlaylist(sourceId, name, playlist.trackIds.mapNotNull(members::get).distinct())
+            },
+            kept = kept,
         )
     }
 
@@ -352,13 +379,22 @@ class UsbExports(
     // ---- the server
 
     private suspend fun build(
+        stick: UsbFileSystem,
         playlists: List<JobPlaylist>,
         trackIds: Map<String, Int>,
+        kept: List<KeptTrack>,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Pair<String, ExportStatusDto> {
         // It is the server that puts them on the stick.
         (marks.sync() as? Outcome.Failure)?.let { stop(ExportProblem.Server(it.error)) }
-        val request = CreateExportDto(playlists.map { ExportPlaylistDto(it.name, it.hashes) }, trackIds, background = true)
+        // Their rows come from the stick as it is: one of ours keeps them too.
+        val pdb = kept.takeIf { it.isNotEmpty() }?.let {
+            Base64.getEncoder().encodeToString(stick.read(UsbLayout.EXPORT_PDB) ?: stop(ExportProblem.ForeignLibrary))
+        }
+        val request = CreateExportDto(
+            playlists.map { ExportPlaylistDto(it.name, it.hashes) }, trackIds, background = true,
+            keep = kept.map { it.id }, stickPdb = pdb,
+        )
         // Twice: if the server restarts, it forgets what it was preparing.
         repeat(2) {
             val id = when (val answer = api.call { createExport(request) }) {

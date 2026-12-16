@@ -19,7 +19,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.beatvault.app.FakeLibraryRepository
 import com.beatvault.app.FakePlaylistRepository
+import com.beatvault.app.track
+import com.beatvault.app.ui.export.EditorTags
+import com.beatvault.engine.export.KeptTrack
+import androidx.compose.ui.test.hasTestTag
+
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTextInput
 import com.beatvault.app.export.ExportRunner
 import com.beatvault.app.export.SafUsbAccess
 import com.beatvault.app.export.UsbAccess
@@ -62,6 +70,7 @@ class ExportTest {
             UsbPlaylistInfo("Warm up", 2, "p1", ServerCopy.Changed(added = 5, removed = 1, newName = "Calentar")),
             UsbPlaylistInfo("Vieja", 4, "gone", ServerCopy.Gone),
         )
+        var kept = emptyList<KeptTrack>()
         var preview = Companion.preview
         var problem: ExportProblem? = null
         var gate: CompletableDeferred<Unit>? = null
@@ -70,7 +79,7 @@ class ExportTest {
 
         override suspend fun contentsOf(usb: String): UsbContents {
             problem?.let { throw ExportStopped(it) }
-            return UsbContents(onUsb, freeBytes = 12_000_000_000)
+            return UsbContents(onUsb, freeBytes = 12_000_000_000, kept = kept)
         }
 
         override suspend fun prepare(usb: String, choice: ExportChoice, onProgress: (Int, Int) -> Unit): ExportPreview {
@@ -114,7 +123,7 @@ class ExportTest {
 
     /** The real view model behind the real screen. */
     private fun open(stick: String? = tree("1A2B-3C4D:").toString()): ExportViewModel {
-        val vm = ExportViewModel(exports, runner, FakeUsb(stick), repository)
+        val vm = ExportViewModel(exports, runner, FakeUsb(stick), repository, FakeLibraryRepository(track("aa", "Mía"), track("bb", "Otra mía")))
         compose.setContent {
             BvTheme {
                 val state by vm.state.collectAsState()
@@ -125,6 +134,8 @@ class ExportTest {
                         onRemove = vm::onRemove, onUpdateAll = vm::onUpdateAll, onPrepare = vm::onPrepare,
                         onBackToChoosing = vm::onBackToChoosing, onConfirm = vm::onConfirm,
                         onResume = vm::onResume, onFinish = vm::onFinish,
+                        onEdit = vm::onEdit, onEditNew = vm::onEditNew, onEditing = vm::onEditing,
+                        onEditDone = vm::onEditDone, onEditCancel = vm::onEditCancel, onDropNew = vm::onDropNew,
                     ),
                 )
             }
@@ -146,6 +157,47 @@ class ExportTest {
         compose.onNodeWithContentDescription("Revisar $changes cambio" + if (changes > 1) "s" else "").performClick()
     private fun SemanticsNodeInteraction.performScrollToIfNeeded() = apply {
         runCatching { performScrollTo() }
+    }
+
+    /** In the editor, which is over the screen and has a list of its own. */
+    private fun inEditor(what: SemanticsMatcher): SemanticsNodeInteraction {
+        runCatching { compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(what) }
+        return compose.onNode(what)
+    }
+
+    /** Milestone M24: whoever made it, a playlist on the stick can be edited. */
+    @Test
+    fun anyPlaylistOnTheStickCanBeEdited() {
+        exports.kept = listOf(KeptTrack(1, "Contents/a.mp3", "De rekordbox A"), KeptTrack(2, "Contents/b.mp3", "De rekordbox B"))
+        exports.onUsb = listOf(UsbPlaylistInfo("Rekordbox", 2, null, ServerCopy.None, listOf("kept:1", "kept:2")))
+        open()
+        shows("2 pistas · no viene de BeatVault")
+        chip("Editar Rekordbox")
+        inEditor(hasContentDescription("Bajar De rekordbox A")).performClick()
+        inEditor(hasContentDescription("Quitar De rekordbox A")).performClick()
+        inEditor(hasContentDescription("Añadir Mía")).performClick()
+        compose.onNodeWithText("Listo").performClick()
+        shows("2 pistas · editada a mano")
+        review(1)
+        assertEquals(ExportChoice(edits = mapOf("Rekordbox" to listOf("kept:2", "aa"))), exports.asked)
+    }
+
+    @Test
+    fun aNewPlaylistMixesBothAndNeedsItsOwnName() {
+        exports.kept = listOf(KeptTrack(1, "Contents/a.mp3", "De rekordbox A"))
+        exports.onUsb = listOf(UsbPlaylistInfo("Rekordbox", 1, null, ServerCopy.None, listOf("kept:1")))
+        open()
+        tap("Nueva playlist en el USB")
+        compose.onNodeWithText("Listo").assertIsNotEnabled()
+        inEditor(hasTestTag(EditorTags.NAME)).performTextInput("Rekordbox")
+        inEditor(hasText("Ya hay una playlist con ese nombre")).assertExists()
+        inEditor(hasTestTag(EditorTags.NAME)).performTextInput(" y mías")
+        inEditor(hasContentDescription("Añadir Otra mía")).performClick()
+        inEditor(hasContentDescription("Añadir De rekordbox A")).performClick()
+        compose.onNodeWithText("Listo").performClick()
+        shows("2 pistas · nueva")
+        review(1)
+        assertEquals(ExportChoice(created = mapOf("Rekordbox y mías" to listOf("bb", "kept:1"))), exports.asked)
     }
 
     @Test
@@ -285,7 +337,7 @@ class ExportTest {
     fun everyReasonNotToUseAStickIsExplained() {
         exports.problem = ExportProblem.ForeignLibrary
         open()
-        shows("no la puso BeatVault")
+        shows("No se entiende la biblioteca")
         exports.problem = ExportProblem.UsbGone
         tap("Reintentar")
         shows("No se encuentra el USB")

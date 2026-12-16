@@ -60,7 +60,8 @@ class UsbExportsTest {
         val requests = mutableListOf<JsonObject>()
         val flac = mutableSetOf<String>()
         var knowsTitles = true
-        var inspection = """{"tracks": [], "playlists": []}"""
+        /** Null: it can't read the database. */
+        var inspection: String? = """{"tracks": [], "playlists": []}"""
         var refuse: (String) -> Boolean = { false }
         private var created = 0
 
@@ -79,7 +80,7 @@ class UsbExportsTest {
                 parts[0] == "playlists" -> json(playlists.getValue(parts[1]).second.joinToString(",", "[", "]") { "\"$it\"" })
                 parts == listOf("tracks", "lookup") -> if (knowsTitles) lookup(body) else MockResponse(404)
                 parts == listOf("exports") -> create(body)
-                parts == listOf("exports", "inspect") -> json(inspection)
+                parts == listOf("exports", "inspect") -> inspection?.let(::json) ?: MockResponse(400, body = """{"error": "not a database"}""")
                 parts[0] != "exports" || parts[1] !in exports -> MockResponse(404)
                 parts.size == 2 && request.method == "DELETE" -> MockResponse(204).also { exports.remove(parts[1]) }
                 parts.size == 2 -> {
@@ -103,7 +104,7 @@ class UsbExportsTest {
             val ids = request.getValue("track_ids").jsonObject.mapValues { it.value.jsonPrimitive.int }
             val wanted = request.getValue("playlists").jsonArray.flatMap { p ->
                 p.jsonObject.getValue("hashes").jsonArray.map { it.jsonPrimitive.content }
-            }.toSet()
+            }.filterNot { it.startsWith("kept:") }.toSet()
             val tracks = (wanted - unavailable).associateWith(ids::getValue)
             if (tracks.isEmpty()) return MockResponse(400, body = """{"error": "no analyzed tracks to export"}""")
             val id = "e${++created}"
@@ -205,7 +206,7 @@ class UsbExportsTest {
         exports.runPending()
         assertTrue("${exports.status.value}", exports.status.value is ExportStatus.Done)
         assertHolds(files)
-        assertEquals(listOf(UsbPlaylistInfo("Warm up", 1, "p1", ServerCopy.Changed(added = 1, removed = 0))), exports.contentsOf(usb).playlists)
+        assertEquals(listOf(UsbPlaylistInfo("Warm up", 1, "p1", ServerCopy.Changed(added = 1, removed = 0), listOf(song(1)))), exports.contentsOf(usb).playlists)
         assertTrue("the server is told it is over", server.exports.isEmpty())
         assertNull(jobs.load())
     }
@@ -396,14 +397,53 @@ class UsbExportsTest {
         assertTrue("${exports.status.value}", exports.status.value is ExportStatus.Done)
     }
 
+    /** Milestone M24: what rekordbox put there stays, and its playlists take ours. */
     @Test
-    fun aLibraryOfSomebodyElseIsNeverTouched() = test {
+    fun aLibraryOfRekordboxIsKeptAsItIs() = test {
+        // Its analysis happens to be where ours of track 2 would go.
+        val theirs = mapOf(
+            UsbLayout.EXPORT_PDB to "from rekordbox",
+            "Contents/Artist/Album/a.mp3" to "their audio",
+            "PIONEER/USBANLZ/P000/00000002/ANLZ0000.DAT" to "their analysis",
+            "PIONEER/USBANLZ/P000/00000002/ANLZ0000.EXT" to "their extended analysis",
+        )
+        for ((path, text) in theirs) stick.folder.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
+        server.inspection = """{"tracks": [{"id": 1, "path": "/Contents/Artist/Album/a.mp3", "title": "A", "hash": null,
+            "analyze_path": "/PIONEER/USBANLZ/P000/00000002/ANLZ0000.DAT"}],
+            "playlists": [{"id": 1, "name": "Rekordbox", "track_ids": [1]}]}"""
+
+        assertEquals(listOf(UsbPlaylistInfo("Rekordbox", 1, null, ServerCopy.None, listOf("kept:1"))), exports.contentsOf(usb).playlists)
+        val preview = exports.prepare(usb, ExportChoice(add = setOf("p1")))
+        exports.confirm(preview.job.copy(removeOrphans = true))
+        exports.runPending()
+        assertEquals(ExportStatus.Done(2, 2), exports.status.value)
+
+        val request = server.requests.last()
+        assertEquals("[1]", request.getValue("keep").toString())
+        assertEquals("from rekordbox", java.util.Base64.getDecoder().decode(request.getValue("stick_pdb").jsonPrimitive.content).decodeToString())
+        val playlists = request.getValue("playlists").jsonArray.associate {
+            it.jsonObject.getValue("name").jsonPrimitive.content to it.jsonObject.getValue("hashes").jsonArray.map { h -> h.jsonPrimitive.content }
+        }
+        assertEquals(mapOf("Rekordbox" to listOf("kept:1"), "Warm up" to listOf(song(1), song(2))), playlists)
+        // Neither its id nor the folder of its analysis go to one of ours.
+        val ids = request.getValue("track_ids").jsonObject.mapValues { it.value.jsonPrimitive.int }
+        assertEquals(1, ids["kept:1"])
+        assertEquals(setOf(3, 4), setOf(ids[song(1)], ids[song(2)]))
+
+        for ((path, text) in theirs - UsbLayout.EXPORT_PDB) assertEquals(path, text, stick.files[path]?.decodeToString())
+        val state = (UsbStateCodec.decode(stick.files.getValue(UsbLayout.STATE).decodeToString()) as UsbStateCodec.Decoded.Ok).state
+        assertEquals(listOf(1), state.kept.map { it.id })
+        assertEquals(listOf("kept:1"), state.playlists.first { it.name == "Rekordbox" }.hashes)
+        assertEquals(listOf("Rekordbox", "Warm up"), exports.contentsOf(usb).playlists.map { it.name })
+    }
+
+    @Test
+    fun aDatabaseNoOneCanReadIsNeverTouched() = test {
         stick.folder.resolve("PIONEER/rekordbox").mkdirs()
-        stick.folder.resolve(UsbLayout.EXPORT_PDB).writeText("from rekordbox")
-        server.inspection = """{"tracks": [{"id": 1, "path": "/Contents/Artist/Album/a.mp3", "title": "A", "hash": null}], "playlists": []}"""
+        stick.folder.resolve(UsbLayout.EXPORT_PDB).writeText("not a database")
+        server.inspection = null
         val before = stick.files.keys
         assertEquals(ExportProblem.ForeignLibrary, problemOf { exports.prepare(usb, ExportChoice(add = setOf("p1"))) })
-        assertEquals(ExportProblem.ForeignLibrary, problemOf { exports.contentsOf(usb).playlists })
         assertEquals(before, stick.files.keys)
         assertTrue(server.requests.isEmpty())
     }
@@ -433,7 +473,7 @@ class UsbExportsTest {
         stick.folder.resolve(UsbLayout.EXPORT_PDB).writeText("from the cli")
         server.inspection = """{"tracks": [{"id": 7, "path": "/Contents/${song(1)}.mp3", "title": "A", "hash": "${song(1)}"}],
             "playlists": [{"id": 1, "name": "Warm up", "track_ids": [7]}]}"""
-        assertEquals(listOf(UsbPlaylistInfo("Warm up", 1, "p1", ServerCopy.Changed(added = 1, removed = 0))), exports.contentsOf(usb).playlists)
+        assertEquals(listOf(UsbPlaylistInfo("Warm up", 1, "p1", ServerCopy.Changed(added = 1, removed = 0), listOf(song(1)))), exports.contentsOf(usb).playlists)
         export("p2")
         assertEquals(7, state().tracks.getValue(song(1)).id)
         assertEquals(listOf("Warm up", "Peak"), state().playlists.map { it.name })

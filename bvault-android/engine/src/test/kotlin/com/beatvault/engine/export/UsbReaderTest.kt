@@ -75,5 +75,5 @@ class UsbReaderTest {
 
     @Test
     fun aNewerAppIsNotSecondGuessed() =
-        assertEquals(UsbContent.NewerApp, read(UsbLayout.STATE to """{"format": 2}""", UsbLayout.EXPORT_PDB to old))
+        assertEquals(UsbContent.NewerApp, read(UsbLayout.STATE to """{"format": 3}""", UsbLayout.EXPORT_PDB to old))
 }

@@ -1,12 +1,20 @@
 package com.beatvault.core.export
 
 import com.beatvault.core.network.AppError
+import com.beatvault.engine.export.KeptTrack
 import com.beatvault.engine.export.UsbMerger
 
-data class UsbContents(val playlists: List<UsbPlaylistInfo>, val freeBytes: Long)
+/** [kept]: the tracks another program put there, which playlists name by [KeptTrack.member]. */
+data class UsbContents(val playlists: List<UsbPlaylistInfo>, val freeBytes: Long, val kept: List<KeptTrack> = emptyList())
 
-/** A playlist on the stick. [sourceId] is the server's, if it is known. */
-data class UsbPlaylistInfo(val name: String, val trackCount: Int, val sourceId: String?, val onServer: ServerCopy)
+/** A playlist on the stick. [sourceId] is the server's, if it is known. [members]: hashes or [KeptTrack.member]s, in order. */
+data class UsbPlaylistInfo(
+    val name: String,
+    val trackCount: Int,
+    val sourceId: String?,
+    val onServer: ServerCopy,
+    val members: List<String> = emptyList(),
+)
 
 /** How the server's playlist compares with the one on the stick. */
 sealed interface ServerCopy {
@@ -15,6 +23,9 @@ sealed interface ServerCopy {
     /** [newName]: what it would be called, if that has changed. */
     data class Changed(val added: Int, val removed: Int, val newName: String? = null) : ServerCopy
     data object Gone : ServerCopy
+
+    /** Another program made it: it never came from the server. */
+    data object None : ServerCopy
 }
 
 /**
@@ -25,8 +36,12 @@ data class ExportChoice(
     val add: Set<String> = emptySet(),
     val update: Set<String> = emptySet(),
     val remove: Set<String> = emptySet(),
+    /** Playlists on the stick edited by hand, by name there: their new members. */
+    val edits: Map<String, List<String>> = emptyMap(),
+    /** New playlists made by hand: name to members. */
+    val created: Map<String, List<String>> = emptyMap(),
 ) {
-    val size get() = add.size + update.size + remove.size
+    val size get() = add.size + update.size + remove.size + edits.size + created.size
 }
 
 /** What the user sees before anything is written. */

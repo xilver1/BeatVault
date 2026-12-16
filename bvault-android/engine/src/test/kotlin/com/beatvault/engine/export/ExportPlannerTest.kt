@@ -186,6 +186,18 @@ class ExportPlannerTest {
         assertEquals(cleaned.freeBytes + 5_002_000, cleaned.freeAfter)
     }
 
+    /** Milestone M24: rekordbox's names can look like ours, and its files are never ours to delete. */
+    @Test
+    fun theFilesOfAnotherProgramAreNeverOrphans() {
+        val theirs = KeptTrack(5, "Contents/${h(5)}.mp3", "Theirs", analyzePath = "PIONEER/USBANLZ/P040/0001C81A/ANLZ0000.DAT")
+        val listing = upToDate + (listOf(theirs.path) + theirs.analysisFiles).associateWith { UsbFile(1_000) }
+        val state = state(emptyList()).copy(kept = listOf(theirs))
+        val p = plan(listing, state = state, options = ExportPlanner.Options(removeOrphans = true))
+        assertTrue(p.orphans.isEmpty())
+        assertTrue(p.of(Kind.Delete).isEmpty())
+        assertTrue("without the state they would look like ours", plan(listing).orphans.isNotEmpty())
+    }
+
     @Test
     fun leftoverTempFilesAreDeletedFirst() {
         val tmp = "Contents/${h(2)}.flac${UsbLayout.TMP_SUFFIX}"

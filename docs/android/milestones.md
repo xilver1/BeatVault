@@ -81,6 +81,8 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | **M19** | 2 | **Cue points y beatgrid**: guardarlos y escribirlos en el USB | M9 | 🟡 Automático hecho; falta abrir un USB en rekordbox |
 | **M20** | 2 | **Cue points y beatgrid**: editor en la app, onda ampliada y vista horizontal | M5, M19 | 🟡 Automático y emulador hechos; falta en tu móvil |
 | M21 | 2 | Traer al servidor los cue points puestos en el CDJ | M19 | ⬜ |
+| **M23** | 3 | **Calidad real del sonido**: a qué suena cada canción | M4 | 🟡 Desplegado; falta en tu móvil |
+| **M24** | 2 | **Editar cualquier USB**, también uno de rekordbox | M9 | 🟡 Probado con tu USB real desde el PC; falta en tu móvil y abrirlo en rekordbox |
 | M10 | 3 | Tiempo real (WebSocket) | M3 | ⬜ |
 | M11 | 3 | Subida reanudable de hasta 2 GB | M10 | 🟡 Solo una primera versión: con la app abierta y hasta 200 MB |
 | **M12a** | 3 | **YouTube**: buscar, pegar o compartir un enlace y descargar | M4 | 🟡 Automático y emulador hechos, con YouTube real y contra el clúster; falta en tu móvil |
@@ -454,6 +456,31 @@ el archivo. Se dice a qué suena, en la escala que ya conoce: 128, 320, FLAC.
 - **Opus convertido** (2026-12-16, a raíz de una descarga de YouTube que decía «Suena a 320»): «Suena peor que
   320», revisión 5. ✅ Rust con un corte sintético y calibrado (§11.2); ✅ Robolectric, la frase y la tarjeta.
 - **Manual**: en el móvil, una descarga de Soulseek que se sepa falsa, y ver la frase al analizarse.
+
+## M24 — Editar cualquier USB
+
+Pedido el 2026-12-16: un USB exportado con rekordbox decía «La música de este USB no la puso BeatVault» y no
+dejaba hacer nada. Ahora se conserva lo que hay y se puede editar cualquier playlist. Diseño en
+`technical-design.md` §10.3.2.
+
+- **Servidor**: `read_kept` lee las filas enteras del `export.pdb`; `POST /exports` acepta `keep` y
+  `stick_pdb`, y las playlists nombran esas pistas `kept:<id>`; `/exports/inspect` da también análisis,
+  portada y artista.
+- **App**: un USB de rekordbox se adopta; `state.json` pasa al formato 2 con `kept`; la limpieza nunca borra
+  sus ficheros; "Editar" en cada playlist del USB (quitar, subir, bajar, añadir) y "Nueva playlist en el USB".
+- ✅ **Rust**: un USB "de otro programa" con artista, álbum, género, sello, tono y portada, reescrito junto a
+  una pista nuestra: mismas filas salvo los ids de enlace, mismos enlaces, playlists en el orden pedido. Un
+  export que mezcla una pista nuestra en una playlist de rekordbox, sin copiar nada suyo; y los rechazos.
+- ✅ **Con el USB real del usuario, en una copia** (solo lectura): sus 14 pistas y 2 playlists salen iguales
+  (mismos ids, rutas, títulos, análisis, enlaces y cadenas).
+- ✅ **En el USB real, con su permiso** (2026-12-16, copia de seguridad antes): el código de la app desde el PC
+  y el servidor local. Se editó su playlist grande (dos cambiadas de orden, una quitada, una nuestra) y se creó
+  una mezclada. Su audio, sus análisis y sus portadas quedaron idénticos byte a byte; sus 14 filas, iguales; el
+  validador, sin errores. Encontró un fallo: se sustituía `djprofile.nxs` (nombre del DJ y ajustes), que ahora
+  se conserva. Después el USB volvió a quedar como estaba.
+- ✅ **JVM**: adoptar un USB de rekordbox, mezclar, conservar sus ficheros aunque su análisis esté donde iría
+  uno nuestro; editar, reordenar, crear, ids que esquivan sus carpetas; el editor en Robolectric.
+- **Manual (pendiente)**: en el móvil, con un USB de rekordbox; luego abrirlo en rekordbox.
 
 ## M10 — Tiempo real
 

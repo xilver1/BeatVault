@@ -84,6 +84,14 @@ class ExportActions(
     val onUpdate: (name: String) -> Unit = {},
     val onRemove: (name: String) -> Unit = {},
     val onUpdateAll: () -> Unit = {},
+    /** Of a playlist on the stick, by its name there. */
+    val onEdit: (name: String) -> Unit = {},
+    /** Of a new one: null for another, or the name of one made already. */
+    val onEditNew: (name: String?) -> Unit = {},
+    val onEditing: (Editing) -> Unit = {},
+    val onEditDone: () -> Unit = {},
+    val onEditCancel: () -> Unit = {},
+    val onDropNew: (name: String) -> Unit = {},
     val onPrepare: () -> Unit = {},
     val onBackToChoosing: () -> Unit = {},
     val onConfirm: (replaceChangedOnPlayer: Boolean, removeOrphans: Boolean) -> Unit = { _, _ -> },
@@ -113,6 +121,12 @@ fun ExportRoute(onBack: () -> Unit, bottomBar: @Composable () -> Unit, viewModel
             onUpdate = viewModel::onUpdate,
             onRemove = viewModel::onRemove,
             onUpdateAll = viewModel::onUpdateAll,
+            onEdit = viewModel::onEdit,
+            onEditNew = viewModel::onEditNew,
+            onEditing = viewModel::onEditing,
+            onEditDone = viewModel::onEditDone,
+            onEditCancel = viewModel::onEditCancel,
+            onDropNew = viewModel::onDropNew,
             onPrepare = viewModel::onPrepare,
             onBackToChoosing = viewModel::onBackToChoosing,
             onConfirm = { replaceChanged, removeOrphans ->
@@ -191,6 +205,9 @@ private fun Problem(problem: ExportProblem, actions: ExportActions, modifier: Mo
 private fun Choosing(state: ExportUiState.Choosing, actions: ExportActions, modifier: Modifier) {
     val context = LocalContext.current
     val enabled = state.preparing == null
+    state.editing?.let { editing ->
+        UsbPlaylistEditor(editing, state.catalog, state.takenNames, actions.onEditing, actions.onEditDone, actions.onEditCancel)
+    }
     LazyColumn(modifier.fillMaxSize(), contentPadding = belowFloating(Showing.Export, button = true)) {
         item {
             SectionTitle(
@@ -204,11 +221,19 @@ private fun Choosing(state: ExportUiState.Choosing, actions: ExportActions, modi
                 playlist, enabled,
                 updating = playlist.name in state.choice.update,
                 removing = playlist.name in state.choice.remove,
+                edited = state.choice.edits[playlist.name],
                 onUpdate = { actions.onUpdate(playlist.name) },
                 onRemove = { actions.onRemove(playlist.name) },
+                onEdit = { actions.onEdit(playlist.name) },
             )
         }
+        items(state.choice.created.entries.toList(), key = { "new:" + it.key }) { (name, members) ->
+            NewPlaylistRow(name, members.size, enabled, onEdit = { actions.onEditNew(name) }, onDrop = { actions.onDropNew(name) })
+        }
         item {
+            Row(Modifier.padding(horizontal = BvTheme.spacing.s)) {
+                TextButton(onClick = { actions.onEditNew(null) }, enabled = enabled) { Text(stringResource(R.string.export_new_playlist)) }
+            }
             Row(Modifier.padding(horizontal = BvTheme.spacing.s)) {
                 if (state.usb.playlists.count { it.onServer is ServerCopy.Changed } > 1) {
                     TextButton(onClick = actions.onUpdateAll, enabled = enabled) { Text(stringResource(R.string.export_update_all)) }
@@ -262,28 +287,50 @@ private fun Note(text: String) = Text(
     modifier = Modifier.padding(horizontal = BvTheme.spacing.l),
 )
 
-/** With neither chip chosen, the playlist stays as it is. */
+/** With no chip chosen, the playlist stays as it is. [edited]: its members once edited by hand. */
 @Composable
 private fun UsbPlaylistRow(
     playlist: UsbPlaylistInfo,
     enabled: Boolean,
     updating: Boolean,
     removing: Boolean,
+    edited: List<String>?,
     onUpdate: () -> Unit,
     onRemove: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s)) {
         Text(playlist.name, style = MaterialTheme.typography.bodyLarge)
+        val count = edited?.size ?: playlist.trackCount
         Text(
-            pluralStringResource(R.plurals.track_count, playlist.trackCount, playlist.trackCount) + " · " + playlist.onServer.text(),
+            pluralStringResource(R.plurals.track_count, count, count) + " · " +
+                if (edited != null) stringResource(R.string.export_edited) else playlist.onServer.text(),
             style = BvTheme.type.numericSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.s)) {
+            Choice(R.string.export_edit, R.string.export_edit_this, playlist.name, edited != null && !removing, enabled, onEdit)
             if (playlist.onServer is ServerCopy.Changed) {
                 Choice(R.string.export_update, R.string.export_update_this, playlist.name, updating, enabled, onUpdate)
             }
             Choice(R.string.export_remove, R.string.export_remove_this, playlist.name, removing, enabled, onRemove)
+        }
+    }
+}
+
+/** One made here, not yet on the stick. */
+@Composable
+private fun NewPlaylistRow(name: String, count: Int, enabled: Boolean, onEdit: () -> Unit, onDrop: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s)) {
+        Text(name, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            pluralStringResource(R.plurals.track_count, count, count) + " · " + stringResource(R.string.export_new),
+            style = BvTheme.type.numericSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.s)) {
+            Choice(R.string.export_edit, R.string.export_edit_this, name, true, enabled, onEdit)
+            Choice(R.string.export_drop_new, R.string.export_drop_new_this, name, false, enabled, onDrop)
         }
     }
 }
@@ -309,6 +356,7 @@ private fun Choice(label: Int, description: Int, name: String, selected: Boolean
 private fun ServerCopy.text(): String = when (this) {
     ServerCopy.Same -> stringResource(R.string.export_same)
     ServerCopy.Gone -> stringResource(R.string.export_gone)
+    ServerCopy.None -> stringResource(R.string.export_not_from_server)
     is ServerCopy.Changed -> listOfNotNull(
         deltaText(added, removed),
         newName?.let { stringResource(R.string.export_now_called, it) },
@@ -418,6 +466,7 @@ private fun PlaylistChange.text(): String {
             deltaText(added, removed) ?: stringResource(R.string.export_same_tracks),
             before?.let { stringResource(R.string.export_called_before, it) },
         )
+        ChangeKind.Edited -> listOf(deltaText(added, removed) ?: stringResource(R.string.export_same_tracks_reordered))
         ChangeKind.Removed -> listOf(stringResource(R.string.export_playlist_removed))
         ChangeKind.Kept -> emptyList()
     }.joinToString(" · ")

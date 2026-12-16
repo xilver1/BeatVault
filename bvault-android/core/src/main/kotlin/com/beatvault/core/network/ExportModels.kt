@@ -11,6 +11,10 @@ data class CreateExportDto(
     val playlists: List<ExportPlaylistDto>,
     @SerialName("track_ids") val trackIds: Map<String, Int>,
     val background: Boolean,
+    /** Ids of the tracks another program put on the stick, which playlists name `kept:<id>`. */
+    val keep: List<Int>,
+    /** The stick's `export.pdb`, base64, when there is something to [keep]. */
+    @SerialName("stick_pdb") val stickPdb: String?,
 )
 
 @Serializable
@@ -43,8 +47,12 @@ data class InspectionDto(val tracks: List<InspectedTrackDto>, val playlists: Lis
 data class InspectedTrackDto(
     val id: Int,
     val path: String,
+    val title: String = "",
     /** Only for tracks of the user's own library. */
     val hash: String? = null,
+    val artist: String = "",
+    @SerialName("analyze_path") val analyzePath: String = "",
+    val artwork: String = "",
 )
 
 @Serializable
