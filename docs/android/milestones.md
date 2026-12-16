@@ -704,6 +704,23 @@ Preguntas que debe responder:
 - ¿Con cuántas pistas de tres playlists tuyas acierta el flujo de M16? ¿Y con YouTube como
   segunda opción?
 
+**Medido (2026-12-16)**, con dos playlists públicas: una de techno actual y una de reggaetón de los 2000, que es lo que
+más usarás. Decidido contigo: el audio viene de YouTube; Spotify solo dice qué temas y en qué orden.
+
+- **Leer la playlist** sin cuenta: la página incrustada da título, artistas, duración en ms, orden y un **fragmento de
+  30 s** del audio de cada tema (hasta 100 temas). No da álbum ni ISRC.
+- **Buscar** en YouTube Music, sección canciones (`artista título`): salen los audios oficiales de las distribuidoras.
+- **Comprobar** sin IA: el fragmento de Spotify tiene que aparecer dentro del audio del candidato. Bandas de energía
+  cada 23 ms y la mejor coincidencia: la misma grabación da 0,98–0,997; otra canción, 0,65–0,86. Corte en 0,95. La
+  duración no se exige: un videoclip con intro sigue valiendo si contiene la grabación.
+- **Resultados**: reggaetón, **48 de 48** con la grabación exacta, 44 con la primera opción y 1 solo en YouTube
+  normal; techno, 35 de 40. Ningún tema faltaba en YouTube.
+- **Soulseek** como alternativa por calidad: los temas de reggaetón mirados tenían de 11 a 16 archivos en 320 o sin
+  pérdida con la misma duración (±3 s).
+- **Orden acordado** para cada tema: YouTube comprobado; si no, Soulseek; si no, la IA propone otras búsquedas; si
+  no, eliges tú. Falta decidir si se prueba Soulseek antes que YouTube cuando hay un 320 comprobado.
+- Programas de la medida: fuera del repositorio (bajan audio de terceros).
+
 ## M18 — Importar desde Spotify
 
 Solo si M17 lo aconseja, y con el alcance que decida: elegir una playlist, ver cuáles ya tienes,
