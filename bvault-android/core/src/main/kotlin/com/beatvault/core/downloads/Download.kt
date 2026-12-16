@@ -51,6 +51,9 @@ enum class DownloadProblem {
 
     /** What was sent wasn't what it claimed: worse quality, another length or broken. */
     NotWhatItClaimed,
+
+    /** A Spotify track none of whose candidates on YouTube is the same recording. */
+    NotOnYouTube,
     Other,
     ;
 
@@ -60,6 +63,7 @@ enum class DownloadProblem {
             error.startsWith("soulseek_offline") -> SoulseekOffline
             error.startsWith("no_source") -> NoSource
             error.startsWith("bad_") -> NotWhatItClaimed
+            error.startsWith("Not on YouTube") -> NotOnYouTube
             error.contains("Private video", ignoreCase = true) -> Private
             error.contains("Sign in", ignoreCase = true) || error.contains("cookies", ignoreCase = true) -> SignInRequired
             error.contains("unavailable", ignoreCase = true) || error.contains("not available", ignoreCase = true) -> Unavailable

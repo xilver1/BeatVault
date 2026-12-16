@@ -8,6 +8,7 @@ import com.beatvault.core.network.DownloadDto
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.network.SessionApi
 import com.beatvault.core.network.map
+import com.beatvault.core.youtube.spotifyIdOf
 import com.beatvault.core.youtube.videoIdOf
 import java.time.Instant
 
@@ -42,7 +43,7 @@ private fun DownloadDto.toModel(): Download {
     return Download(
         jobId = jobId,
         source = if (source == "soulseek") DownloadSource.Soulseek else DownloadSource.YouTube,
-        videoId = url?.let(::videoIdOf),
+        videoId = url?.let { videoIdOf(it) ?: spotifyIdOf(it) },
         title = track?.title ?: title,
         stage = when (status) {
             "pending" -> DownloadStage.Queued

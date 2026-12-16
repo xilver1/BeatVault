@@ -125,7 +125,20 @@ data class SearchResultDto(
 data class BatchRequestDto(val videos: List<BatchVideoDto>, @SerialName("playlist_ids") val playlistIds: List<String>)
 
 @Serializable
-data class BatchVideoDto(val url: String, val title: String?)
+data class BatchVideoDto(val url: String, val title: String?, val match: SpotifyTrackDto? = null)
+
+/** A track of a Spotify playlist; [id] is Spotify's, absent where it is what to look for. */
+@Serializable
+data class SpotifyTrackDto(
+    val title: String,
+    val artists: List<String>,
+    @SerialName("duration_ms") val durationMs: Long,
+    @SerialName("preview_url") val previewUrl: String? = null,
+    val id: String? = null,
+)
+
+@Serializable
+data class SpotifyPlaylistDto(val title: String, val tracks: List<SpotifyTrackDto>)
 
 @Serializable
 data class BatchResultDto(val queued: Int, val reused: Int, val unknown: Int)

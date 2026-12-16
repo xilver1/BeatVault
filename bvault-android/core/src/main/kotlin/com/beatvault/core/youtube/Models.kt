@@ -7,7 +7,12 @@ data class Video(
     val channel: String? = null,
     /** Null for live streams. */
     val durationSecs: Double? = null,
+    /** For a Spotify track: what the server looks for on YouTube. */
+    val spotify: SpotifyTrack? = null,
 )
+
+/** A track as Spotify describes it, with the 30-second preview the server listens to. */
+data class SpotifyTrack(val title: String, val artists: List<String>, val durationMs: Long, val previewUrl: String?)
 
 /** What a playlist link leads to. */
 data class VideoList(val title: String, val videos: List<Video>)

@@ -85,11 +85,11 @@
     <string name="sort_bpm">BPM</string>
 
     <string name="add_title">Añadir</string>
-    <string name="add_search">Busca en YouTube o pega un enlace</string>
+    <string name="add_search">Busca en YouTube o pega un enlace de YouTube o Spotify</string>
     <string name="add_sources">¿De dónde la traemos?</string>
     <string name="add_youtube_hint">También puedes usar Compartir desde la app de YouTube.</string>
     <string name="source_youtube">YouTube</string>
-    <string name="source_youtube_body">Busca, pega un enlace o abre tus playlists</string>
+    <string name="source_youtube_body">Busca, pega un enlace, abre tus playlists o una de Spotify</string>
     <string name="source_soulseek">Soulseek</string>
     <string name="source_soulseek_body">Describe lo que buscas, aunque no sepas el nombre</string>
     <string name="source_drive">Google Drive</string>
@@ -177,6 +177,8 @@
     <string name="problem_private">El vídeo es privado. Tu servidor necesita una sesión de YouTube que pueda verlo.</string>
     <string name="problem_unavailable">El vídeo ya no existe o no está disponible en tu país.</string>
     <string name="problem_other">YouTube no ha dejado descargarlo. Suele ser temporal.</string>
+    <string name="problem_not_on_youtube">En YouTube no está la misma grabación que en Spotify: ninguna de las que suenan parecido coincide.</string>
+    <string name="download_search_soulseek">Buscar en Soulseek</string>
 
     <string name="track_untitled">Sin título</string>
     <string name="track_bpm">BPM</string>

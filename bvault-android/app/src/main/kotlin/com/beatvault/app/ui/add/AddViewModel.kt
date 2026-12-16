@@ -15,8 +15,10 @@ import com.beatvault.core.network.Outcome
 import com.beatvault.core.network.map
 import com.beatvault.core.upload.Uploads
 import com.beatvault.core.youtube.Video
+import com.beatvault.core.youtube.VideoList
 import com.beatvault.core.youtube.YouTubeLink
 import com.beatvault.core.youtube.YouTubeRepository
+import com.beatvault.core.youtube.findSpotifyPlaylist
 import com.beatvault.core.youtube.findYouTubeLink
 import com.beatvault.core.youtube.watchUrl
 import com.beatvault.core.youtube.withoutLinks
@@ -122,6 +124,8 @@ class AddViewModel @Inject constructor(
         val text = _query.value.trim()
         if (text.isEmpty()) return
         leaveSearch()
+        val spotify = findSpotifyPlaylist(text)
+        if (spotify != null) return openList { youTube.spotifyPlaylist(spotify) }
         when (val link = findYouTubeLink(text)) {
             null -> {
                 _state.update { it.copy(search = SearchState.Running) }
@@ -145,20 +149,23 @@ class AddViewModel @Inject constructor(
                     }
                 }
             }
-            is YouTubeLink.Playlist -> {
-                _state.update { it.copy(search = SearchState.Running) }
-                searching = viewModelScope.launch {
-                    // First, so that all there is to download can be chosen at once.
-                    val marking = launch { markKnown() }
-                    val result = youTube.playlist(link.url)
-                    marking.join()
-                    _state.update {
-                        when (result) {
-                            is Outcome.Success -> it.copy(search = SearchState.Found(result.value.videos, result.value.title))
-                                .choosing(result.value.videos.mapTo(HashSet()) { video -> video.id })
-                            is Outcome.Failure -> it.copy(search = SearchState.Failed(result.error))
-                        }
-                    }
+            is YouTubeLink.Playlist -> openList { youTube.playlist(link.url) }
+        }
+    }
+
+    /** A whole playlist, all of it chosen but what is already here. */
+    private fun openList(read: suspend () -> Outcome<VideoList>) {
+        _state.update { it.copy(search = SearchState.Running) }
+        searching = viewModelScope.launch {
+            // First, so that all there is to download can be chosen at once.
+            val marking = launch { markKnown() }
+            val result = read()
+            marking.join()
+            _state.update {
+                when (result) {
+                    is Outcome.Success -> it.copy(search = SearchState.Found(result.value.videos, result.value.title))
+                        .choosing(result.value.videos.mapTo(HashSet()) { video -> video.id })
+                    is Outcome.Failure -> it.copy(search = SearchState.Failed(result.error))
                 }
             }
         }
@@ -166,9 +173,13 @@ class AddViewModel @Inject constructor(
 
     fun onLeaveSearch() = onQueryChange("")
 
-    /** Text from another app: a YouTube link to download, or something to search for. */
+    /** Text from another app: a YouTube or Spotify link to download, or something to search for. */
     fun onShared(text: String) {
         onOpenYouTube()
+        if (findSpotifyPlaylist(text) != null) {
+            _query.value = text
+            return onSearch()
+        }
         when (val link = findYouTubeLink(text)) {
             null -> {
                 // Not searched yet: it's likely to need editing.

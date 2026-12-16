@@ -69,6 +69,7 @@ class YouTubeLinkTest {
             "ERROR: [youtube] x: Private video. Sign in if you've been granted access" to DownloadProblem.Private,
             "ERROR: [youtube] x: Video unavailable" to DownloadProblem.Unavailable,
             "HTTP Error 403: Forbidden" to DownloadProblem.Other,
+            "Not on YouTube: no candidate is the recording Spotify has" to DownloadProblem.NotOnYouTube,
             null to DownloadProblem.Other,
         )
         for ((error, problem) in cases) assertEquals(error, problem, DownloadProblem.of(error))

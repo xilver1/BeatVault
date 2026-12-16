@@ -81,6 +81,8 @@ class DownloadsActions(
     val onOpenGroup: (DownloadGroup, Boolean) -> Unit = { _, _ -> },
     /** Goes to the track, by its hash, in the library. */
     val onOpenTrack: (String) -> Unit = {},
+    /** Searches Soulseek for a track YouTube doesn't have. */
+    val onSearchSoulseek: (String) -> Unit = {},
 )
 
 @Composable
@@ -88,6 +90,7 @@ fun DownloadsRoute(
     onOpenYouTubeAccount: () -> Unit,
     onAdd: () -> Unit,
     onOpenTrack: (String) -> Unit,
+    onSearchSoulseek: (String) -> Unit,
     bottomBar: @Composable () -> Unit,
     accountMenu: @Composable () -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
@@ -102,7 +105,7 @@ fun DownloadsRoute(
     UiMessageEffect(message, snackbar, viewModel::onMessageShown)
     DownloadsScreen(
         state = state,
-        actions = remember(viewModel, onOpenYouTubeAccount, onAdd, onOpenTrack) {
+        actions = remember(viewModel, onOpenYouTubeAccount, onAdd, onOpenTrack, onSearchSoulseek) {
             DownloadsActions(
                 onOrderChange = viewModel::onOrderChange,
                 onRetry = viewModel::onRetry,
@@ -112,6 +115,7 @@ fun DownloadsRoute(
                 onAdd = onAdd,
                 onOpenGroup = viewModel::onOpenGroup,
                 onOpenTrack = onOpenTrack,
+                onSearchSoulseek = onSearchSoulseek,
             )
         },
         snackbar = snackbar,
@@ -200,6 +204,7 @@ private fun Transfers(state: DownloadsUiState, actions: DownloadsActions) {
                     onRetry = { actions.onRetry(it) },
                     onConnect = actions.onOpenYouTubeAccount,
                     onOpen = it.track?.let { track -> { actions.onOpenTrack(track.hash) } },
+                    onSearchSoulseek = actions.onSearchSoulseek,
                 )
             }
         }

@@ -10,6 +10,7 @@ import com.beatvault.core.youtube.Video
 import com.beatvault.core.youtube.VideoList
 import com.beatvault.core.youtube.YouTubePlaylist
 import com.beatvault.core.youtube.YouTubeRepository
+import com.beatvault.core.youtube.spotifyTrackUrl
 import com.beatvault.core.youtube.watchUrl
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -59,11 +60,19 @@ class FakeYouTubeRepository : YouTubeRepository {
         return failure ?: list
     }
 
+    var spotify: Outcome<VideoList> = Outcome.Failure(AppError.NotFound)
+    val spotifyAsked = mutableListOf<String>()
+
+    override suspend fun spotifyPlaylist(url: String): Outcome<VideoList> {
+        spotifyAsked += url
+        return failure ?: spotify
+    }
+
     override suspend fun myPlaylists() = failure ?: mine
 
     override suspend fun download(videos: List<Video>, playlistIds: List<String>): Outcome<DownloadSummary> {
         failure?.let { return it }
-        requests += videos.map { Request(watchUrl(it.id), it.title, playlistIds) }
+        requests += videos.map { Request(if (it.spotify != null) spotifyTrackUrl(it.id) else watchUrl(it.id), it.title, playlistIds) }
         return Outcome.Success(summary ?: DownloadSummary(videos.size))
     }
 }

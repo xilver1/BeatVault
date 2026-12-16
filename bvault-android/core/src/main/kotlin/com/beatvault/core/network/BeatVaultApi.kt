@@ -85,6 +85,9 @@ interface BeatVaultApi {
     @GET("ytdlp/playlist")
     suspend fun youTubePlaylist(@Query("url") url: String): YouTubePlaylistDto
 
+    @GET("spotify/playlist")
+    suspend fun spotifyPlaylist(@Query("url") url: String): SpotifyPlaylistDto
+
     @POST("ingest/ytdlp/batch")
     suspend fun startDownloads(@Body request: BatchRequestDto): BatchResultDto
 

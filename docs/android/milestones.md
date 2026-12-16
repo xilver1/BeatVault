@@ -91,8 +91,8 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | M14 | 5 | Pistas buscadas: base común para importar listas | M12a | ⬜ Soulseek ya no lo necesita |
 | **M15** | 5 | **Soulseek**: conexión, descarga y verificación | M12a | 🟡 Desplegado y comprobado en la red real; falta en tu móvil |
 | **M16** | 5 | **Soulseek**: búsqueda con IA | M15 | 🟡 Funciona en la red real; falta medir el acierto con tus búsquedas |
-| M17 | 5 | Spotify: investigación | — | ⬜ |
-| M18 | 5 | Spotify: importar playlists | M14, M17 | ⬜ |
+| **M17** | 5 | **Spotify**: investigación | — | ✅ Medido: el audio viene de YouTube, comprobado con el fragmento de Spotify |
+| **M18** | 5 | **Spotify**: importar playlists | M17 | 🟡 Importar hecho; falta sincronizar y probarlo en tu móvil |
 
 **Orden**: M15, M16 y M22 se adelantaron el 2026-12-13, a petición tuya. Después van M19 y M20, y se intercala el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
@@ -725,3 +725,26 @@ más usarás. Decidido contigo: el audio viene de YouTube; Spotify solo dice qu�
 
 Solo si M17 lo aconseja, y con el alcance que decida: elegir una playlist, ver cuáles ya tienes,
 crear pistas buscadas para el resto y mantenerla sincronizada.
+
+**Hecho (2026-12-16), salvo la sincronización:**
+
+- **Añadir**: el buscador acepta el enlace de una playlist pública de Spotify, pegado o compartido desde la app de
+  Spotify. Se ve como una de YouTube: los temas en su orden, con artistas y duración, y elegidos todos menos los ya
+  descargados de esa playlist antes.
+- **Servidor**: `GET /spotify/playlist?url=` lee la página incrustada (hasta 100 temas, sin cuenta). Cada tema es una
+  descarga de `POST /ingest/ytdlp/batch` con `url` = su página en Spotify y `match` = título, artistas, duración y
+  fragmento. yt-dlp-ingest busca con yt-dlp en las canciones de YouTube Music y luego en todos los vídeos, baja hasta
+  3 candidatos de cada lista y se queda con el primero que contiene el fragmento (≥ 0,95). Sin fragmento, solo vale
+  uno con el mismo título y ±3 s. El título y los artistas guardados son los de Spotify.
+- **Orden**: cada tema entra en la playlist en el sitio en que se pidió, no cuando acaba de bajar
+  (`job_playlists.filed_at`, migración 0017). Sirve también para las playlists de YouTube.
+- **Si no está**: la descarga falla con «Not on YouTube…» y en Descargas se ofrece **Buscar en Soulseek** con
+  «artistas - título», que abre la búsqueda con IA de M15. Reintentar en YouTube no se ofrece: oiría los mismos
+  candidatos.
+- **Falta**: mantenerla sincronizada (volver a leerla y bajar lo nuevo), reconocer temas que ya tengas de otra
+  fuente y probar Soulseek antes que YouTube cuando haya un 320 comprobado.
+- **Pruebas**: `test_spotify.py` (11, sin red), gateway `a_spotify_playlist_keeps_its_order_whatever_finishes_first`,
+  `SpotifyLinkTest`, `AddViewModelTest.aSpotifyPlaylistIsDownloadedFromYouTubeInItsOrder`,
+  `DownloadsScreenTest.aSpotifyTrackYouTubeHasNotIsLookedForOnSoulseek`. La búsqueda real se probó en el PC con el
+  código del servicio: el primer tema encontrado y comprobado; en el PC YouTube niega algunas descargas (403) porque
+  falta el proveedor de tokens que el servidor sí tiene.

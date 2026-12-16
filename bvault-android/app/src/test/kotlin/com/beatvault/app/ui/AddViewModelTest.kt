@@ -17,7 +17,9 @@ import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.youtube.DownloadSummary
 import com.beatvault.core.youtube.Video
+import com.beatvault.core.youtube.SpotifyTrack
 import com.beatvault.core.youtube.VideoList
+import com.beatvault.core.youtube.spotifyVideoId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -188,6 +190,29 @@ class AddViewModelTest {
         assertEquals("in the order of the playlist", listOf(url(a), url(b)), youTube.requests.map { it.url })
         assertEquals(UiMessage.DownloadsStarted(DownloadSummary(1, 1)), vm.message.value)
         assertEquals(SearchState.None, vm.state.value.search)
+    }
+
+    @Test
+    fun aSpotifyPlaylistIsDownloadedFromYouTubeInItsOrder() = runTest(main.dispatcher) {
+        val track = { id: String, title: String ->
+            Video(spotifyVideoId(id.repeat(22)), title, "Dúo", 200.0, SpotifyTrack(title, listOf("Dúo"), 200_000, null))
+        }
+        val (uno, dos, tres) = listOf(track("a", "Uno"), track("b", "Dos"), track("c", "Tres"))
+        youTube.spotify = Outcome.Success(VideoList("Perreo", listOf(uno, dos, tres)))
+        youTube.downloadedBefore = setOf(dos.id)
+        val vm = viewModel()
+        search(vm, "Escucha Perreo en Spotify https://open.spotify.com/playlist/37i9dQZF1DX6J5NfMJS675?si=x")
+        assertEquals(listOf("https://open.spotify.com/playlist/37i9dQZF1DX6J5NfMJS675"), youTube.spotifyAsked)
+        assertEquals("Perreo", (vm.state.value.search as SearchState.Found).playlist)
+        assertEquals("what is here is not downloaded again", setOf(uno.id, tres.id), vm.state.value.selection)
+
+        vm.onDownloadToNew("Perreo")
+        runCurrent()
+        assertEquals(
+            "the one already here goes along, to take its place",
+            listOf("a", "b", "c").map { "https://open.spotify.com/track/" + it.repeat(22) },
+            youTube.requests.map { it.url },
+        )
     }
 
     @Test

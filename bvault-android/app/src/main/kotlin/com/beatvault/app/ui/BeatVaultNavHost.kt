@@ -60,7 +60,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object DevicesDestination
 @Serializable data object YouTubeDestination
 @Serializable data object ExportDestination
-@Serializable data object SoulseekDestination
+/** [prompt] fills in what to look for: the soulseek screen keeps it under that name. */
+@Serializable data class SoulseekDestination(val prompt: String = "")
 
 @Composable
 fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: OngoingViewModel = hiltViewModel()) {
@@ -170,7 +171,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
                 sharedText = sharedText,
                 onSharedTextTaken = startViewModel::onSharedTextTaken,
                 onOpenYouTubeAccount = openYouTube,
-                onOpenSoulseek = { navController.navigate(SoulseekDestination) { launchSingleTop = true } },
+                onOpenSoulseek = { navController.navigate(SoulseekDestination()) { launchSingleTop = true } },
                 onOpenDownloads = openDownloads,
                 bottomBar = { bottomBar(BvTab.Add) },
                 accountMenu = accountMenu,
@@ -184,6 +185,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
                     ongoing.onSeeTrack(it)
                     navController.selectTab(BvTab.Library)
                 },
+                onSearchSoulseek = { navController.navigate(SoulseekDestination(it)) { launchSingleTop = true } },
                 bottomBar = { bottomBar(BvTab.Downloads) },
                 accountMenu = accountMenu,
             )

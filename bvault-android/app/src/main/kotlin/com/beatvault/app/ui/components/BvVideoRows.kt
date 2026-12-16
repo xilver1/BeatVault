@@ -41,6 +41,7 @@ import com.beatvault.core.downloads.DownloadProblem
 import com.beatvault.core.downloads.DownloadSource
 import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.youtube.Video
+import com.beatvault.core.youtube.isSpotify
 import java.time.Instant
 
 /** What the user already did with a video. */
@@ -86,6 +87,7 @@ fun BvDownloadRow(
     onConnect: () -> Unit,
     modifier: Modifier = Modifier,
     onOpen: (() -> Unit)? = null,
+    onSearchSoulseek: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     MediaRow(
@@ -111,7 +113,14 @@ fun BvDownloadRow(
                 if (problem == DownloadProblem.SignInRequired || problem == DownloadProblem.Private) {
                     TextButton(onClick = onConnect) { Text(stringResource(R.string.youtube_open)) }
                 }
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+                if (problem == DownloadProblem.NotOnYouTube) {
+                    // Searching again on YouTube would hear the same candidates.
+                    TextButton(onClick = { onSearchSoulseek(download.title.orEmpty()) }) {
+                        Text(stringResource(R.string.download_search_soulseek))
+                    }
+                } else {
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+                }
             }
         }
     }
@@ -129,6 +138,7 @@ private fun DownloadProblem.explanation(): Int = when (this) {
     DownloadProblem.SoulseekOffline -> R.string.problem_soulseek_offline
     DownloadProblem.NoSource -> R.string.problem_no_source
     DownloadProblem.NotWhatItClaimed -> R.string.problem_not_what_it_claimed
+    DownloadProblem.NotOnYouTube -> R.string.problem_not_on_youtube
     DownloadProblem.Other -> R.string.problem_other
 }
 
@@ -183,7 +193,7 @@ private fun Thumbnail(videoId: String?, selected: Boolean) {
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (videoId != null) {
+            if (videoId != null && !isSpotify(videoId)) {
                 AsyncImage(
                     model = "https://i.ytimg.com/vi/$videoId/mqdefault.jpg",
                     contentDescription = null,

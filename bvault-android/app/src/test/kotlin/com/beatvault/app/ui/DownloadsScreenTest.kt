@@ -67,6 +67,18 @@ class DownloadsScreenTest {
     }
 
     @Test
+    fun aSpotifyTrackYouTubeHasNotIsLookedForOnSoulseek() {
+        val failed = download("a", DownloadStage.Failed)
+            .copy(videoId = "spotify:" + "a".repeat(22), title = "Dúo - Besos", error = "Not on YouTube: no candidate is the recording Spotify has")
+        var asked: String? = null
+        show(DownloadsUiState(listOf(failed)), DownloadsActions(onSearchSoulseek = { asked = it }))
+        shows("no está la misma grabación que en Spotify")
+        compose.onNodeWithText("Reintentar").assertDoesNotExist()
+        compose.onNodeWithText("Buscar en Soulseek").performClick()
+        assertEquals("Dúo - Besos", asked)
+    }
+
+    @Test
     fun theOrderCanBeChanged() {
         val orders = mutableListOf<DownloadOrder>()
         show(DownloadsUiState(listOf(download("a", DownloadStage.Ready).copy(date = Instant.now()))), DownloadsActions(onOrderChange = { orders += it }))
