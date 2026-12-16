@@ -75,6 +75,7 @@ internal fun QualityDto.toModel() = SoundQuality(
 
 private fun SoundDto.toModel(): Sound = when {
     kind == "lossless" -> Sound.Lossless
+    kind == "opus" -> Sound.Opus
     kind == "lossy" && kbps != null -> Sound.Lossy(codec ?: "lossy", kbps)
     else -> Sound.Unknown
 }

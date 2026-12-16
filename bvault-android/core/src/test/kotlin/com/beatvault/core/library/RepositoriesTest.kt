@@ -237,11 +237,15 @@ class RepositoriesTest {
                     "quality":{"sounds_like":{"kind":"lossy","codec":"mp3","kbps":128},
                     "claims":{"kind":"lossless"},"cutoff_hz":16812,"sample_rate":96000,
                     "real_sample_rate":44100,"bits":24,"real_bits":16,"fake_stereo":true,
-                    "clipped":37,"reaches_320":false,"something_new":1}}]""",
+                    "clipped":37,"reaches_320":false,"something_new":1}},
+                   {"hash":"o","added_at":"2026-12-01T10:00:00Z",
+                    "quality":{"sounds_like":{"kind":"opus"},"claims":{"kind":"lossy","codec":"mp3","kbps":320}}}]""",
             ).takeIf { _ -> it.url.queryParameter("offset") == "0" }
         }
         assertEquals(Outcome.Success(Unit), library.refresh())
-        val quality = library.tracks(TrackFilter()).first().single().quality
+        val tracks = library.tracks(TrackFilter()).first().associateBy { it.hash }
+        assertEquals(Sound.Opus, tracks.getValue("o").quality?.soundsLike)
+        val quality = tracks.getValue("x").quality
         assertEquals(
             SoundQuality(
                 soundsLike = Sound.Lossy("mp3", 128),

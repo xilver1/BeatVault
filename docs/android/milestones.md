@@ -451,6 +451,8 @@ el archivo. Se dice a qué suena, en la escala que ya conoce: 128, 320, FLAC.
   y un 320 auténticos dicen «Suena a FLAC» y «Suena a 320»; un 320 y un FLAC hechos de un 128, «…, pero suena a
   128 · ⚠ no llega a 320», en rojo; en la tarjeta, un 96 kHz hecho de un CD dice «96 kHz, pero no tiene nada
   más de lo que cabe en 44,1», y un WAV de 24 bits rellenado, «24, pero usa 16».
+- **Opus convertido** (2026-12-16, a raíz de una descarga de YouTube que decía «Suena a 320»): «Suena peor que
+  320», revisión 5. ✅ Rust con un corte sintético y calibrado (§11.2); ✅ Robolectric, la frase y la tarjeta.
 - **Manual**: en el móvil, una descarga de Soulseek que se sepa falsa, y ver la frase al analizarse.
 
 ## M10 — Tiempo real

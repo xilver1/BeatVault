@@ -869,8 +869,16 @@ códec con pérdida corta los agudos a una altura que depende del bitrate (LAME:
   - `fake_stereo`: los dos canales iguales.
   - `clipped`: tramos de tres muestras o más planos a 0 dB. Solo en sin pérdida: los decodificadores con
     pérdida se pasan de 0 dB y aplanan solos. Es cosa del master, no de la copia.
-- **Límites**: un Opus o AAC de 128 bien hecho llega a 20 kHz, así que convertido a 320 suena a 320 y no se
-  delata por el corte. Tampoco un MP3 V0 o un AAC 256 convertidos (no cortan por debajo de 21 kHz); harían
+- **Opus convertido** (revisión 5): Opus corta siempre en seco en 20,0 kHz, sea cual sea su bitrate; un MP3 320
+  de LAME a 48 kHz llega a 20,4. En un archivo a 48 kHz (el muestreo de Opus, y el que deja una conversión con
+  ffmpeg), agudos 15 dB más débiles justo encima de 20 kHz (20,15–20,35) que justo debajo (19,5–19,9) son
+  Opus: `sounds_like` es `opus` y la app dice «Suena peor que 320», o «FLAC, pero suena peor que 320». Su
+  bitrate no se puede saber: probado con Opus de 64 a 256 kbps convertidos, todos cortan igual, y las demás
+  huellas dependen más de la canción que del bitrate. Calibrado (2026-12-16): 19 de 20 Opus de 64 a 256 kbps
+  convertidos a 320 a 48 kHz (falla uno de 64), ningún 320 ni FLAC auténtico; en las 173 canciones del PC
+  marca una, un MP3 320 a 48 kHz hecho con ffmpeg.
+- **Límites**: a 44,1 kHz el corte de Opus y el de un MP3 320 de LAME coinciden, así que un Opus convertido a
+  44,1 suena a 320 y no se delata. Un AAC de 128 bien hecho llega a 20 kHz y tampoco. Tampoco un MP3 V0 o un AAC 256 convertidos (no cortan por debajo de 21 kHz); harían
   falta otros métodos (la rejilla de MDCT de Derrien), fuera de este hito. Un 96 kHz de grabación real
   filtrada a 24 kHz se confunde con un CD.
 - **Calibrado** (2026-12-15) con 6 FLAC locales y sus falsificaciones hechas con ffmpeg: 6 de 6 MP3 320

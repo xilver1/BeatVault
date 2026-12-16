@@ -183,6 +183,9 @@
     <string name="quality_sounds_like">Suena a %1$s</string>
     <string name="quality_but_sounds_like">%1$s, pero suena a %2$s</string>
     <string name="quality_below_320">no llega a 320</string>
+    <string name="quality_worse_than_320">Suena peor que 320</string>
+    <string name="quality_but_worse_than_320">%1$s, pero suena peor que 320</string>
+    <string name="quality_opus_note">Pasó por Opus, un formato con pérdida que corta los agudos justo en 20 kHz, y después se convirtió a este archivo: dos compresiones. A cuántos kbps estaba el Opus no se puede saber por el sonido.</string>
     <string name="quality_unknown">Calidad: no se puede saber</string>
     <string name="quality_unknown_short">¿?</string>
     <string name="sound_lossless">FLAC</string>

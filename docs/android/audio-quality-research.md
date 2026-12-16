@@ -69,8 +69,13 @@ Reglas:
   cabe en 44,1»), sin cambiar la frase.
 - **El master es aparte**: saturación o mono falso no cambian la frase; van en el detalle, porque ninguna
   otra copia de la canción lo arreglaría (salvo otra edición del disco).
-- **Lo que no se ve, no se dice**: un Opus de 128 convertido a 320 suena a 320 para este criterio, porque su
-  corte está donde el de un 320.
+- **Opus convertido: «Suena peor que 320»**. Opus corta en seco en 20,0 kHz a cualquier bitrate; un MP3 320
+  a 48 kHz llega a 20,4. A 48 kHz se distinguen; a 44,1 no, porque ahí LAME 320 corta en el mismo sitio. El
+  bitrate del Opus no se puede saber después de convertirlo: con Opus de 64 a 256 convertidos a 320, el corte
+  es igual y las demás huellas (huecos en los agudos, cuánto se mueven) dependen más de la canción que del
+  bitrate. Haría falta reconstruir los bloques internos de Opus y su rejilla de cuantización, como hace
+  Derrien con MP3 y AAC; no está publicado para Opus.
+- **Lo que no se ve, no se dice**: un Opus convertido a 44,1 kHz suena a 320 para este criterio.
 
 ## Fuentes
 

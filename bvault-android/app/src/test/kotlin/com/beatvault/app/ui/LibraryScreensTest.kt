@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -107,6 +108,28 @@ class LibraryScreensTest {
         seen("Suena a FLAC")
         seen("Calidad: no se puede saber")
         compose.onNodeWithText("⚠", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun opusConvertedSaysItSoundsWorseThan320() {
+        library(
+            LibraryUiState(
+                listOf(
+                    track("a").copy(
+                        quality = SoundQuality(Sound.Opus, Sound.Lossy("mp3", 320), cutoffHz = 20_000, reaches320 = false),
+                    ),
+                    track("b").copy(
+                        format = "flac",
+                        quality = SoundQuality(Sound.Opus, Sound.Lossless, cutoffHz = 20_000, reaches320 = false),
+                    ),
+                ),
+            ),
+        )
+        seen("Suena peor que 320")
+        seen("FLAC, pero suena peor que 320")
+        compose.onNodeWithText("⚠", substring = true).assertDoesNotExist()
+        compose.onAllNodesWithTag(QualityTags.LINE)[0].performClick()
+        seen("Pasó por Opus")
     }
 
     @Test

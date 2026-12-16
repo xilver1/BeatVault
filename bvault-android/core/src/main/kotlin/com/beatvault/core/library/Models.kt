@@ -12,6 +12,9 @@ sealed interface Sound {
     /** A lossy [codec] (`mp3`, `aac`) at the usual MP3 rate nearest its [kbps]. */
     data class Lossy(val codec: String, val kbps: Int) : Sound
 
+    /** Through Opus, then converted: worse than a 320. Its bitrate can't be told. */
+    data object Opus : Sound
+
     /** Too short or too quiet to tell. */
     data object Unknown : Sound
 }

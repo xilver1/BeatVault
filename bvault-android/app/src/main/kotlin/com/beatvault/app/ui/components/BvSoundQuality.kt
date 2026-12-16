@@ -43,6 +43,11 @@ fun BvQualityLine(quality: SoundQuality, format: String?, onClick: () -> Unit, m
     val below = quality.reaches320 == false
     val text = when {
         quality.soundsLike == Sound.Unknown -> stringResource(R.string.quality_unknown)
+        // Says it all, and below 320 already: no ⚠ besides.
+        quality.soundsLike == Sound.Opus -> when (quality.claims) {
+            Sound.Lossless -> stringResource(R.string.quality_but_worse_than_320, claimLabel(quality.claims, format))
+            else -> stringResource(R.string.quality_worse_than_320)
+        }
         quality.soundsLike == quality.claims -> stringResource(R.string.quality_sounds_like, soundLabel(quality.soundsLike))
         else -> stringResource(
             R.string.quality_but_sounds_like,
@@ -51,7 +56,7 @@ fun BvQualityLine(quality: SoundQuality, format: String?, onClick: () -> Unit, m
         )
     }
     Text(
-        if (below) "$text · ⚠ ${stringResource(R.string.quality_below_320)}" else text,
+        if (below && quality.soundsLike != Sound.Opus) "$text · ⚠ ${stringResource(R.string.quality_below_320)}" else text,
         style = MaterialTheme.typography.labelMedium,
         color = if (below) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
@@ -92,6 +97,7 @@ private fun QualityCard(title: String, quality: SoundQuality, format: String?) {
         Text(
             when (quality.soundsLike) {
                 Sound.Unknown -> stringResource(R.string.quality_unknown)
+                Sound.Opus -> stringResource(R.string.quality_worse_than_320)
                 else -> stringResource(R.string.quality_sounds_like, soundLabel(quality.soundsLike))
             },
             style = MaterialTheme.typography.headlineSmall,
@@ -103,6 +109,7 @@ private fun QualityCard(title: String, quality: SoundQuality, format: String?) {
         )
         when {
             quality.soundsLike == Sound.Unknown -> Note(stringResource(R.string.quality_unknown_note))
+            quality.soundsLike == Sound.Opus -> Note(stringResource(R.string.quality_opus_note))
             below -> Note(stringResource(R.string.quality_below_320_note))
         }
         HorizontalDivider()
@@ -172,6 +179,7 @@ private fun Note(text: String) {
 private fun soundLabel(sound: Sound): String = when (sound) {
     Sound.Lossless -> stringResource(R.string.sound_lossless)
     is Sound.Lossy -> if (sound.codec == "mp3") sound.kbps.toString() else "${sound.codec.uppercase()} ${sound.kbps}"
+    Sound.Opus -> "Opus"
     Sound.Unknown -> stringResource(R.string.quality_unknown_short)
 }
 
@@ -180,6 +188,7 @@ private fun soundLabel(sound: Sound): String = when (sound) {
 private fun claimLabel(sound: Sound, format: String?): String = when (sound) {
     Sound.Lossless -> format?.uppercase() ?: stringResource(R.string.sound_lossless)
     is Sound.Lossy -> "${sound.codec.uppercase()} ${sound.kbps}"
+    Sound.Opus -> "Opus"
     Sound.Unknown -> stringResource(R.string.quality_unknown_short)
 }
 

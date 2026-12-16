@@ -40,7 +40,7 @@ data class TrackDto(
 
 @Serializable
 data class SoundDto(
-    /** `lossless`, `lossy` or `unknown`. A string so a new kind can't break parsing. */
+    /** `lossless`, `lossy`, `opus` or `unknown`. A string so a new kind can't break parsing. */
     val kind: String,
     val codec: String? = null,
     val kbps: Int? = null,
