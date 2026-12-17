@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Estado** | Investigación. Nada construido ni decidido todavía |
-| **Actualizado** | 2026-12-13 |
+| **Actualizado** | 2026-12-17 |
 | **Idea** | Que BeatVault, además de gestionar la música, sea el programa con el que se pincha: móvil + controladora, sin ordenador |
 | **Equipo de prueba** | Pioneer DDJ-200 y Pixel 10a (USB-C 3.2, Tensor G4, 8 GB, Android 16) ✅ [11] |
 | **Decidido** | **Todo por cable.** Bluetooth descartado, para el control y para el audio, por la latencia |
@@ -51,6 +51,10 @@ Pixel 10a y confirme que el hub aguanta todo a la vez. Si sale mal, se ahorran m
 | **B** | Hub + adaptador de jack + cable divisor de la DDJ-200 | Mono | Mono | Hub con carga, adaptador de jack USB |
 | **C** | Hub + tarjeta USB de 4 salidas | Estéreo | Estéreo | Hub con carga, tarjeta de 4 salidas. **El objetivo** |
 | **D** | Controladora con tarjeta integrada (p. ej. DDJ-FLX4) | Estéreo | Estéreo | Esa controladora: un cable menos y sin tarjeta aparte |
+
+**Hub (2026-12-17):** tienes uno USB-C con entrada de carga, salidas USB-C y dos USB-A 3.0. Con el móvil ya
+carga y lee un pendrive a la vez ✅, así que Android lo usa como anfitrión USB con carga. Falta ver la DDJ-200 en
+él (sección 9).
 
 El Pixel 10a no lleva salida de jack entre sus puertos [11], así que el sonido bueno siempre sale por
 USB. ❓ **Que cargue, controle y suene a la vez por un mismo hub no está confirmado para este móvil**, y en
@@ -155,7 +159,7 @@ M20 van antes**: son lo mismo que necesita esto.
 
 | App | Qué | Qué enseña |
 |---|---|---|
-| rekordbox para Android | ✅ Admite DDJ-200, FLX2, FLX4 y GRV6 [2] | Que tu equipo puede. **Es la referencia para comparar la latencia** |
+| rekordbox para Android | ✅ Admite DDJ-200, FLX2, FLX4 y GRV6 [2]. 🟡 Su ayuda en Android describe la DDJ-200 solo por Bluetooth y dice que la versión 4 no admite conexión por cable [2][14] | Que tu equipo puede. **No sirve de referencia por cable**: D0 mide con una prueba propia |
 | SideDeck | ✅ Libre (GPL 3), en F-Droid. Dos decks, EQ, sync, biblioteca de servidor Subsonic, salida por cuatro canales [9] | Es lo más parecido a esta idea. Probarla antes de escribir nada |
 | Mixxx | ✅ Libre (GPL 2), de escritorio. Con trabajo en marcha para Android, sin versión publicada [10] | Cómo se comporta un DJ software de verdad |
 
@@ -191,9 +195,15 @@ no toca nada de lo que ya funciona. 🟡
 
 ## 9. Lo que falta por saber
 
-1. **Qué tienes ya**: ¿un adaptador o hub USB-C con entrada de carga?, ¿un adaptador de USB-C a jack?, ¿una
-   tarjeta de sonido USB, y con cuántas salidas? D0 empieza solo con un adaptador para la DDJ-200.
-2. ¿Para qué lo quieres primero: practicar en casa o pinchar ante gente? Lo segundo exige D3 entero.
+1. ✅ Hub con carga: lo tienes (2026-12-17). Falta su modelo o una foto de los puertos: cuál USB-C es solo
+   carga y cuál lleva datos.
+2. **Prueba física, sin instalar nada**: DDJ-200 en un USB-A del hub, cargador en el hub y el hub en el
+   móvil. ¿Se encienden las luces de la DDJ-200?, ¿el móvil sigue cargando?, ¿y sin el cargador?
+3. **Ver lo que ve Android** mientras el hub ocupa el único puerto: depuración inalámbrica, para leer por
+   Wi-Fi si aparece la DDJ-200 como MIDI, qué salidas de audio hay y si carga.
+4. **Sonido**: ¿adaptador de USB-C a jack, tarjeta de sonido USB (¿cuántas salidas?) o altavoz con jack?
+5. **Medir la latencia**: otro móvil que grabe en vídeo el golpe del botón y el sonido.
+6. ¿Para qué lo quieres primero: practicar en casa o pinchar ante gente? Lo segundo exige D3 entero.
 
 ## Fuentes
 
@@ -210,3 +220,4 @@ no toca nada de lo que ya funciona. 🟡
 11. [Pixel 10a: especificaciones](https://store.google.com/us/product/pixel_10a_specs?hl=en-US)
 12. [Adaptadores USB-C en varios Pixel](https://discuss.grapheneos.org/d/99-usb-c-to-jack-dac-compatibility-list/34), foro de GrapheneOS
 13. [Adaptador de audio con carga en un Pixel 3](https://9to5google.com/2018/10/09/moshi-made-for-google-audio-adapter/), 2018
+14. [rekordbox: preguntas sobre Android](https://rekordbox.com/en/support/faq/android/)
