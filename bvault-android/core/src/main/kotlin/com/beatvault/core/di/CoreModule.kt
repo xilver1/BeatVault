@@ -42,6 +42,8 @@ import com.beatvault.core.session.EncryptedSerializer
 import com.beatvault.core.session.EncryptedSessionSerializer
 import com.beatvault.core.session.SessionManager
 import com.beatvault.core.session.StoredSession
+import com.beatvault.core.imports.ServerSpotifyImports
+import com.beatvault.core.imports.SpotifyImports
 import com.beatvault.core.soulseek.ServerSoulseek
 import com.beatvault.core.soulseek.Soulseek
 import com.beatvault.core.upload.ContentFiles
@@ -156,6 +158,9 @@ object CoreModule {
 
     @Provides @Singleton
     fun soulseek(api: SessionApi): Soulseek = ServerSoulseek(api)
+
+    @Provides @Singleton
+    fun spotifyImports(api: SessionApi): SpotifyImports = ServerSpotifyImports(api)
 
     @Provides @Singleton
     fun uploads(

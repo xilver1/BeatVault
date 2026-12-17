@@ -1,6 +1,12 @@
 package com.beatvault.app.ui
 
 import com.beatvault.app.FakeDownloads
+import com.beatvault.app.FakeSpotifyImports
+import com.beatvault.app.importTrack
+import com.beatvault.app.ui.downloads.DownloadsTab
+import com.beatvault.app.ui.downloads.Elsewhere
+import com.beatvault.core.imports.Choice
+import com.beatvault.core.imports.Lane
 import com.beatvault.app.FakeUploads
 import com.beatvault.app.MainDispatcherRule
 import com.beatvault.app.download
@@ -40,7 +46,9 @@ class DownloadsTest {
     private val downloads = FakeDownloads()
     private val uploads = FakeUploads()
 
-    private fun TestScope.viewModel() = DownloadsViewModel(downloads, uploads, monitor()).also { vm ->
+    private val imports = FakeSpotifyImports()
+
+    private fun TestScope.viewModel() = DownloadsViewModel(downloads, uploads, monitor(), imports).also { vm ->
         backgroundScope.launch { vm.state.collect {} }
         runCurrent()
     }
@@ -48,10 +56,44 @@ class DownloadsTest {
     private fun TestScope.follow(vm: DownloadsViewModel) = backgroundScope.launch { vm.follow() }.also { runCurrent() }
 
     @Test
+    fun whatWaitsForASoulseekUserHasItsOwnTab() = runTest {
+        val waiting = download("w", DownloadStage.Waiting).copy(
+            source = DownloadSource.Soulseek,
+            chosenIn = Download.ImportRef("i1", 0),
+        )
+        val manual = download("m", DownloadStage.Waiting).copy(source = DownloadSource.Soulseek)
+        downloads.list = listOf(waiting, manual, download("a", DownloadStage.Ready))
+        val vm = viewModel()
+        follow(vm)
+        assertEquals(listOf(waiting, manual), vm.state.value.waiting)
+        vm.onTabChange(DownloadsTab.Waiting)
+        runCurrent()
+        assertEquals(DownloadsTab.Waiting, vm.state.value.tab)
+
+        // From YouTube, with the video its import heard to be the recording.
+        imports.import = imports.import.copy(tracks = listOf(importTrack(0)))
+        vm.onFromYouTube(waiting)
+        runCurrent()
+        assertEquals(listOf<Choice>(Choice.YouTube(0, "video0xxxxx")), imports.plans.single().third)
+        // Without one, the import opens there, to choose.
+        imports.import = imports.import.copy(tracks = listOf(importTrack(0, youTube = Lane.NotFound)))
+        vm.onFromYouTube(waiting)
+        runCurrent()
+        assertEquals(Elsewhere.Import("i1", 0), vm.elsewhere.value)
+        vm.onElsewhereOpened()
+        vm.onFindAnother(manual)
+        assertEquals(Elsewhere.Soulseek("Video m"), vm.elsewhere.value)
+
+        vm.onCancel(manual)
+        runCurrent()
+        assertEquals(listOf(manual.jobId), downloads.cancelled)
+    }
+
+    @Test
     fun theRestOfTheAppHearsOfThoseAskedForElsewhere() = runTest {
         val monitor = monitor(downloads)
         backgroundScope.launch { monitor.follow() }
-        val vm = DownloadsViewModel(downloads, uploads, monitor)
+        val vm = DownloadsViewModel(downloads, uploads, monitor, imports)
         runCurrent()
         assertNull(monitor.now)
         downloads.list = listOf(download("a", DownloadStage.Queued))
@@ -124,7 +166,8 @@ class DownloadsTest {
 
     @Test
     fun byStageTheUnfinishedGoBeforeTheAnalyzed() {
-        val found = DownloadStage.entries.map { made(it.ordinal.toLong(), "2026-12-12T10:00:00Z", it) }
+        // Those waiting for a Soulseek user have a tab of their own.
+        val found = (DownloadStage.entries - DownloadStage.Waiting).map { made(it.ordinal.toLong(), "2026-12-12T10:00:00Z", it) }
         assertEquals(
             listOf(
                 DownloadGroup.Active to listOf(DownloadStage.Queued, DownloadStage.Downloading),

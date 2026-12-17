@@ -180,7 +180,116 @@ data class DownloadDto(
     @SerialName("created_at") val createdAt: String,
     /** Null until it ends, well or badly. */
     @SerialName("finished_at") val finishedAt: String? = null,
+    /** A Soulseek file nobody has sent yet: when it is asked for again. */
+    @SerialName("waiting_until") val waitingUntil: String? = null,
+    val attempts: Int = 0,
+    /** The Spotify import it was chosen in. */
+    val import: ImportRefDto? = null,
 )
+
+@Serializable
+data class ImportRefDto(val id: String, val position: Int)
+
+// ---- Spotify imports (M18)
+
+@Serializable
+data class StartImportDto(val url: String)
+
+@Serializable
+data class ImportIdDto(val id: String)
+
+@Serializable
+data class ImportSummaryDto(val id: String, val title: String, val tracks: Int, @SerialName("created_at") val createdAt: String)
+
+@Serializable
+data class ImportProgressDto(val done: Int, val good: Int, val of: Int)
+
+@Serializable
+data class ImportViewDto(
+    val id: String,
+    val title: String,
+    @SerialName("playlist_id") val playlistId: String? = null,
+    val youtube: ImportProgressDto,
+    val soulseek: ImportProgressDto? = null,
+    val tracks: List<ImportTrackDto>,
+)
+
+@Serializable
+data class ImportTrackDto(
+    val position: Int,
+    @SerialName("spotify_id") val spotifyId: String,
+    val title: String,
+    val artists: List<String>,
+    @SerialName("duration_ms") val durationMs: Long,
+    @SerialName("preview_url") val previewUrl: String? = null,
+    val owned: Boolean = false,
+    val youtube: YouTubeLaneDto,
+    val soulseek: SoulseekLaneDto,
+    /** `youtube`, `soulseek` or absent. */
+    val suggested: String? = null,
+    val choice: ChoiceDto? = null,
+    val download: ImportDownloadDto? = null,
+)
+
+@Serializable
+data class YouTubeLaneDto(
+    val state: String,
+    @SerialName("video_id") val videoId: String? = null,
+    val codec: String? = null,
+    val kbps: Int? = null,
+    val similarity: Double? = null,
+)
+
+@Serializable
+data class SoulseekLaneDto(val state: String, val option: SoulseekOptionDto? = null)
+
+@Serializable
+data class SoulseekOptionDto(
+    val id: Int,
+    @SerialName("file_name") val fileName: String,
+    val format: String,
+    val kbps: Int? = null,
+    @SerialName("duration_secs") val durationSecs: Int? = null,
+    @SerialName("size_bytes") val sizeBytes: Long,
+    val sources: Int,
+    @SerialName("available_now") val availableNow: Boolean,
+    @SerialName("same_length") val sameLength: Boolean,
+    val lossless: Boolean,
+)
+
+@Serializable
+data class ImportDownloadDto(@SerialName("job_id") val jobId: Long, val status: String, val error: String? = null)
+
+/** One track's source; `video_id` for YouTube, `option` for Soulseek. */
+@Serializable
+data class ChoiceDto(
+    val source: String,
+    val position: Int? = null,
+    @SerialName("video_id") val videoId: String? = null,
+    val option: Int? = null,
+)
+
+@Serializable
+data class TrackOptionsDto(val youtube: List<YouTubeCandidateDto>, val soulseek: List<SoulseekOptionDto>)
+
+@Serializable
+data class YouTubeCandidateDto(
+    val id: String,
+    val title: String? = null,
+    val channel: String? = null,
+    val secs: Double? = null,
+    val where: String? = null,
+    val similarity: Double? = null,
+    val codec: String? = null,
+    val kbps: Int? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class PlanDto(@SerialName("playlist_name") val playlistName: String? = null, val choices: List<ChoiceDto>)
+
+@Serializable
+data class PlanAcceptedDto(val queued: Int, val filed: Int, @SerialName("playlist_id") val playlistId: String)
 
 @Serializable
 data class PlaylistRefDto(val id: String, val name: String)

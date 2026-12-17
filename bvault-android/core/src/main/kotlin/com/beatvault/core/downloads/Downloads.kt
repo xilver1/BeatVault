@@ -23,6 +23,9 @@ interface Downloads {
     /** Asks again for a failed one, for the same playlists. */
     suspend fun retry(jobId: Long): Outcome<Unit>
 
+    /** Stops one that hasn't started, such as a [DownloadStage.Waiting] one. */
+    suspend fun cancel(jobId: Long): Outcome<Unit>
+
     companion object {
         const val RECENT = 100
 
@@ -36,6 +39,8 @@ class ServerDownloads(private val api: SessionApi) : Downloads {
         api.call { downloads(limit) }.map { found -> found.map(DownloadDto::toModel) }
 
     override suspend fun retry(jobId: Long): Outcome<Unit> = api.call { retryDownload(jobId) }.map { }
+
+    override suspend fun cancel(jobId: Long): Outcome<Unit> = api.call { cancelDownload(jobId) }
 }
 
 private fun DownloadDto.toModel(): Download {
@@ -46,7 +51,7 @@ private fun DownloadDto.toModel(): Download {
         videoId = url?.let { videoIdOf(it) ?: spotifyIdOf(it) },
         title = track?.title ?: title,
         stage = when (status) {
-            "pending" -> DownloadStage.Queued
+            "pending" -> if (waitingUntil != null) DownloadStage.Waiting else DownloadStage.Queued
             "running" -> DownloadStage.Downloading
             "succeeded" -> when (track?.status) {
                 AnalysisStatus.Pending, AnalysisStatus.Running -> DownloadStage.Analyzing
@@ -60,5 +65,8 @@ private fun DownloadDto.toModel(): Download {
         error = error,
         track = track,
         playlists = playlists.map { Download.Target(it.id, it.name) },
+        waitingUntil = waitingUntil?.let { Instant.ofEpochMilli(epochMillis(it)) },
+        attempts = attempts,
+        chosenIn = import?.let { Download.ImportRef(it.id, it.position) },
     )
 }

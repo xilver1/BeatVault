@@ -11,7 +11,10 @@ enum class DownloadStage {
     Failed,
 
     /** The track is in the library, but could not be analyzed. */
-    AnalysisFailed;
+    AnalysisFailed,
+
+    /** A Soulseek file nobody has sent yet; it is asked for again now and then. */
+    Waiting;
 
     val isActive get() = this == Queued || this == Downloading || this == Analyzing
 }
@@ -31,9 +34,17 @@ data class Download(
     val error: String? = null,
     val track: Track? = null,
     val playlists: List<Target> = emptyList(),
+    /** While [DownloadStage.Waiting]: when it is asked for again. */
+    val waitingUntil: Instant? = null,
+    /** Times it has been tried. */
+    val attempts: Int = 0,
+    /** The Spotify import it was chosen in, where another source can be chosen. */
+    val chosenIn: ImportRef? = null,
 ) {
     /** A playlist the track goes to. */
     data class Target(val id: String, val name: String)
+
+    data class ImportRef(val id: String, val position: Int)
 }
 
 /** The reasons a download fails that the user can understand or act on. */
@@ -54,12 +65,16 @@ enum class DownloadProblem {
 
     /** A Spotify track none of whose candidates on YouTube is the same recording. */
     NotOnYouTube,
+
+    /** The user stopped it. */
+    Cancelled,
     Other,
     ;
 
     companion object {
         fun of(error: String?): DownloadProblem = when {
             error == null -> Other
+            error == "cancelled" -> Cancelled
             error.startsWith("soulseek_offline") -> SoulseekOffline
             error.startsWith("no_source") -> NoSource
             error.startsWith("bad_") -> NotWhatItClaimed

@@ -88,6 +88,15 @@ class AddViewModel @Inject constructor(
     private val _message = MutableStateFlow<UiMessage?>(null)
     val message: StateFlow<UiMessage?> = _message.asStateFlow()
 
+    /** A Spotify playlist to import, until its screen opens. */
+    private val _spotifyImport = MutableStateFlow<String?>(null)
+    val spotifyImport: StateFlow<String?> = _spotifyImport.asStateFlow()
+
+    fun onSpotifyImportOpened() {
+        _spotifyImport.value = null
+        onLeaveSearch()
+    }
+
     private val _state = MutableStateFlow(AddUiState())
     val state: StateFlow<AddUiState> =
         combine(_state, playlists.playlists()) { state, playlists -> state.copy(playlists = playlists) }
@@ -124,8 +133,12 @@ class AddViewModel @Inject constructor(
         val text = _query.value.trim()
         if (text.isEmpty()) return
         leaveSearch()
+        // Its tracks are looked for on YouTube and Soulseek at once, on their own screen.
         val spotify = findSpotifyPlaylist(text)
-        if (spotify != null) return openList { youTube.spotifyPlaylist(spotify) }
+        if (spotify != null) {
+            _spotifyImport.value = spotify
+            return
+        }
         when (val link = findYouTubeLink(text)) {
             null -> {
                 _state.update { it.copy(search = SearchState.Running) }

@@ -40,6 +40,7 @@ fun BvStatusChip(stage: DownloadStage, modifier: Modifier = Modifier) = when (st
     DownloadStage.Failed -> Chip(R.string.status_failed, R.drawable.ic_error, BvTheme.colors.statusFailed, modifier)
     DownloadStage.AnalysisFailed ->
         Chip(R.string.stage_analysis_failed, R.drawable.ic_error, BvTheme.colors.statusFailed, modifier)
+    DownloadStage.Waiting -> Chip(R.string.stage_waiting, R.drawable.ic_schedule, BvTheme.colors.statusPending, modifier)
 }
 
 /** For a video that needs no downloading. */

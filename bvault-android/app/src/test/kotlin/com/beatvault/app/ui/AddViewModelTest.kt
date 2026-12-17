@@ -193,26 +193,14 @@ class AddViewModelTest {
     }
 
     @Test
-    fun aSpotifyPlaylistIsDownloadedFromYouTubeInItsOrder() = runTest(main.dispatcher) {
-        val track = { id: String, title: String ->
-            Video(spotifyVideoId(id.repeat(22)), title, "Dúo", 200.0, SpotifyTrack(title, listOf("Dúo"), 200_000, null))
-        }
-        val (uno, dos, tres) = listOf(track("a", "Uno"), track("b", "Dos"), track("c", "Tres"))
-        youTube.spotify = Outcome.Success(VideoList("Perreo", listOf(uno, dos, tres)))
-        youTube.downloadedBefore = setOf(dos.id)
+    fun aSpotifyPlaylistOpensItsImport() = runTest(main.dispatcher) {
         val vm = viewModel()
         search(vm, "Escucha Perreo en Spotify https://open.spotify.com/playlist/37i9dQZF1DX6J5NfMJS675?si=x")
-        assertEquals(listOf("https://open.spotify.com/playlist/37i9dQZF1DX6J5NfMJS675"), youTube.spotifyAsked)
-        assertEquals("Perreo", (vm.state.value.search as SearchState.Found).playlist)
-        assertEquals("what is here is not downloaded again", setOf(uno.id, tres.id), vm.state.value.selection)
-
-        vm.onDownloadToNew("Perreo")
-        runCurrent()
-        assertEquals(
-            "the one already here goes along, to take its place",
-            listOf("a", "b", "c").map { "https://open.spotify.com/track/" + it.repeat(22) },
-            youTube.requests.map { it.url },
-        )
+        assertEquals("https://open.spotify.com/playlist/37i9dQZF1DX6J5NfMJS675", vm.spotifyImport.value)
+        assertTrue("YouTube isn't asked: the import looks for it", youTube.spotifyAsked.isEmpty())
+        vm.onSpotifyImportOpened()
+        assertNull(vm.spotifyImport.value)
+        assertEquals("", vm.query.value)
     }
 
     @Test

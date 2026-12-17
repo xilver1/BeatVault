@@ -139,6 +139,7 @@ private fun DownloadProblem.explanation(): Int = when (this) {
     DownloadProblem.NoSource -> R.string.problem_no_source
     DownloadProblem.NotWhatItClaimed -> R.string.problem_not_what_it_claimed
     DownloadProblem.NotOnYouTube -> R.string.problem_not_on_youtube
+    DownloadProblem.Cancelled -> R.string.problem_cancelled
     DownloadProblem.Other -> R.string.problem_other
 }
 

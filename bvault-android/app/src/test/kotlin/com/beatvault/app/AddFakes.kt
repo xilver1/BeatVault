@@ -31,6 +31,10 @@ class FakeDownloads : Downloads {
     }
 
     override suspend fun retry(jobId: Long): Outcome<Unit> = failure ?: Outcome.Success(Unit).also { retried += jobId }
+
+    val cancelled = mutableListOf<Long>()
+
+    override suspend fun cancel(jobId: Long): Outcome<Unit> = failure ?: Outcome.Success(Unit).also { cancelled += jobId }
 }
 
 fun monitor(downloads: Downloads = FakeDownloads(), uploads: Uploads = FakeUploads(), time: TimeSource = TimeSource.Monotonic) =

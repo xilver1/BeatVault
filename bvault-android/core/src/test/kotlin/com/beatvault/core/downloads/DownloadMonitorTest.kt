@@ -39,6 +39,7 @@ class DownloadMonitorTest {
         }
 
         override suspend fun retry(jobId: Long) = Outcome.Success(Unit)
+        override suspend fun cancel(jobId: Long) = Outcome.Success(Unit)
     }
 
     private val file by lazy { File(folder.root, "counted") }

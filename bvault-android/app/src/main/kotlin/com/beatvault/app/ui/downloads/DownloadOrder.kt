@@ -38,7 +38,7 @@ fun arrange(downloads: List<Download>, order: DownloadOrder, zone: ZoneId = Zone
 private val STAGES = listOf(DownloadGroup.Active, DownloadGroup.Failed, DownloadGroup.NotAnalyzed, DownloadGroup.Analyzed)
 
 private fun DownloadStage.group(): DownloadGroup = when (this) {
-    DownloadStage.Queued, DownloadStage.Downloading -> DownloadGroup.Active
+    DownloadStage.Queued, DownloadStage.Downloading, DownloadStage.Waiting -> DownloadGroup.Active
     DownloadStage.Failed -> DownloadGroup.Failed
     DownloadStage.Analyzing, DownloadStage.AnalysisFailed -> DownloadGroup.NotAnalyzed
     DownloadStage.Ready -> DownloadGroup.Analyzed

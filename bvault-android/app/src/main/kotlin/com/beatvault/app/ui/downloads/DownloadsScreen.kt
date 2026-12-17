@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -83,6 +85,12 @@ class DownloadsActions(
     val onOpenTrack: (String) -> Unit = {},
     /** Searches Soulseek for a track YouTube doesn't have. */
     val onSearchSoulseek: (String) -> Unit = {},
+    val onTabChange: (DownloadsTab) -> Unit = {},
+    /** For one waiting for a Soulseek user: get it from YouTube instead. */
+    val onFromYouTube: (Download) -> Unit = {},
+    /** For one waiting for a Soulseek user: another file, or another search. */
+    val onFindAnother: (Download) -> Unit = {},
+    val onCancel: (Download) -> Unit = {},
 )
 
 @Composable
@@ -91,11 +99,21 @@ fun DownloadsRoute(
     onAdd: () -> Unit,
     onOpenTrack: (String) -> Unit,
     onSearchSoulseek: (String) -> Unit,
+    onOpenImport: (String, Int) -> Unit,
     bottomBar: @Composable () -> Unit,
     accountMenu: @Composable () -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val elsewhere by viewModel.elsewhere.collectAsStateWithLifecycle()
+    LaunchedEffect(elsewhere) {
+        when (val to = elsewhere) {
+            is Elsewhere.Import -> onOpenImport(to.id, to.position)
+            is Elsewhere.Soulseek -> onSearchSoulseek(to.prompt)
+            null -> return@LaunchedEffect
+        }
+        viewModel.onElsewhereOpened()
+    }
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -116,6 +134,10 @@ fun DownloadsRoute(
                 onOpenGroup = viewModel::onOpenGroup,
                 onOpenTrack = onOpenTrack,
                 onSearchSoulseek = onSearchSoulseek,
+                onTabChange = viewModel::onTabChange,
+                onFromYouTube = viewModel::onFromYouTube,
+                onFindAnother = viewModel::onFindAnother,
+                onCancel = viewModel::onCancel,
             )
         },
         snackbar = snackbar,
@@ -140,6 +162,25 @@ fun DownloadsScreen(
         floatingActionButton = { BvFloating(Showing.Downloads) },
     ) { padding ->
         Column(Modifier.padding(padding)) {
+            val waiting = state.waiting
+            if (waiting.isNotEmpty() || state.tab == DownloadsTab.Waiting) {
+                PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
+                    Tab(
+                        selected = state.tab == DownloadsTab.All,
+                        onClick = { actions.onTabChange(DownloadsTab.All) },
+                        text = { Text(stringResource(R.string.downloads_title)) },
+                    )
+                    Tab(
+                        selected = state.tab == DownloadsTab.Waiting,
+                        onClick = { actions.onTabChange(DownloadsTab.Waiting) },
+                        text = { Text(stringResource(R.string.waiting_tab, waiting.size)) },
+                    )
+                }
+            }
+            if (state.tab == DownloadsTab.Waiting) {
+                Waiting(waiting, actions)
+                return@Column
+            }
             if (!state.downloads.isNullOrEmpty()) {
                 Row(Modifier.padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.xs)) {
                     BvSortChip(state.order, DownloadOrder.entries, { stringResource(it.label()) }, actions.onOrderChange)
@@ -165,7 +206,10 @@ fun DownloadsScreen(
 @Composable
 private fun Transfers(state: DownloadsUiState, actions: DownloadsActions) {
     val downloads = state.downloads
-    val groups = remember(downloads, state.order) { arrange(downloads.orEmpty(), state.order) }
+    // Those have their own tab.
+    val groups = remember(downloads, state.order) {
+        arrange(downloads.orEmpty().filter { it.stage != DownloadStage.Waiting }, state.order)
+    }
     // As in the library: a new order starts from the top, and read from the top it stays there.
     val list = rememberSaveable(state.order, saver = LazyListState.Saver) { LazyListState() }
     SideEffect {

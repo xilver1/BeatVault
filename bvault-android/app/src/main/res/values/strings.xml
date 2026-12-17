@@ -562,4 +562,101 @@
     </plurals>
     <string name="ongoing_count">%1$d/%2$d</string>
     <string name="ongoing_percent">%1$d %%</string>
+    <!-- Spotify imports (M18) -->
+    <string name="action_close">Cerrar</string>
+    <string name="import_title">Importar de Spotify</string>
+    <string name="import_reading">Leyendo la playlist de Spotify…</string>
+    <plurals name="import_from_spotify">
+        <item quantity="one">De Spotify · %d tema</item>
+        <item quantity="other">De Spotify · %d temas</item>
+    </plurals>
+    <string name="import_progress">%1$d / %2$d · %3$s</string>
+    <string name="import_youtube_good">%d comprobados</string>
+    <string name="import_soulseek_good">%d en 320 o más</string>
+    <string name="import_filter_all">Todos (%d)</string>
+    <string name="import_filter_to_decide">Para decidir (%d)</string>
+    <string name="import_filter_owned">Ya los tienes (%d)</string>
+    <string name="import_see_options">Escuchar y ver todas las opciones</string>
+    <string name="import_choose">Elige</string>
+    <string name="import_owned">Ya está en tu biblioteca · solo entra en la playlist</string>
+    <string name="import_searching">Buscando…</string>
+    <string name="import_same_recording">Misma grabación</string>
+    <string name="import_not_heard">No se pudo oír</string>
+    <string name="import_not_there">No está</string>
+    <string name="import_other_version">Otra versión (%d %%)</string>
+    <string name="import_search_failed">Falló la búsqueda</string>
+    <string name="import_nobody_shares">Nadie lo comparte</string>
+    <string name="import_lasts_instead">Dura %1$s, no %2$s</string>
+    <string name="import_would_wait">Desconectados: esperaría</string>
+    <plurals name="import_people">
+        <item quantity="one">%d persona</item>
+        <item quantity="other">%d personas</item>
+    </plurals>
+    <string name="import_plan_summary">%1$d de Soulseek · %2$d de YouTube</string>
+    <plurals name="import_to_decide">
+        <item quantity="one">%d sin decidir</item>
+        <item quantity="other">%d sin decidir</item>
+    </plurals>
+    <plurals name="import_still_searching">
+        <item quantity="one">%d buscándose</item>
+        <item quantity="other">%d buscándose</item>
+    </plurals>
+    <string name="import_review">Revisar plan</string>
+    <string name="import_detail_title">Elegir un tema</string>
+    <string name="import_use_this">Usar esta</string>
+    <string name="import_on_spotify">%1$s · %2$s en Spotify</string>
+    <string name="import_no_preview">Spotify no da fragmento de este tema.</string>
+    <string name="import_preview">Fragmento de Spotify, 30 s. Así suena la grabación que buscas: compáralo con cada opción.</string>
+    <string name="import_options_not_playable">Las opciones de YouTube y Soulseek no se pueden escuchar antes de bajarlas.</string>
+    <string name="import_youtube_heard">YouTube · oídos contra el fragmento</string>
+    <string name="import_soulseek_files">Soulseek · archivos</string>
+    <string name="import_none_fits">Ninguna sirve: quitar de la importación</string>
+    <string name="import_same_recording_percent">Misma grabación (%d %%)</string>
+    <string name="import_other_version_long">Otra versión: se parece un %d %%</string>
+    <string name="import_same_length">Misma duración que en Spotify</string>
+    <string name="import_longer">Dura %d s más que en Spotify</string>
+    <string name="import_shorter">Dura %d s menos que en Spotify</string>
+    <string name="import_when_connected">Bajará cuando se conecte</string>
+    <string name="import_review_title">Confirmar el plan</string>
+    <plurals name="import_plan_of">
+        <item quantity="one">Tu plan · %1$s · %2$d tema</item>
+        <item quantity="other">Tu plan · %1$s · %2$d temas</item>
+    </plurals>
+    <string name="import_line_soulseek">De Soulseek</string>
+    <string name="import_line_soulseek_detail">%1$d sin pérdida · %2$d MP3</string>
+    <string name="import_line_youtube">De YouTube</string>
+    <string name="import_line_youtube_detail">La grabación, oída contra el fragmento</string>
+    <string name="import_line_owned">Ya los tienes</string>
+    <string name="import_line_owned_detail">Solo entran en la playlist</string>
+    <string name="import_line_to_decide">Sin decidir</string>
+    <string name="import_line_to_decide_detail">No se bajan; siguen en la lista</string>
+    <string name="import_line_searching">Buscando todavía</string>
+    <string name="import_line_searching_detail">Para la siguiente confirmación</string>
+    <plurals name="import_will_wait">
+        <item quantity="one">%d de Soulseek esperará a que alguien que lo tiene se conecte. Se reintenta solo; lo verás en Descargas › En espera, y desde ahí puedes pasarlo a YouTube.</item>
+        <item quantity="other">%d de Soulseek esperarán a que alguien que los tiene se conecte. Se reintentan solos; los verás en Descargas › En espera, y desde ahí puedes pasarlos a YouTube.</item>
+    </plurals>
+    <string name="import_playlist_name">Playlist</string>
+    <string name="import_keep_reviewing">Seguir revisando</string>
+    <string name="import_confirm">Confirmar y descargar</string>
+    <string name="import_download_queued">En cola</string>
+    <string name="import_download_running">Bajando…</string>
+    <string name="import_download_done">Ya está</string>
+    <string name="import_download_failed">No se pudo bajar: mira Descargas</string>
+    <string name="stage_waiting">En espera</string>
+    <string name="problem_cancelled">La cancelaste.</string>
+    <string name="waiting_tab">En espera (%d)</string>
+    <string name="waiting_explained">Temas de Soulseek cuyos dueños no están conectados. Se reintentan cada 30 minutos durante 7 días.</string>
+    <string name="waiting_to_playlist">Soulseek · a «%s»</string>
+    <plurals name="waiting_tried">
+        <item quantity="one">Intentado %d vez</item>
+        <item quantity="other">Intentado %d veces</item>
+    </plurals>
+    <string name="waiting_next">próximo intento en %d min</string>
+    <plurals name="waiting_days_left">
+        <item quantity="one">queda %d día</item>
+        <item quantity="other">quedan %d días</item>
+    </plurals>
+    <string name="waiting_from_youtube">Bajar de YouTube ahora</string>
+    <string name="waiting_find_another">Buscar otro archivo</string>
 </resources>

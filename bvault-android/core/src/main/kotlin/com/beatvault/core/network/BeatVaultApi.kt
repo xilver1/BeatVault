@@ -98,6 +98,25 @@ interface BeatVaultApi {
     @POST("downloads/{id}/retry")
     suspend fun retryDownload(@Path("id") jobId: Long): DownloadAcceptedDto
 
+    /** Only one that hasn't started, such as one waiting for a Soulseek user. */
+    @POST("downloads/{id}/cancel")
+    suspend fun cancelDownload(@Path("id") jobId: Long)
+
+    @POST("imports")
+    suspend fun startImport(@Body request: StartImportDto): ImportIdDto
+
+    @GET("imports")
+    suspend fun imports(): List<ImportSummaryDto>
+
+    @GET("imports/{id}")
+    suspend fun import(@Path("id") id: String): ImportViewDto
+
+    @GET("imports/{id}/tracks/{position}")
+    suspend fun importOptions(@Path("id") id: String, @Path("position") position: Int): TrackOptionsDto
+
+    @POST("imports/{id}/plan")
+    suspend fun importPlan(@Path("id") id: String, @Body plan: PlanDto): PlanAcceptedDto
+
     @Multipart
     @POST("ingest/upload")
     suspend fun upload(@Part title: MultipartBody.Part, @Part file: MultipartBody.Part): UploadedDto

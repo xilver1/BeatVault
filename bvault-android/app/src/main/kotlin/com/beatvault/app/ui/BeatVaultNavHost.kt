@@ -30,6 +30,7 @@ import com.beatvault.app.ui.components.BvBottomBar
 import com.beatvault.app.ui.components.BvTab
 import com.beatvault.app.ui.downloads.DownloadsRoute
 import com.beatvault.app.ui.export.ExportRoute
+import com.beatvault.app.ui.imports.ImportRoute
 import com.beatvault.app.ui.library.LibraryRoute
 import com.beatvault.app.ui.login.LoginRoute
 import com.beatvault.app.ui.ongoing.Corner
@@ -62,6 +63,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object ExportDestination
 /** [prompt] fills in what to look for: the soulseek screen keeps it under that name. */
 @Serializable data class SoulseekDestination(val prompt: String = "")
+/** A Spotify playlist to import from its [url], or the import [id], open at the track at [position]. */
+@Serializable data class ImportDestination(val url: String = "", val id: String = "", val position: Int = -1)
 
 @Composable
 fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: OngoingViewModel = hiltViewModel()) {
@@ -172,6 +175,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
                 onSharedTextTaken = startViewModel::onSharedTextTaken,
                 onOpenYouTubeAccount = openYouTube,
                 onOpenSoulseek = { navController.navigate(SoulseekDestination()) { launchSingleTop = true } },
+                onImportSpotify = { navController.navigate(ImportDestination(url = it)) },
                 onOpenDownloads = openDownloads,
                 bottomBar = { bottomBar(BvTab.Add) },
                 accountMenu = accountMenu,
@@ -186,6 +190,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
                     navController.selectTab(BvTab.Library)
                 },
                 onSearchSoulseek = { navController.navigate(SoulseekDestination(it)) { launchSingleTop = true } },
+                onOpenImport = { id, position -> navController.navigate(ImportDestination(id = id, position = position)) },
                 bottomBar = { bottomBar(BvTab.Downloads) },
                 accountMenu = accountMenu,
             )
@@ -207,6 +212,13 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
         composable<SoulseekDestination> {
             SoulseekRoute(
                 onBack = { navController.popBackStack<SoulseekDestination>(inclusive = true) },
+                onOpenDownloads = openDownloads,
+                bottomBar = player,
+            )
+        }
+        composable<ImportDestination> {
+            ImportRoute(
+                onBack = { navController.popBackStack<ImportDestination>(inclusive = true) },
                 onOpenDownloads = openDownloads,
                 bottomBar = player,
             )

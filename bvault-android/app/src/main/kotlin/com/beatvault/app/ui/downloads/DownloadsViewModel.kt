@@ -5,7 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.core.downloads.Download
 import com.beatvault.core.downloads.DownloadMonitor
+import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.downloads.Downloads
+import com.beatvault.core.imports.Choice
+import com.beatvault.core.imports.SpotifyImports
+import com.beatvault.core.youtube.DownloadSummary
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.upload.FileUpload
@@ -36,10 +40,22 @@ data class DownloadsUiState(
     val uploads: List<FileUpload> = emptyList(),
     /** The groups the user has opened or closed, in each order. */
     val chosen: Map<Pair<DownloadOrder, DownloadGroup>, Boolean> = emptyMap(),
+    val tab: DownloadsTab = DownloadsTab.All,
 ) {
+    /** Soulseek files nobody has sent yet. */
+    val waiting: List<Download> get() = downloads.orEmpty().filter { it.stage == DownloadStage.Waiting }
+
     /** By source there are few headings with a lot under each: closed, they can all be seen at once. */
     fun isOpen(group: DownloadGroup, groups: Int): Boolean =
         group == DownloadGroup.All || chosen[order to group] ?: (order != DownloadOrder.Source || groups == 1)
+}
+
+enum class DownloadsTab { All, Waiting }
+
+/** Another screen to go to for a download. */
+sealed interface Elsewhere {
+    data class Import(val id: String, val position: Int) : Elsewhere
+    data class Soulseek(val prompt: String) : Elsewhere
 }
 
 @HiltViewModel
@@ -47,7 +63,61 @@ class DownloadsViewModel @Inject constructor(
     private val downloads: Downloads,
     private val uploads: Uploads,
     private val monitor: DownloadMonitor,
+    private val imports: SpotifyImports,
 ) : ViewModel() {
+
+    private val _elsewhere = MutableStateFlow<Elsewhere?>(null)
+    val elsewhere: StateFlow<Elsewhere?> = _elsewhere.asStateFlow()
+
+    fun onElsewhereOpened() { _elsewhere.value = null }
+
+    fun onTabChange(tab: DownloadsTab) = _state.update { it.copy(tab = tab) }
+
+    fun onCancel(download: Download) {
+        viewModelScope.launch {
+            val result = downloads.cancel(download.jobId)
+            if (result is Outcome.Failure) _message.value = UiMessage.Failed(result.error)
+            lookNow.trySend(Unit)
+        }
+    }
+
+    /**
+     * Gets from YouTube a track that waits for a Soulseek user, with the video its
+     * import heard to be the recording; with none, the import opens at the track.
+     */
+    fun onFromYouTube(download: Download) {
+        val chosenIn = download.chosenIn ?: return
+        viewModelScope.launch {
+            val import = imports.get(chosenIn.id)
+            val video = (import as? Outcome.Success)?.value?.tracks
+                ?.find { it.position == chosenIn.position }?.youTube?.videoId
+            if (import is Outcome.Failure) {
+                _message.value = UiMessage.Failed(import.error)
+                return@launch
+            }
+            if (video == null) {
+                _elsewhere.value = Elsewhere.Import(chosenIn.id, chosenIn.position)
+                return@launch
+            }
+            when (val planned = imports.plan(chosenIn.id, null, listOf(Choice.YouTube(chosenIn.position, video)))) {
+                is Outcome.Failure -> _message.value = UiMessage.Failed(planned.error)
+                is Outcome.Success -> {
+                    monitor.look()
+                    _message.value = UiMessage.DownloadsStarted(DownloadSummary(planned.value.queued))
+                }
+            }
+            lookNow.trySend(Unit)
+        }
+    }
+
+    fun onFindAnother(download: Download) {
+        val chosenIn = download.chosenIn
+        _elsewhere.value = if (chosenIn != null) {
+            Elsewhere.Import(chosenIn.id, chosenIn.position)
+        } else {
+            Elsewhere.Soulseek(download.title.orEmpty())
+        }
+    }
 
     private val _message = MutableStateFlow<UiMessage?>(null)
     val message: StateFlow<UiMessage?> = _message.asStateFlow()

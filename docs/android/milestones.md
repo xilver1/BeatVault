@@ -92,7 +92,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | **M15** | 5 | **Soulseek**: conexión, descarga y verificación | M12a | 🟡 Desplegado y comprobado en la red real; falta en tu móvil |
 | **M16** | 5 | **Soulseek**: búsqueda con IA | M15 | 🟡 Funciona en la red real; falta medir el acierto con tus búsquedas |
 | **M17** | 5 | **Spotify**: investigación | — | ✅ Medido: el audio viene de YouTube, comprobado con el fragmento de Spotify |
-| **M18** | 5 | **Spotify**: importar playlists | M17 | 🟡 Importar hecho; falta sincronizar y probarlo en tu móvil |
+| **M18** | 5 | **Spotify**: importar playlists | M17 | 🟡 Pantalla de importación con YouTube y Soulseek a la vez; falta sincronizar y probarlo en tu móvil |
 
 **Orden**: M15, M16 y M22 se adelantaron el 2026-12-13, a petición tuya. Después van M19 y M20, y se intercala el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
@@ -741,8 +741,36 @@ crear pistas buscadas para el resto y mantenerla sincronizada.
 - **Si no está**: la descarga falla con «Not on YouTube…» y en Descargas se ofrece **Buscar en Soulseek** con
   «artistas - título», que abre la búsqueda con IA de M15. Reintentar en YouTube no se ofrece: oiría los mismos
   candidatos.
-- **Falta**: mantenerla sincronizada (volver a leerla y bajar lo nuevo), reconocer temas que ya tengas de otra
-  fuente y probar Soulseek antes que YouTube cuando haya un 320 comprobado.
+- **Falta**: mantenerla sincronizada (volver a leerla y bajar lo nuevo) y reconocer temas que ya tengas de otra
+  fuente.
+
+**Segunda versión (2026-12-17): elegir fuente tema a tema**, con el diseño aprobado en el lienzo «Importar de
+Spotify»:
+
+- **Pantalla Importar de Spotify**: un enlace de Spotify en Añadir ya no abre la lista de YouTube, sino esta pantalla.
+  Arriba, el avance de las dos búsquedas a la vez (YouTube: «comprobados»; Soulseek: «en 320 o más»). Cada tema
+  muestra sus dos opciones con su calidad (Opus 160, FLAC, MP3 320…) y marcada la que se usaría: Soulseek si tiene el
+  tema sin pérdida o a 320 con la misma duración (±2 s); si no, YouTube si oyó la misma grabación; si no, «Elige».
+  Filtros: Todos, Para decidir, Ya los tienes.
+- **Detalle de un tema**: reproduce el fragmento de 30 s de Spotify y lista todo lo oído en YouTube (con su parecido)
+  y los archivos de Soulseek (formato, duración, personas, si alguien está conectado). Las opciones no se pueden
+  escuchar antes de bajarlas, y se dice. «Ninguna sirve» lo deja fuera.
+- **Nada se baja hasta confirmar el plan** («Revisar plan» → «Confirmar y descargar»). Los temas que aún se buscan
+  esperan a una segunda confirmación. Cada tema entra en la playlist en el orden de Spotify, se confirme cuando se
+  confirme, y los que ya tenías de una importación anterior solo entran en la playlist.
+- **En espera**: una descarga de Soulseek que nadie envía no falla: se vuelve a pedir cada 30 minutos durante 7 días
+  (`jobs.run_after`, migración 0018). En Descargas tiene su pestaña, con **Bajar de YouTube ahora** (si su importación
+  oyó la grabación; si no, abre el tema para elegir), **Buscar otro archivo** y **Cancelar**.
+- **Servidor**: `POST /imports`, `GET /imports/{id}`, `GET /imports/{id}/tracks/{n}`, `POST /imports/{id}/plan`,
+  `POST /downloads/{id}/cancel`. La comprobación de YouTube es un trabajo `youtube_check` de yt-dlp-ingest que oye los
+  candidatos y no guarda nada; la descarga posterior usa el vídeo elegido sin volver a buscar. Las de Soulseek se
+  guardan con el título y artistas de Spotify.
+- **Medido en producción** (playlist de 100 temas): Soulseek responde unos 13 temas por minuto, y el 90 % de los
+  encontrados en FLAC o 320 con la duración exacta. YouTube comprueba unos 4 temas por minuto, así que una playlist de
+  100 tarda unos 25 minutos en estar entera; se puede confirmar antes con lo que haya.
+- **Pruebas**: gateway `a_spotify_import_suggests_and_downloads_only_the_confirmed_plan` y
+  `a_download_nobody_sent_waits_and_can_be_cancelled`; `test_spotify.py` (13); `SpotifyImportsTest`,
+  `ImportViewModelTest`, `ImportScreenTest`, `DownloadsTest.whatWaitsForASoulseekUserHasItsOwnTab`.
 - **Pruebas**: `test_spotify.py` (11, sin red), gateway `a_spotify_playlist_keeps_its_order_whatever_finishes_first`,
   `SpotifyLinkTest`, `AddViewModelTest.aSpotifyPlaylistIsDownloadedFromYouTubeInItsOrder`,
   `DownloadsScreenTest.aSpotifyTrackYouTubeHasNotIsLookedForOnSoulseek`. La búsqueda real se probó en el PC con el

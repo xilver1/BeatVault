@@ -111,11 +111,19 @@ fun AddRoute(
     onSharedTextTaken: () -> Unit,
     onOpenYouTubeAccount: () -> Unit,
     onOpenSoulseek: () -> Unit,
+    onImportSpotify: (String) -> Unit,
     onOpenDownloads: () -> Unit,
     bottomBar: @Composable () -> Unit,
     accountMenu: @Composable () -> Unit,
     viewModel: AddViewModel = hiltViewModel(),
 ) {
+    val spotifyImport by viewModel.spotifyImport.collectAsStateWithLifecycle()
+    LaunchedEffect(spotifyImport) {
+        spotifyImport?.let {
+            onImportSpotify(it)
+            viewModel.onSpotifyImportOpened()
+        }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
