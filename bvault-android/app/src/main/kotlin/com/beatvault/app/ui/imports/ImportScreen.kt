@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +55,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -69,6 +71,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.beatvault.app.R
 import com.beatvault.app.ui.common.UiMessageEffect
+import com.beatvault.app.ui.common.formatDay
 import com.beatvault.app.ui.common.formatDuration
 import com.beatvault.app.ui.components.BvErrorState
 import com.beatvault.app.ui.components.BvPlayPauseButton
@@ -86,6 +89,7 @@ import kotlin.math.roundToInt
 
 object ImportTags {
     const val LIST = "import_list"
+    const val LINK = "import_link"
     const val TRACK = "import_track"
     const val YOUTUBE = "import_youtube"
     const val SOULSEEK = "import_soulseek"
@@ -95,6 +99,9 @@ object ImportTags {
 
 data class ImportActions(
     val onBack: () -> Unit = {},
+    val onLinkChange: (String) -> Unit = {},
+    val onStartLink: () -> Unit = {},
+    val onOpenRecent: (String) -> Unit = {},
     val onRetry: () -> Unit = {},
     val onFilterChange: (ImportFilter) -> Unit = {},
     val onOpen: (Int) -> Unit = {},
@@ -127,6 +134,9 @@ fun ImportRoute(
         actions = remember(viewModel, onBack) {
             ImportActions(
                 onBack = onBack,
+                onLinkChange = viewModel::onLinkChange,
+                onStartLink = viewModel::onStartLink,
+                onOpenRecent = viewModel::onOpenRecent,
                 onRetry = viewModel::onRetry,
                 onFilterChange = viewModel::onFilterChange,
                 onOpen = viewModel::onOpen,
@@ -179,6 +189,7 @@ fun ImportScreen(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             when {
+                state.choosing -> Start(state, actions)
                 import == null && state.error != null -> BvErrorState(state.error, actions.onRetry)
                 import == null -> Reading()
                 else -> Tracks(state, actions)
@@ -188,6 +199,55 @@ fun ImportScreen(
     val detail = state.detailTrack
     if (detail != null) Detail(detail, state, actions)
     if (state.reviewing && import != null) Review(state, actions)
+}
+
+/** A link to paste, or an import to go back to. */
+@Composable
+private fun Start(state: ImportUiState, actions: ImportActions) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Column(Modifier.padding(BvTheme.spacing.l), verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.s)) {
+                OutlinedTextField(
+                    value = state.link,
+                    onValueChange = actions.onLinkChange,
+                    label = { Text(stringResource(R.string.import_link)) },
+                    singleLine = true,
+                    isError = state.linkInvalid,
+                    supportingText = {
+                        Text(stringResource(if (state.linkInvalid) R.string.import_link_invalid else R.string.import_link_hint))
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { actions.onStartLink() }),
+                    modifier = Modifier.fillMaxWidth().testTag(ImportTags.LINK),
+                )
+                Button(
+                    onClick = actions.onStartLink,
+                    enabled = state.link.isNotBlank(),
+                    modifier = Modifier.align(Alignment.End),
+                ) { Text(stringResource(R.string.import_start)) }
+            }
+        }
+        val recent = state.recent.orEmpty()
+        if (recent.isNotEmpty()) {
+            item { Group(stringResource(R.string.import_recent)) }
+            items(recent, key = { it.id }) { import ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { actions.onOpenRecent(import.id) }
+                        .heightIn(min = BvTheme.spacing.touchTarget)
+                        .padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s),
+                ) {
+                    Text(import.title, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        pluralStringResource(R.plurals.import_recent_detail, import.tracks, import.tracks, formatDay(import.createdAt)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

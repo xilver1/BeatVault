@@ -1,5 +1,6 @@
 package com.beatvault.core.imports
 
+import com.beatvault.core.library.epochMillis
 import com.beatvault.core.network.ChoiceDto
 import com.beatvault.core.network.ImportTrackDto
 import com.beatvault.core.network.ImportViewDto
@@ -9,6 +10,7 @@ import com.beatvault.core.network.SessionApi
 import com.beatvault.core.network.SoulseekOptionDto
 import com.beatvault.core.network.StartImportDto
 import com.beatvault.core.network.map
+import java.time.Instant
 
 /**
  * A Spotify playlist brought in track by track (milestone M18). The server looks
@@ -21,6 +23,9 @@ interface SpotifyImports {
 
     suspend fun get(id: String): Outcome<SpotifyImport>
 
+    /** The user's latest imports, newest first. */
+    suspend fun recent(): Outcome<List<ImportSummary>>
+
     /** Everything found for the track at [position]. */
     suspend fun options(id: String, position: Int): Outcome<TrackOptions>
 
@@ -30,6 +35,8 @@ interface SpotifyImports {
      */
     suspend fun plan(id: String, playlistName: String?, choices: Collection<Choice>): Outcome<PlanResult>
 }
+
+data class ImportSummary(val id: String, val title: String, val tracks: Int, val createdAt: Instant)
 
 data class SpotifyImport(
     val id: String,
@@ -169,6 +176,10 @@ class ServerSpotifyImports(private val api: SessionApi) : SpotifyImports {
     override suspend fun start(url: String): Outcome<String> = api.call { startImport(StartImportDto(url)) }.map { it.id }
 
     override suspend fun get(id: String): Outcome<SpotifyImport> = api.call { import(id) }.map(ImportViewDto::toModel)
+
+    override suspend fun recent(): Outcome<List<ImportSummary>> = api.call { imports() }.map { found ->
+        found.map { ImportSummary(it.id, it.title, it.tracks, Instant.ofEpochMilli(epochMillis(it.createdAt))) }
+    }
 
     override suspend fun options(id: String, position: Int): Outcome<TrackOptions> =
         api.call { importOptions(id, position) }.map { found ->

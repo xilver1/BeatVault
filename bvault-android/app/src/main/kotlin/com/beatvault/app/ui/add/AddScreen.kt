@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -77,6 +78,7 @@ object AddTags {
     const val SOULSEEK = "add.soulseek"
     const val DRIVE = "add.drive"
     const val PHONE = "add.phone"
+    const val SPOTIFY = "add.spotify"
 }
 
 /** What the add screen can ask for. */
@@ -93,6 +95,8 @@ class AddActions(
     val onYouTube: () -> Unit = {},
     val onCloseYouTube: () -> Unit = {},
     val onSoulseek: () -> Unit = {},
+    /** Imports a playlist, choosing YouTube or Soulseek for each track. */
+    val onSpotify: () -> Unit = {},
     val onDrive: () -> Unit = {},
     val onPhone: () -> Unit = {},
 )
@@ -112,6 +116,7 @@ fun AddRoute(
     onOpenYouTubeAccount: () -> Unit,
     onOpenSoulseek: () -> Unit,
     onImportSpotify: (String) -> Unit,
+    onOpenSpotify: () -> Unit,
     onOpenDownloads: () -> Unit,
     bottomBar: @Composable () -> Unit,
     accountMenu: @Composable () -> Unit,
@@ -146,7 +151,7 @@ fun AddRoute(
     AddScreen(
         state = state,
         query = query,
-        actions = remember(viewModel, onOpenYouTubeAccount, onOpenSoulseek) {
+        actions = remember(viewModel, onOpenYouTubeAccount, onOpenSoulseek, onOpenSpotify) {
             AddActions(
                 onQueryChange = viewModel::onQueryChange,
                 onSearch = viewModel::onSearch,
@@ -159,6 +164,7 @@ fun AddRoute(
                 onYouTube = viewModel::onOpenYouTube,
                 onCloseYouTube = viewModel::onCloseYouTube,
                 onSoulseek = onOpenSoulseek,
+                onSpotify = onOpenSpotify,
                 onDrive = {
                     try {
                         drive.launch(AUDIO)
@@ -364,7 +370,7 @@ private fun Sources(actions: AddActions, modifier: Modifier = Modifier) {
     }
 }
 
-/** Two by two, both as tall as the one that needs more. */
+/** Two by two, both as tall as the one that needs more; the last one, alone, across. */
 @Composable
 private fun SourceCards(actions: AddActions) {
     Column(Modifier.padding(horizontal = BvTheme.spacing.l), verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.m)) {
@@ -378,15 +384,22 @@ private fun SourceCards(actions: AddActions) {
                 modifier = card.testTag(AddTags.YOUTUBE),
             )
             BvSourceCard(
+                icon = R.drawable.ic_queue_music,
+                name = stringResource(R.string.source_spotify),
+                detail = stringResource(R.string.source_spotify_body),
+                onClick = actions.onSpotify,
+                modifier = card.testTag(AddTags.SPOTIFY),
+            )
+        }
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.m)) {
+            val card = Modifier.weight(1f).fillMaxHeight()
+            BvSourceCard(
                 icon = R.drawable.ic_people,
                 name = stringResource(R.string.source_soulseek),
                 detail = stringResource(R.string.source_soulseek_body),
                 onClick = actions.onSoulseek,
                 modifier = card.testTag(AddTags.SOULSEEK),
             )
-        }
-        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.m)) {
-            val card = Modifier.weight(1f).fillMaxHeight()
             BvSourceCard(
                 icon = R.drawable.ic_cloud,
                 name = stringResource(R.string.source_drive),
@@ -394,14 +407,14 @@ private fun SourceCards(actions: AddActions) {
                 onClick = actions.onDrive,
                 modifier = card.testTag(AddTags.DRIVE),
             )
-            BvSourceCard(
-                icon = R.drawable.ic_smartphone,
-                name = stringResource(R.string.source_phone),
-                detail = stringResource(R.string.source_phone_body),
-                onClick = actions.onPhone,
-                modifier = card.testTag(AddTags.PHONE),
-            )
         }
+        BvSourceCard(
+            icon = R.drawable.ic_smartphone,
+            name = stringResource(R.string.source_phone),
+            detail = stringResource(R.string.source_phone_body),
+            onClick = actions.onPhone,
+            modifier = Modifier.fillMaxWidth().testTag(AddTags.PHONE),
+        )
     }
 }
 

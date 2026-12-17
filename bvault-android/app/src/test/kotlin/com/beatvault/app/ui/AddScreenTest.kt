@@ -42,6 +42,14 @@ class AddScreenTest {
     private fun shows(text: String) = compose.onNodeWithText(text, substring = true).assertIsDisplayed()
 
     @Test
+    fun spotifyHasItsOwnCard() {
+        var opened = false
+        show(AddUiState(), actions = AddActions(onSpotify = { opened = true }))
+        compose.onNodeWithTag(AddTags.SPOTIFY).performClick()
+        assertTrue(opened)
+    }
+
+    @Test
     fun theSelectionGoesToTheChosenPlaylist() {
         val techno = Playlist("p1", "Techno", 3)
         val chosen = mutableListOf<Playlist?>()

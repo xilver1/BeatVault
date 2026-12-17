@@ -52,7 +52,7 @@ class ImportScreenTest {
         var chosen: Choice? = null
         var reviewing = false
         compose.setContent {
-            BvTheme { ImportScreen(ImportUiState(import), ImportActions(onChoose = { chosen = it }, onReview = { reviewing = true })) }
+            BvTheme { ImportScreen(ImportUiState(import = import), ImportActions(onChoose = { chosen = it }, onReview = { reviewing = true })) }
         }
         compose.onNodeWithText("2 / 3 · 1 comprobados").assertIsDisplayed()
         compose.onAllNodesWithTag(ImportTags.SOULSEEK)[0].assertIsSelected()
@@ -69,7 +69,7 @@ class ImportScreenTest {
     @Test
     fun thePlanIsConfirmedWithItsPlaylistName() {
         var confirmed = false
-        val state = ImportUiState(import, reviewing = true, playlistName = "Perreo")
+        val state = ImportUiState(import = import, reviewing = true, playlistName = "Perreo")
         compose.setContent { BvTheme { ImportScreen(state, ImportActions(onConfirm = { confirmed = true })) } }
         compose.onNodeWithText("De Soulseek").assertIsDisplayed()
         compose.onNodeWithText("Buscando todavía").assertIsDisplayed()

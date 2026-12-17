@@ -7,6 +7,7 @@ import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.core.downloads.DownloadMonitor
 import com.beatvault.core.imports.Choice
 import com.beatvault.core.imports.ImportDownload
+import com.beatvault.core.imports.ImportSummary
 import com.beatvault.core.imports.ImportTrack
 import com.beatvault.core.imports.SpotifyImport
 import com.beatvault.core.imports.SpotifyImports
@@ -14,6 +15,7 @@ import com.beatvault.core.imports.TrackOptions
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.youtube.DownloadSummary
+import com.beatvault.core.youtube.findSpotifyPlaylist
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -30,6 +32,12 @@ import kotlin.time.Duration.Companion.seconds
 enum class ImportFilter { All, ToDecide, Owned }
 
 data class ImportUiState(
+    /** No link or import yet: the user pastes one, or opens a recent one. */
+    val choosing: Boolean = false,
+    val link: String = "",
+    val linkInvalid: Boolean = false,
+    /** Null until known. */
+    val recent: List<ImportSummary>? = null,
     val import: SpotifyImport? = null,
     /** Why it couldn't be read or brought up to date. */
     val error: AppError? = null,
@@ -87,14 +95,19 @@ class ImportViewModel @Inject constructor(
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
-    private val url: String = saved[URL] ?: ""
+    private val url: String get() = saved[URL] ?: ""
 
     /** Kept, so that what Android closes in the background opens the same import. */
     private var importId: String?
         get() = saved.get<String>(ID)?.takeIf { it.isNotEmpty() }
         set(value) { saved[ID] = value }
 
-    private val _state = MutableStateFlow(ImportUiState(detail = saved.get<Int>(POSITION)?.takeIf { it >= 0 }))
+    private val _state = MutableStateFlow(
+        ImportUiState(
+            choosing = url.isEmpty() && importId == null,
+            detail = saved.get<Int>(POSITION)?.takeIf { it >= 0 },
+        ),
+    )
     val state: StateFlow<ImportUiState> = _state.asStateFlow()
 
     private val _message = MutableStateFlow<UiMessage?>(null)
@@ -102,6 +115,25 @@ class ImportViewModel @Inject constructor(
 
     private val lookNow = Channel<Unit>(Channel.CONFLATED)
     private var reading: Job? = null
+
+    fun onLinkChange(link: String) = _state.update { it.copy(link = link, linkInvalid = false) }
+
+    fun onStartLink() {
+        val playlist = findSpotifyPlaylist(_state.value.link)
+        if (playlist == null) {
+            _state.update { it.copy(linkInvalid = true) }
+            return
+        }
+        saved[URL] = playlist
+        _state.update { it.copy(choosing = false, error = null) }
+        lookNow.trySend(Unit)
+    }
+
+    fun onOpenRecent(id: String) {
+        importId = id
+        _state.update { it.copy(choosing = false, error = null) }
+        lookNow.trySend(Unit)
+    }
 
     fun onFilterChange(filter: ImportFilter) = _state.update { it.copy(filter = filter) }
 
@@ -182,7 +214,11 @@ class ImportViewModel @Inject constructor(
     }
 
     private suspend fun start(): Duration {
-        if (url.isEmpty()) return NEVER
+        if (url.isEmpty()) {
+            val recent = imports.recent()
+            _state.update { if (recent is Outcome.Success) it.copy(recent = recent.value) else it }
+            return NEVER
+        }
         return when (val started = imports.start(url)) {
             is Outcome.Success -> {
                 importId = started.value

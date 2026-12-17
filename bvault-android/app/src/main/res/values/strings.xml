@@ -565,6 +565,17 @@
     <!-- Spotify imports (M18) -->
     <string name="action_close">Cerrar</string>
     <string name="import_title">Importar de Spotify</string>
+    <string name="source_spotify">Spotify</string>
+    <string name="source_spotify_body">Trae una playlist: cada tema de YouTube o de Soulseek, como elijas</string>
+    <string name="import_link">Enlace de una playlist de Spotify</string>
+    <string name="import_link_hint">En Spotify: ⋯ › Compartir › Copiar enlace. Tiene que ser pública. También puedes compartirla directamente con BeatVault.</string>
+    <string name="import_link_invalid">Eso no es el enlace de una playlist de Spotify.</string>
+    <string name="import_start">Importar</string>
+    <string name="import_recent">Importaciones recientes</string>
+    <plurals name="import_recent_detail">
+        <item quantity="one">%1$d tema · %2$s</item>
+        <item quantity="other">%1$d temas · %2$s</item>
+    </plurals>
     <string name="import_reading">Leyendo la playlist de Spotify…</string>
     <plurals name="import_from_spotify">
         <item quantity="one">De Spotify · %d tema</item>

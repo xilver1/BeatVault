@@ -176,6 +176,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
                 onOpenYouTubeAccount = openYouTube,
                 onOpenSoulseek = { navController.navigate(SoulseekDestination()) { launchSingleTop = true } },
                 onImportSpotify = { navController.navigate(ImportDestination(url = it)) },
+                onOpenSpotify = { navController.navigate(ImportDestination()) { launchSingleTop = true } },
                 onOpenDownloads = openDownloads,
                 bottomBar = { bottomBar(BvTab.Add) },
                 accountMenu = accountMenu,

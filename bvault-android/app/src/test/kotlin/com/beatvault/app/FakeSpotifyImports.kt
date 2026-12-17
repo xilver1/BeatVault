@@ -1,6 +1,7 @@
 package com.beatvault.app
 
 import com.beatvault.core.imports.Choice
+import com.beatvault.core.imports.ImportSummary
 import com.beatvault.core.imports.ImportTrack
 import com.beatvault.core.imports.Lane
 import com.beatvault.core.imports.PlanResult
@@ -24,6 +25,10 @@ class FakeSpotifyImports : SpotifyImports {
     override suspend fun start(url: String): Outcome<String> = failure ?: Outcome.Success(import.id).also { started += url }
 
     override suspend fun get(id: String): Outcome<SpotifyImport> = failure ?: Outcome.Success(import)
+
+    var recent = emptyList<ImportSummary>()
+
+    override suspend fun recent(): Outcome<List<ImportSummary>> = failure ?: Outcome.Success(recent)
 
     override suspend fun options(id: String, position: Int): Outcome<TrackOptions> = Outcome.Success(TrackOptions(emptyList(), emptyList()))
 

@@ -10,6 +10,7 @@ import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.app.ui.imports.ImportFilter
 import com.beatvault.app.ui.imports.ImportViewModel
 import com.beatvault.core.imports.Choice
+import com.beatvault.core.imports.ImportSummary
 import com.beatvault.core.imports.Lane
 import com.beatvault.core.network.AppError
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,6 +74,32 @@ class ImportViewModelTest {
         assertEquals(listOf(Triple("i1", "Perreo 2000", listOf<Choice>(Choice.YouTube(0, "video0xxxxx")))), imports.plans)
         assertTrue(vm.message.value is UiMessage.DownloadsStarted)
         assertEquals(false, vm.state.value.reviewing)
+    }
+
+    @Test
+    fun withoutALinkOneIsPastedOrARecentOneOpened() = runTest(main.dispatcher) {
+        imports.recent = listOf(ImportSummary("i0", "Antes", 12, java.time.Instant.EPOCH))
+        val vm = viewModel()
+        assertTrue(vm.state.value.choosing)
+        assertEquals(listOf("i0"), vm.state.value.recent?.map { it.id })
+
+        vm.onLinkChange("una canción cualquiera")
+        vm.onStartLink()
+        assertTrue(vm.state.value.linkInvalid)
+        vm.onLinkChange("Mira https://open.spotify.com/playlist/37i9dQZF1DX6J5NfMJS675?si=x")
+        vm.onStartLink()
+        runCurrent()
+        assertEquals(listOf(link), imports.started)
+        assertEquals("i1", vm.state.value.import?.id)
+    }
+
+    @Test
+    fun aRecentImportOpensWithoutStartingAnother() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        vm.onOpenRecent("i1")
+        runCurrent()
+        assertTrue(imports.started.isEmpty())
+        assertEquals("i1", vm.state.value.import?.id)
     }
 
     @Test
