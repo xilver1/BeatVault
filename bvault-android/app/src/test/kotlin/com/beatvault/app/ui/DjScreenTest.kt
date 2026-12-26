@@ -10,8 +10,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.up
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.beatvault.app.dj.ColorFx
 import com.beatvault.app.dj.DjEngine
 import com.beatvault.app.dj.DjInput
+import com.beatvault.app.dj.PadMode
 import com.beatvault.app.dj.Routing
 import com.beatvault.app.ui.dj.DjActions
 import com.beatvault.app.ui.dj.DjPanel
@@ -35,7 +37,7 @@ class DjScreenTest {
     @get:Rule val compose = createComposeRule()
 
     private val track = Track("abc123", "Mi canción", Instant.EPOCH, 300.0, 124.0, 320, 1L, "mp3", AnalysisStatus.Analyzed)
-    private val live = DjEngine.Live(0.0, 300_000.0, false, false, 0.0, 0.0, 124.0, false, 1f, false)
+    private val live = DjEngine.Live(0.0, 300_000.0, false, false, 0.0, 0.0, 0.1, 124.0, false, 1f, false)
     private val panel = DjPanel(
         decks = listOf(live, live),
         volume = listOf(1f, 1f),
@@ -87,5 +89,60 @@ class DjScreenTest {
         }
         compose.onNodeWithContentDescription("Cargar «Mi canción» en el deck A").assertIsDisplayed()
         assertTrue(inputs.isEmpty())
+    }
+
+    @Test
+    fun withoutAControllerTheScreenIsTheController() {
+        val inputs = mutableListOf<DjInput>()
+        val modes = mutableListOf<Pair<Int, PadMode>>()
+        val colors = mutableListOf<ColorFx>()
+        val quantize = mutableListOf<Boolean>()
+        val loaded = DjEngine.DeckInfo(track = track)
+        compose.setContent {
+            BvTheme {
+                DjScreen(
+                    state = DjEngine.State(running = true, decks = listOf(loaded, loaded), padModes = listOf(PadMode.Loop, PadMode.Jump)),
+                    panel = panel.copy(decks = listOf(live.copy(loopBeats = 4.0, loop = 0.0..2_000.0), live)),
+                    position = { 0.0 },
+                    tracks = emptyList(),
+                    query = "",
+                    actions = DjActions(
+                        onInput = { inputs += it },
+                        onPadMode = { d, m -> modes += d to m },
+                        onColorFx = { colors += it },
+                        onQuantize = { quantize += it },
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithText("Solo pantalla").assertIsDisplayed()
+        // Deck A's pads are loops, B's jumps: as the controller's pads would be.
+        compose.onNodeWithContentDescription("Bucle de 4 beats").assertIsDisplayed()
+        compose.onNodeWithText("BUCLE 4").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Saltar 16 beats adelante").assertIsDisplayed()
+        compose.onNodeWithTag(DjTags.pad(1, 5)).performTouchInput {
+            down(center)
+            up()
+        }
+        assertEquals(listOf(DjInput.Pad(1, 5, shift = false, down = true), DjInput.Pad(1, 5, shift = false, down = false)), inputs)
+        inputs.clear()
+        // Shift on the screen stays on for one press: then a loop pad is a roll.
+        compose.onNodeWithTag(DjTags.shift(0)).performTouchInput {
+            down(center)
+            up()
+        }
+        compose.onNodeWithContentDescription("Roll de 1 beats mientras lo tocas").assertIsDisplayed()
+        compose.onNodeWithTag(DjTags.pad(0, 2)).performTouchInput {
+            down(center)
+            up()
+        }
+        assertEquals(listOf(DjInput.Pad(0, 2, shift = true, down = true), DjInput.Pad(0, 2, shift = true, down = false)), inputs)
+        compose.onNodeWithContentDescription("Bucle de 1 beats").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Pads del deck A: FX").performClick()
+        assertEquals(listOf(0 to PadMode.Fx), modes)
+        compose.onNodeWithText("Espacio").performClick()
+        assertEquals(listOf(ColorFx.Space), colors)
+        compose.onNodeWithTag(DjTags.QUANTIZE).performClick()
+        assertEquals(listOf(false), quantize)
     }
 }

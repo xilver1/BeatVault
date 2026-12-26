@@ -85,6 +85,14 @@ fun BvScrollingWaveform(
      * deck's is steady, and changes speed, which the smoothing doesn't expect.
      */
     smooth: Boolean = true,
+    /**
+     * Instead of looking around and seeking, a finger moves the track as a hand moves a
+     * record: the DJ mode's. The waveform then always shows where the track is.
+     */
+    jog: WaveJog? = null,
+    /** A loop playing, in the marks' milliseconds: shown as a band. */
+    loop: ClosedFloatingPointRange<Double>? = null,
+    loopColor: Color = Color(0xFFFFB74D),
 ) {
     val palette = rememberWavePalette()
     val colors = BvTheme.colors
@@ -101,6 +109,7 @@ fun BvScrollingWaveform(
     val zoomTo by rememberUpdatedState(onZoom)
     val currentZoom by rememberUpdatedState(zoom)
     val end by rememberUpdatedState(durationMs)
+    val hand by rememberUpdatedState(jog)
     Canvas(
         modifier
             .fillMaxWidth()
@@ -131,10 +140,15 @@ fun BvScrollingWaveform(
                             if (event.changes.any { it.isConsumed }) return@awaitEachGesture
                             if (fingers == 1 && abs(moved.x) < viewConfiguration.touchSlop) continue
                             touching = true
+                            if (fingers == 1) hand?.touch(true)
                         }
                         val scale = event.calculateZoom()
                         if (scale != 1f) zoomTo((currentZoom * scale).coerceIn(WaveZoom.start, WaveZoom.endInclusive))
-                        if (pan.x != 0f) {
+                        val jogging = hand
+                        if (jogging != null) {
+                            // Two fingers zoom; they don't scratch.
+                            if (fingers == 1 && pan.x != 0f) jogging.move(-pan.x / (currentZoom * density) * 1000.0)
+                        } else if (pan.x != 0f) {
                             target = (target - pan.x / (currentZoom * density) * 1000).coerceIn(0.0, end)
                             held = target
                             scrub(target)
@@ -143,6 +157,10 @@ fun BvScrollingWaveform(
                     }
                     if (!touching) return@awaitEachGesture
                     touching = false
+                    hand?.let {
+                        it.touch(false)
+                        return@awaitEachGesture
+                    }
                     if (held != null) seek(target)
                     scrub(null)
                 }
@@ -150,6 +168,13 @@ fun BvScrollingWaveform(
     ) {
         val view = WaveView(held ?: now, zoom * density / 1000.0, size.width, durationMs)
         if (waveform != null) drawWave(waveform, view, palette)
+        if (loop != null) {
+            val from = view.x(loop.start).coerceIn(-1f, size.width + 1)
+            val to = view.x(loop.endInclusive).coerceIn(-1f, size.width + 1)
+            drawRect(loopColor.copy(alpha = 0.22f), Offset(from, 0f), Size(to - from, size.height))
+            drawRect(loopColor, Offset(from - 1, 0f), Size(2f, size.height))
+            drawRect(loopColor, Offset(to - 1, 0f), Size(2f, size.height))
+        }
         if (grid != null) drawBeats(grid, view, colors.beat, colors.downbeat)
         for (cue in cues) {
             val x = view.x(cue.timeMs)
@@ -159,6 +184,14 @@ fun BvScrollingWaveform(
         }
         drawRect(colors.downbeat, Offset(size.width / 2 - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
     }
+}
+
+/** A hand on the waveform as on a record: [touch] when it holds and lets go, [move] in between. */
+interface WaveJog {
+    fun touch(down: Boolean)
+
+    /** Milliseconds of the track the finger moved it, forward positive. */
+    fun move(ms: Double)
 }
 
 /** [position] on every frame while [playing]; otherwise, when [restingAt] or [touching] change. */

@@ -39,13 +39,17 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
+
+/** What the eight pads of a deck do, chosen on the screen, as in rekordbox with the DDJ-200. */
+enum class PadMode { HotCue, Loop, Jump, Fx }
 
 /**
  * The DJ mode's two decks, its mixer and its controller, alive while the mode is open:
  * [start] when it opens, [stop] when it closes. Whatever the controller or the screen does
- * comes through [onInput] and [set].
+ * comes through [onInput] and [set]; with no controller, the screen is the whole of it.
  */
 @Singleton
 class DjEngine @Inject constructor(
@@ -75,9 +79,13 @@ class DjEngine @Inject constructor(
         val usbOutput: Boolean = false,
         val routing: Routing = Routing.Stereo,
         val message: Message? = null,
+        val padModes: List<PadMode> = listOf(PadMode.HotCue, PadMode.HotCue),
+        /** Hot cues and loops wait for the beat; set ones, on it. */
+        val quantize: Boolean = true,
+        val colorFx: ColorFx = ColorFx.Filter,
     )
 
-    enum class Message { DeckPlaying, LoadFailed, SyncNoGrid, SyncOutOfRange }
+    enum class Message { DeckPlaying, LoadFailed, SyncNoGrid, SyncOutOfRange, NoGrid }
 
     /** What moves all the time, read when it is drawn. */
     data class Live(
@@ -86,13 +94,24 @@ class DjEngine @Inject constructor(
         val playing: Boolean,
         val atCue: Boolean,
         val cueMs: Double,
-        /** −1..1 of [Deck.TEMPO_RANGE]. */
-        val tempo: Double,
+        /** How much faster than the record: 0.05 is +5 %. */
+        val pitch: Double,
+        /** The tempo fader's reach either way, 0.1 for ±10 %. */
+        val range: Double,
         /** At the tempo it plays now; null without a grid. */
         val bpm: Double?,
         val synced: Boolean,
         val decoded: Float,
         val headphones: Boolean,
+        /** The loop playing, in the marks' milliseconds; null if none. */
+        val loop: ClosedFloatingPointRange<Double>? = null,
+        /** Beats of the loop started from the pads. */
+        val loopBeats: Double? = null,
+        val rolling: Boolean = false,
+        /** The pads held now, by the screen or the controller, as bits. */
+        val held: Int = 0,
+        /** The controller's shift is held. */
+        val shift: Boolean = false,
     )
 
     private val manager = context.getSystemService(AudioManager::class.java)
@@ -113,9 +132,14 @@ class DjEngine @Inject constructor(
     private val tracks = arrayOfNulls<DecodedTrack>(2)
     private val loads = arrayOfNulls<Job>(2)
     private val synced = BooleanArray(2)
+    private val ranges = intArrayOf(DEFAULT_RANGE, DEFAULT_RANGE)
+    private val loopBeats = doubleArrayOf(Double.NaN, Double.NaN)
+    private val held = IntArray(2)
+    private val shifted = BooleanArray(2)
+    private val dragged = DoubleArray(2)
 
-    /** After sync, the tempo fader is somewhere else: it only counts again once it gets there. */
-    private val takeover = BooleanArray(2)
+    /** Where the controller's faders are, and which wait to be picked up. */
+    val pickup = Pickup()
     private val cache = File(context.cacheDir, "dj")
 
     private val outputs = object : AudioDeviceCallback() {
@@ -136,13 +160,14 @@ class DjEngine @Inject constructor(
         DjService.start(context)
         _state.update { it.copy(running = true) }
         route()
-        scope.launch { followSync() }
+        scope.launch { follow() }
         // The controller is opened and written to from the main thread.
         scope.launch(Dispatchers.Main) { lights() }
         scope.launch {
             while (isActive) {
                 val name = midi.names().firstOrNull()
                 val to = output.info.routedTo
+                if (name == null) pickup.forget()
                 _state.update { if (it.controller == name && it.output == to) it else it.copy(controller = name, output = to) }
                 delay(500)
             }
@@ -162,10 +187,14 @@ class DjEngine @Inject constructor(
             tracks[d]?.close()
             tracks[d] = null
             synced[d] = false
+            held[d] = 0
+            controls.padFx[d] = 0
         }
         lit.clear()
+        pickup.forget()
         DjService.stop(context)
-        _state.value = State(routing = _state.value.routing)
+        val before = _state.value
+        _state.value = State(routing = before.routing, padModes = before.padModes, quantize = before.quantize, colorFx = before.colorFx)
         log.add("pinchar", "fin")
         log.end()
     }
@@ -180,6 +209,7 @@ class DjEngine @Inject constructor(
         }
         loads[deck]?.cancel()
         synced[deck] = false
+        loopBeats[deck] = Double.NaN
         setDeck(deck) { DeckInfo(track = track, loading = true) }
         log.add("pinchar", "carga en ${deckName(deck)}: ${track.title ?: track.hash}")
         loads[deck] = scope.launch {
@@ -254,19 +284,28 @@ class DjEngine @Inject constructor(
             track != null && track.length != Long.MAX_VALUE -> (track.length - track.playerStart) * 1000.0 / track.rate
             else -> (info.track?.durationSecs ?: 0.0) * 1000
         }
+        val loopStart = d.shownLoopStart
         return Live(
             timeMs = timeOf(deck, d.shownPosition),
             durationMs = duration,
             playing = d.shownPlaying,
             atCue = d.atCue,
             cueMs = timeOf(deck, d.shownCue),
-            tempo = d.tempo,
-            bpm = grid?.let { it.bpm * (1 + d.tempo * Deck.TEMPO_RANGE) },
+            pitch = d.pitch,
+            range = rangeOf(deck),
+            bpm = grid?.let { it.bpm * (1 + d.pitch) },
             synced = synced[deck],
             decoded = track?.progress(info.track?.durationSecs) ?: 0f,
             headphones = controls.cue[deck],
+            loop = if (loopStart.isNaN()) null else timeOf(deck, loopStart)..timeOf(deck, d.shownLoopEnd),
+            loopBeats = loopBeats[deck].takeUnless { it.isNaN() || loopStart.isNaN() || d.shownRolling },
+            rolling = d.shownRolling,
+            held = held[deck],
+            shift = shifted[deck],
         )
     }
+
+    private fun rangeOf(deck: Int) = TEMPO_RANGES[ranges[deck]]
 
     /** Marks' time of a frame of the deck's track. */
     private fun timeOf(deck: Int, frame: Double): Double {
@@ -290,10 +329,23 @@ class DjEngine @Inject constructor(
             is DjInput.Cue -> if (tracks[input.deck] != null) decks[input.deck].send(if (input.down) Deck.Order.CueDown else Deck.Order.CueUp)
             is DjInput.ToStart -> tracks[input.deck]?.let { decks[input.deck].send(Deck.Order.Jump(it.playerStart.toDouble(), play = false)) }
             is DjInput.Sync -> toggleSync(input.deck)
-            is DjInput.Pad -> if (input.down) pad(input.deck, input.pad + 1, input.shift)
-            is DjInput.Touch -> decks[input.deck].touched = input.down
+            is DjInput.Shift -> shifted[input.deck] = input.down
+            is DjInput.TempoRange -> nextRange(input.deck)
+            is DjInput.Pad -> pad(input.deck, input.pad, input.shift, input.down)
+            is DjInput.Touch -> {
+                decks[input.deck].touched = input.down
+                dragged[input.deck] = 0.0
+            }
             is DjInput.Scratch -> decks[input.deck].scratch(input.ticks)
+            is DjInput.Drag -> {
+                // As the platter's steps, keeping what doesn't make a whole one for the next.
+                val ticks = dragged[input.deck] + input.seconds * Deck.REVS_PER_S * decks[input.deck].ticksPerRev
+                val whole = ticks.toInt()
+                dragged[input.deck] = ticks - whole
+                if (whole != 0) decks[input.deck].scratch(whole)
+            }
             is DjInput.Nudge -> decks[input.deck].nudge(input.ticks)
+            is DjInput.Bend -> decks[input.deck].held = if (input.down) input.direction * Deck.HELD_BEND else 0.0
             is DjInput.Search -> {
                 val track = tracks[input.deck] ?: return
                 val to = decks[input.deck].shownPosition + input.ticks * track.rate * SEARCH_S_PER_TICK
@@ -308,17 +360,20 @@ class DjEngine @Inject constructor(
         }
     }
 
-    /** A fader or knob, from the controller or the screen. */
+    /**
+     * A fader or knob, 0..1, from the controller or the screen. Once the screen has moved
+     * one, the controller's only counts again when it gets to where the screen left it.
+     */
     fun set(control: DjInput.Control, deck: Int, value: Float, fromController: Boolean = false) {
+        if (fromController) {
+            if (!pickup.fromController(control, deck, value, levelOf(control, deck))) return
+        } else if (_state.value.controller != null) {
+            pickup.fromScreen(control, deck)
+        }
         when (control) {
             DjInput.Control.Tempo -> {
-                val tempo = tempoOf(value)
                 if (synced[deck]) return
-                if (fromController && takeover[deck]) {
-                    if (abs(tempo - decks[deck].tempo) > TAKEOVER) return
-                    takeover[deck] = false
-                }
-                decks[deck].tempo = tempo
+                decks[deck].pitch = tempoOf(value) * rangeOf(deck)
             }
             DjInput.Control.Volume -> controls.volume[deck] = value
             DjInput.Control.High -> controls.high[deck] = value
@@ -330,29 +385,162 @@ class DjEngine @Inject constructor(
         controls.changed()
     }
 
+    /** Where a control is now, as its fader or knob would be. */
+    fun levelOf(control: DjInput.Control, deck: Int): Float = when (control) {
+        DjInput.Control.Tempo -> faderOf(decks[deck].pitch / rangeOf(deck))
+        DjInput.Control.Volume -> controls.volume[deck]
+        DjInput.Control.High -> controls.high[deck]
+        DjInput.Control.Mid -> controls.mid[deck]
+        DjInput.Control.Low -> controls.low[deck]
+        DjInput.Control.Filter -> controls.filter[deck]
+        DjInput.Control.Crossfader -> controls.crossfader
+    }
+
     fun setRouting(routing: Routing) {
         controls.routing = routing
         _state.update { it.copy(routing = routing) }
         log.add("pinchar", "salida: $routing")
     }
 
-    // ---- hot cues
+    fun setPadMode(deck: Int, mode: PadMode) {
+        releasePads(deck)
+        _state.update { s -> s.copy(padModes = s.padModes.mapIndexed { i, m -> if (i == deck) mode else m }) }
+    }
 
-    private fun pad(deck: Int, slot: Int, shift: Boolean) {
+    fun setQuantize(on: Boolean) = _state.update { it.copy(quantize = on) }
+
+    fun setColorFx(fx: ColorFx) {
+        controls.colorFx = fx
+        _state.update { it.copy(colorFx = fx) }
+    }
+
+    /** The tempo fader's next range; the tempo stays, and the fader is picked up where it is. */
+    private fun nextRange(deck: Int) {
+        ranges[deck] = (ranges[deck] + 1) % TEMPO_RANGES.size
+        val range = rangeOf(deck)
+        decks[deck].pitch = decks[deck].pitch.coerceIn(-range, range)
+        if (_state.value.controller != null) pickup.fromScreen(DjInput.Control.Tempo, deck)
+    }
+
+    // ---- the pads
+
+    private fun pad(deck: Int, pad: Int, shift: Boolean, down: Boolean) {
+        val bit = 1 shl pad
+        if (down) held[deck] = held[deck] or bit else if ((held[deck] and bit) == 0) return else held[deck] = held[deck] and bit.inv()
+        when (_state.value.padModes[deck]) {
+            PadMode.HotCue -> if (down) hotCue(deck, pad + 1, shift)
+            PadMode.Loop -> loopPad(deck, pad, shift, down)
+            PadMode.Jump -> if (down) beatJump(deck, pad)
+            PadMode.Fx -> fxPad(deck, PadFx.entries[pad], down)
+        }
+    }
+
+    /** What the pads were holding stops, as when the fingers come off them. */
+    private fun releasePads(deck: Int) {
+        val mask = held[deck]
+        for (p in 0..7) if ((mask and (1 shl p)) != 0) pad(deck, p, shift = false, down = false)
+        held[deck] = 0
+    }
+
+    private fun hotCue(deck: Int, slot: Int, shift: Boolean) {
         val info = _state.value.decks[deck]
         val track = info.track ?: return
         val marks = info.marks ?: return
         val cue = marks.marks.cue(slot)
+        val me = decks[deck]
         when {
             shift -> if (cue != null) editMarks(track.hash) { it.marks.without(slot) }
-            cue != null -> frameOf(deck, cue.timeMs)?.let { decks[deck].send(Deck.Order.Jump(it, play = true)) }
+            cue != null -> {
+                val to = frameOf(deck, cue.timeMs) ?: return
+                val grid = marks.grid
+                val now = timeOf(deck, me.shownPosition)
+                if (me.shownPlaying && _state.value.quantize && grid != null) {
+                    me.send(Deck.Order.JumpAt(frameOf(deck, nextBeatMs(grid, now)) ?: return, to))
+                } else {
+                    me.send(Deck.Order.Jump(to, play = true))
+                }
+            }
             else -> {
-                val now = timeOf(deck, decks[deck].shownPosition)
+                val now = timeOf(deck, me.shownPosition)
                 // As rekordbox's quantize: on the beat.
-                val at = marks.grid?.nearestBeatMs(now) ?: now
+                val at = marks.grid?.takeIf { _state.value.quantize }?.nearestBeatMs(now) ?: now
                 editMarks(track.hash) { it.marks.with(Cue(slot, at)) }
             }
         }
+    }
+
+    private fun loopPad(deck: Int, pad: Int, shift: Boolean, down: Boolean) {
+        val me = decks[deck]
+        if (!down) {
+            if (me.shownRolling) me.send(Deck.Order.RollOff)
+            return
+        }
+        val beats = LOOP_BEATS[pad]
+        val beatMs = beatMsOf(deck) ?: return noGrid()
+        val now = timeOf(deck, me.shownPosition)
+        if (shift) {
+            if (!me.shownPlaying) return
+            val start = loopStartMs(now, gridOf(deck), beats, beatMs, _state.value.quantize)
+            me.send(Deck.Order.Roll(frameOf(deck, start) ?: return, frameOf(deck, start + beats * beatMs) ?: return))
+            return
+        }
+        val looping = !me.shownLoopStart.isNaN() && !me.shownRolling
+        when {
+            looping && loopBeats[deck] == beats -> {
+                me.send(Deck.Order.LoopOff)
+                loopBeats[deck] = Double.NaN
+            }
+            looping -> {
+                // Another length: the loop keeps its start, as rekordbox's.
+                val start = me.shownLoopStart
+                val track = tracks[deck] ?: return
+                me.send(Deck.Order.Loop(start, start + beats * beatMs * track.rate / 1000))
+                loopBeats[deck] = beats
+            }
+            else -> {
+                val start = loopStartMs(now, gridOf(deck), beats, beatMs, _state.value.quantize)
+                me.send(Deck.Order.Loop(frameOf(deck, start) ?: return, frameOf(deck, start + beats * beatMs) ?: return))
+                loopBeats[deck] = beats
+            }
+        }
+    }
+
+    private fun beatJump(deck: Int, pad: Int) {
+        val beatMs = beatMsOf(deck) ?: return noGrid()
+        val track = tracks[deck] ?: return
+        decks[deck].send(Deck.Order.Move(JUMP_BEATS[pad] * beatMs * track.rate / 1000))
+    }
+
+    private fun fxPad(deck: Int, fx: PadFx, down: Boolean) {
+        val me = decks[deck]
+        when (fx) {
+            PadFx.Roll -> if (down) {
+                if (!me.shownPlaying) return
+                val beatMs = beatMsOf(deck) ?: return noGrid()
+                val start = loopStartMs(timeOf(deck, me.shownPosition), gridOf(deck), fx.beats, beatMs, _state.value.quantize)
+                me.send(Deck.Order.Roll(frameOf(deck, start) ?: return, frameOf(deck, start + fx.beats * beatMs) ?: return))
+            } else {
+                me.send(Deck.Order.RollOff)
+            }
+            PadFx.Brake -> me.send(Deck.Order.Brake(down))
+            else -> {
+                controls.padFx[deck] = if (down) controls.padFx[deck] or fx.bit else controls.padFx[deck] and fx.bit.inv()
+                controls.changed()
+            }
+        }
+    }
+
+    private fun gridOf(deck: Int): Grid? = _state.value.decks[deck].marks?.grid
+
+    /** A beat of the track, from its grid; from the library's tempo if it has none. */
+    private fun beatMsOf(deck: Int): Double? {
+        if (tracks[deck] == null) return null
+        gridOf(deck)?.let { return it.beatMs }
+        return _state.value.decks[deck].track?.bpm?.takeIf { it > 0 }?.let { 60_000 / it }
+    }
+
+    private fun noGrid() {
+        if (tracks.any { it != null }) _state.update { it.copy(message = Message.NoGrid) }
     }
 
     private fun editMarks(hash: String, change: (TrackMarks) -> com.beatvault.core.marks.Marks) {
@@ -367,16 +555,16 @@ class DjEngine @Inject constructor(
     private fun toggleSync(deck: Int) {
         if (synced[deck]) {
             synced[deck] = false
-            takeover[deck] = true
+            if (_state.value.controller != null) pickup.fromScreen(DjInput.Control.Tempo, deck)
             return
         }
-        val mine = _state.value.decks[deck].marks?.grid
-        val theirs = _state.value.decks[1 - deck].marks?.grid
+        val mine = gridOf(deck)
+        val theirs = gridOf(1 - deck)
         if (mine == null || theirs == null || tracks[1 - deck] == null) {
             _state.update { it.copy(message = Message.SyncNoGrid) }
             return
         }
-        if (matchingTempo(mine, theirs, decks[1 - deck].tempo) == null) {
+        if (matchingPitch(mine, theirs, decks[1 - deck].pitch, rangeOf(deck)) == null) {
             _state.update { it.copy(message = Message.SyncOutOfRange) }
             return
         }
@@ -384,36 +572,44 @@ class DjEngine @Inject constructor(
         // The other leads.
         if (synced[1 - deck]) {
             synced[1 - deck] = false
-            takeover[1 - deck] = true
+            if (_state.value.controller != null) pickup.fromScreen(DjInput.Control.Tempo, 1 - deck)
         }
-        takeover[deck] = true
+        if (_state.value.controller != null) pickup.fromScreen(DjInput.Control.Tempo, deck)
+    }
+
+    /** Every few hundredths: sync, the loops the decks left, and the effects' beat. */
+    private suspend fun follow() {
+        while (true) {
+            for (d in 0..1) {
+                if (synced[d]) followSync(d)
+                if (decks[d].shownLoopStart.isNaN()) loopBeats[d] = Double.NaN
+                val beatMs = beatMsOf(d) ?: DEFAULT_BEAT_MS
+                controls.beatFrames[d] = beatMs / (1 + decks[d].pitch) * rate / 1000
+            }
+            controls.changed()
+            delay(FOLLOW_EVERY_MS)
+        }
     }
 
     /** While a deck is synced: the other's tempo, and its beats on the other's. */
-    private suspend fun followSync() {
-        while (true) {
-            for (d in 0..1) if (synced[d]) follow(d)
-            delay(SYNC_EVERY_MS)
-        }
-    }
-
-    private fun follow(deck: Int) {
+    private fun followSync(deck: Int) {
         val other = 1 - deck
-        val mine = _state.value.decks[deck].marks?.grid
-        val theirs = _state.value.decks[other].marks?.grid
+        val mine = gridOf(deck)
+        val theirs = gridOf(other)
         val track = tracks[deck]
         if (mine == null || theirs == null || track == null || tracks[other] == null) {
             synced[deck] = false
             return
         }
-        val tempo = matchingTempo(mine, theirs, decks[other].tempo)
-        if (tempo == null) {
+        val pitch = matchingPitch(mine, theirs, decks[other].pitch, rangeOf(deck))
+        if (pitch == null) {
             synced[deck] = false
             return
         }
-        decks[deck].tempo = tempo
+        decks[deck].pitch = pitch
         val me = decks[deck]
         if (!me.shownPlaying || !decks[other].shownPlaying || me.touched || me.phaseToCatch != 0.0) return
+        if (me.shownRolling || me.shownBraking) return
         val error = phaseError(mine.beatAt(timeOf(deck, me.shownPosition)), theirs.beatAt(timeOf(other, decks[other].shownPosition)))
         val frames = error * mine.beatMs * track.rate / 1000
         if (abs(frames) > track.rate * PHASE_SLACK_S) me.phaseToCatch = frames
@@ -429,6 +625,7 @@ class DjEngine @Inject constructor(
     private fun onControllerOpened() {
         // What the lights showed is gone after a reset; and where the faders are, unknown.
         lit.clear()
+        pickup.forget()
         midi.send(Ddj200.ASK_POSITIONS)
         log.add("pinchar", "mesa lista: posiciones pedidas")
     }
@@ -440,6 +637,7 @@ class DjEngine @Inject constructor(
         while (true) {
             val blink = System.currentTimeMillis() / BLINK_MS % 2 == 0L
             val wanted = ArrayList<ByteArray>()
+            val state = _state.value
             for (d in 0..1) {
                 val loaded = tracks[d] != null
                 val deck = decks[d]
@@ -448,8 +646,16 @@ class DjEngine @Inject constructor(
                 wanted += Ddj200Mapping.Lights.cue(d, loaded && (deck.atCue || (!playing && blink)))
                 wanted += Ddj200Mapping.Lights.sync(d, synced[d])
                 wanted += Ddj200Mapping.Lights.headphones(d, controls.cue[d])
-                val cues = _state.value.decks[d].marks?.marks
-                for (p in 0..7) wanted += Ddj200Mapping.Lights.pad(d, p, loaded && cues?.cue(p + 1) != null)
+                val cues = state.decks[d].marks?.marks
+                val loop = loopBeats[d]
+                for (p in 0..7) {
+                    val shown = when (state.padModes[d]) {
+                        PadMode.HotCue -> cues?.cue(p + 1) != null
+                        PadMode.Loop -> !loop.isNaN() && loop == LOOP_BEATS[p]
+                        PadMode.Jump, PadMode.Fx -> false
+                    }
+                    wanted += Ddj200Mapping.Lights.pad(d, p, loaded && (shown || (held[d] and (1 shl p)) != 0))
+                }
             }
             for (message in wanted) {
                 val key = (message[0].toInt() and 0xFF) * 256 + (message[1].toInt() and 0xFF)
@@ -492,17 +698,29 @@ class DjEngine @Inject constructor(
         /** E4 saw the fader's top as 0; up is slower, as on Pioneer's players. To be checked. */
         fun tempoOf(fader: Float): Double = (fader * 2 - 1).toDouble()
 
+        /** The other way: where the fader is for −1..1 of its range. */
+        fun faderOf(tempo: Double): Float = ((tempo.coerceIn(-1.0, 1.0) + 1) / 2).toFloat()
+
+        /** rekordbox's ranges for the DDJ-200, Shift + Sync going through them: ±6, ±10, ±16 % and wide. */
+        val TEMPO_RANGES = listOf(0.06, 0.10, 0.16, 1.0)
+        const val DEFAULT_RANGE = 1
+
+        /** rekordbox's Beat Loop pads, 1 to 8. */
+        val LOOP_BEATS = listOf(0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0)
+
+        /** The Beat Jump pads, back and on in pairs: a beat, a bar, four bars, eight. */
+        val JUMP_BEATS = listOf(-1.0, 1.0, -4.0, 4.0, -16.0, 16.0, -32.0, 32.0)
+
         /**
-         * The tempo for [mine] to play at [theirs]' speed with the other deck at [theirTempo];
-         * at double or half, if that is nearer. Null if it is out of range.
+         * How much faster [mine] must play for the other deck's speed, with it at
+         * [theirPitch]; at double or half, if that is nearer. Null if out of [range].
          */
-        fun matchingTempo(mine: Grid, theirs: Grid, theirTempo: Double): Double? {
-            val target = theirs.bpm * (1 + theirTempo * Deck.TEMPO_RANGE)
+        fun matchingPitch(mine: Grid, theirs: Grid, theirPitch: Double, range: Double): Double? {
+            val target = theirs.bpm * (1 + theirPitch)
             var ratio = target / mine.bpm
             while (ratio > 1.5) ratio /= 2
             while (ratio < 0.75) ratio *= 2
-            val tempo = (ratio - 1) / Deck.TEMPO_RANGE
-            return tempo.takeIf { abs(it) <= 1.0 }
+            return (ratio - 1).takeIf { abs(it) <= range + 1e-9 }
         }
 
         /** Beats [mine] must move to fall on [theirs]: the nearest way, −0.5..0.5. */
@@ -511,15 +729,76 @@ class DjEngine @Inject constructor(
             return diff - (diff).roundToLong()
         }
 
+        /** The next beat after [nowMs]: where a quantized hot cue jumps from. */
+        fun nextBeatMs(grid: Grid, nowMs: Double): Double {
+            val beat = ceil(grid.beatAt(nowMs) + 1e-6)
+            return grid.downbeatMs + beat * grid.beatMs
+        }
+
+        /**
+         * Where a loop of [beats] starts if made at [nowMs]: quantized, on the last beat, or the
+         * last fraction of one for shorter loops, so that what plays doesn't jump.
+         */
+        fun loopStartMs(nowMs: Double, grid: Grid?, beats: Double, beatMs: Double, quantize: Boolean): Double {
+            if (!quantize || grid == null) return nowMs
+            val step = minOf(beats, 1.0)
+            val at = floor(grid.beatAt(nowMs) / step + 1e-6) * step
+            return grid.downbeatMs + at * beatMs
+        }
+
         fun deckName(deck: Int) = if (deck == 0) "A" else "B"
 
-        const val TAKEOVER = 0.03
         const val SEARCH_S_PER_TICK = 0.05
-        const val SYNC_EVERY_MS = 50L
+        const val FOLLOW_EVERY_MS = 50L
         const val PHASE_SLACK_S = 0.004
         const val LIGHTS_EVERY_MS = 40L
         const val BLINK_MS = 500L
         const val SHOW_WAVE_EVERY = 150 * 20
         const val WAVE_POLL_MS = 200L
+        const val DEFAULT_BEAT_MS = 500.0
+    }
+}
+
+/**
+ * Soft takeover, as Traktor's and Mixxx's: when the screen moves a control, the controller's
+ * stays where it was, and it only counts again once it gets to where the screen left it.
+ * Meanwhile the screen shows where the controller's is. Thread-safe enough: one lock.
+ */
+class Pickup {
+    private val hardware = HashMap<Int, Float>()
+    private val waiting = HashSet<Int>()
+
+    @Synchronized fun fromScreen(control: DjInput.Control, deck: Int) {
+        if (hardware.containsKey(key(control, deck))) waiting += key(control, deck)
+    }
+
+    /** Whether the controller's [value] counts, the control being at [current]. */
+    @Synchronized fun fromController(control: DjInput.Control, deck: Int, value: Float, current: Float): Boolean {
+        val key = key(control, deck)
+        val last = hardware.put(key, value)
+        if (key !in waiting) return true
+        val crossed = last != null && (last - current) * (value - current) <= 0f
+        if (abs(value - current) <= CLOSE || crossed) {
+            waiting -= key
+            return true
+        }
+        return false
+    }
+
+    /** Where the controller's is while it waits to be picked up; null if it counts. */
+    @Synchronized fun ghost(control: DjInput.Control, deck: Int): Float? {
+        val key = key(control, deck)
+        return if (key in waiting) hardware[key] else null
+    }
+
+    @Synchronized fun forget() {
+        hardware.clear()
+        waiting.clear()
+    }
+
+    private fun key(control: DjInput.Control, deck: Int) = control.ordinal * 2 + deck.coerceIn(0, 1)
+
+    private companion object {
+        const val CLOSE = 0.02f
     }
 }

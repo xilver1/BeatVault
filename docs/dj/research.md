@@ -328,6 +328,73 @@ confunda al medidor), pitido por el **altavoz del móvil**, medido con el micro 
 5. **Medir la latencia**: otro móvil que grabe en vídeo el golpe del botón y el sonido.
 6. ¿Para qué lo quieres primero: practicar en casa o pinchar ante gente? Lo segundo exige D3 entero.
 
+## 10. Pinchar con la pantalla sola, con o sin mesa (2026-12-26)
+
+Lo pidió el usuario: poder pinchar con el móvil solo y con la DDJ-200, desde la misma pantalla, que
+refleje el estado de la mesa cuando está enchufada y que tenga lo de una mesa completa (beat jump, efectos…).
+
+### Lo que hacen las demás
+
+- **rekordbox para móvil** (iOS y Android): en vertical solo se preparan listas; al girarlo salen los dos
+  decks y el mixer. Tiene modo Lite gratis y controla la DDJ-200 por Bluetooth MIDI solo en horizontal
+  [19][20]. Con la DDJ-200, rekordbox elige **en pantalla** lo que hacen los pads; la mesa no tiene
+  botones de modo [1]. Su Beat Loop va de ¼ a 32 beats, y el mismo pad otra vez lo quita. Shift + pad
+  borra un hot cue. Shift + Beat Sync cambia el rango del tempo (±6, ±10, ±16 %, WIDE). Mantener Beat
+  Sync lo hace master. Shift + Cue de cascos da el tempo con toques. El botón Transition FX no se usa [1].
+- **djay** (Algoriddim): por defecto, vista «Classic» con platos; también tiene vistas Starter y Automix.
+  Las herramientas de cada deck van en un desplegable (Neural Mix, FX, Beat Skip), con dos canales de FX
+  por deck [21]. Con la DDJ-200, los pads 1–4 hacen bucles de 1 a 8 beats, y con Shift bucles de ⅛ a ½
+  mientras se tocan; los pads 5–8 son hot cues [1].
+- **WeDJ / edjing / Cross DJ**: el mismo esquema de modos de pad (hot cue, bucle, Pad FX, sampler) que se
+  eligen en pantalla [1][22].
+
+### Lo que se hizo, y por qué
+
+- **Una sola pantalla**. La mesa y el dedo mandan las mismas órdenes (`DjInput`). Sin mesa, arriba pone
+  «Solo pantalla», sin tono de fallo.
+- **Cada deck se dispone como el de la DDJ-200**: Shift, Cue y Play junto a los pads (dos filas de
+  cuatro), y Sync encima del fader de tempo en el borde de fuera. La mano que ya sabe dónde están las
+  cosas en la mesa las encuentra en la pantalla.
+- **Los modos de pad se eligen en pantalla**, como en rekordbox: Cues, Bucle, Salto y FX. Los pads de la
+  mesa hacen lo que diga la pantalla, y sus luces muestran el modo: los hot cues puestos, el bucle que
+  suena y los pads que se tocan.
+  - **Cues**: tocar un pad vacío pone el hot cue en el beat; uno puesto salta a él en el beat siguiente;
+    Shift lo borra.
+  - **Bucle**: los tamaños de rekordbox, de ¼ a 32 beats. Empieza en el último beat, así lo que suena no
+    salta. Otro tamaño cambia la longitud y mantiene el inicio. Shift + pad hace un roll mientras se toca.
+  - **Salto**: atrás y adelante por parejas, 1, 4, 16 y 32 beats (un beat, un compás, cuatro y ocho). Si
+    hay un bucle, se mueve con el salto.
+  - **FX**: se mantiene pulsado, como los Pad FX. Hay eco de ½ y de 1 beat, reverb, flanger, trans de ¼,
+    crush, roll de ¼ y freno de plato. El eco y la reverb siguen sonando y se apagan solos al soltar. Roll
+    y freno usan *slip*: al soltar, la canción está donde habría estado.
+- **CFX**: las ruedas CFX de la mesa (antes solo filtro) hacen lo que se elija encima del mixer, como el
+  Sound Color FX de rekordbox: filtro, eco, espacio o crush. Hacia la izquierda suenan más oscuros y hacia
+  la derecha más finos.
+- **Q** (cuantizar) arriba, encendido de serie.
+- **Shift en pantalla**: se queda puesto para una sola pulsación, porque en el móvil no hay una segunda
+  mano libre. El Shift de la mesa se ve en la pantalla, con los textos que cambian: Cue pasa a «Inicio»,
+  Sync a «Rango» y los hot cues a «borrar».
+- **Tempo**: el rango se cambia con Shift + Sync o tocando el «±10 %» bajo Sync; empieza en ±10, como
+  Pioneer. El tempo se guarda como velocidad, así que cambiar de rango no lo mueve. Debajo del fader hay
+  dos botones de pitch bend (‹ ›, 4 % mientras se tocan) para encajar a oído sin plato.
+- **La onda es el plato**: arrastrarla con un dedo hace scratch, como tocar la parte de arriba del plato,
+  y con dos dedos hace zoom. El bucle se ve como una franja naranja.
+- **Pantalla y mesa a la vez**: si se mueve un fader o una rueda en la pantalla, el de la mesa no cuenta
+  hasta que llega a ese punto (*soft takeover*, como Traktor o Mixxx). Mientras, la pantalla marca en
+  amarillo dónde está el de la mesa.
+- **Una vibración corta** al tocar cualquier botón.
+
+### Lo que queda
+
+- Key lock (que el tono no cambie con el tempo).
+- Sampler.
+- Grabar la sesión.
+- Dar el tempo con toques (Shift + Cue de cascos).
+- Que mantener Sync lo haga master.
+- Asignar el botón Transition FX: hay que ver qué mensaje manda.
+- Las comprobaciones de siempre con la mesa: hacia dónde va el fader de tempo y cuántos pasos da una
+  vuelta del plato.
+
 ## Fuentes
 
 1. [Manual de la DDJ-200](https://richersounds.com/content/product_files/DDJ_200_manual_EN.pdf), conexiones en Android
@@ -348,3 +415,7 @@ confunda al medidor), pitido por el **altavoz del móvil**, medido con el micro 
 16. [Latencia Bluetooth en Android](https://www.soundguys.com/android-bluetooth-latency-22732/), SoundGuys
 17. [Modo escritorio del Pixel 10a por USB-C y hub](https://www.tomsguide.com/phones/google-pixel-phones/forget-samsung-dex-i-tried-desktop-mode-on-the-cheap-pixel-10a-and-its-just-as-good), Tom's Guide
 18. [OboeTester: Tap to Tone con MIDI USB](https://github.com/google/oboe/blob/main/apps/OboeTester/docs/Usage.md)
+19. [rekordbox para móvil](https://rekordbox.com/en/mobile/)
+20. [rekordbox app](https://wearecrossfader.co.uk/blog/rekordbox-app/), We Are Crossfader, 2023
+21. [Manual de djay para Android: vistas de decks](https://help.algoriddim.com/user-manual/djay-android/getting-started/decks)
+22. [Mejores apps de DJ para Android (2026)](https://sekin.in/best-dj-apps-for-android-2026-djay-rekordbox-edjing-mix-and-more/)

@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
@@ -61,14 +62,22 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.beatvault.app.R
+import com.beatvault.app.dj.ColorFx
 import com.beatvault.app.dj.DjEngine
 import com.beatvault.app.dj.DjInput
+import com.beatvault.app.dj.PadFx
+import com.beatvault.app.dj.PadMode
 import com.beatvault.app.dj.Routing
 import com.beatvault.app.ui.components.BvScrollingWaveform
 import com.beatvault.app.ui.components.BvWaveform
+import com.beatvault.app.ui.components.WaveJog
+import com.beatvault.app.ui.components.cueColor
+import com.beatvault.core.marks.Cue
 import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.library.Track
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 object DjTags {
@@ -76,6 +85,12 @@ object DjTags {
     const val LIBRARY = "dj_library"
     const val EXIT = "dj_exit"
     const val SOURCES = "dj_sources"
+    const val QUANTIZE = "dj_quantize"
+    const val COLOR_FX = "dj_color_fx"
+    fun pad(deck: Int, pad: Int) = "dj_pad_${deck}_$pad"
+    fun modes(deck: Int) = "dj_modes_$deck"
+    fun shift(deck: Int) = "dj_shift_$deck"
+    fun wave(deck: Int) = "dj_wave_$deck"
 }
 
 /** What the screen asks for. */
@@ -90,6 +105,9 @@ data class DjActions(
     val onSource: (String?) -> Unit = {},
     val onRouting: (Routing) -> Unit = {},
     val onMessageShown: () -> Unit = {},
+    val onPadMode: (Int, PadMode) -> Unit = { _, _ -> },
+    val onQuantize: (Boolean) -> Unit = {},
+    val onColorFx: (ColorFx) -> Unit = {},
 )
 
 @Composable
@@ -123,6 +141,9 @@ fun DjRoute(onExit: () -> Unit, viewModel: DjViewModel = hiltViewModel()) {
             onSource = viewModel::onSource,
             onRouting = viewModel::onRouting,
             onMessageShown = viewModel::onMessageShown,
+            onPadMode = viewModel::onPadMode,
+            onQuantize = viewModel::onQuantize,
+            onColorFx = viewModel::onColorFx,
         ),
     )
 }
@@ -174,12 +195,13 @@ fun DjScreen(
             Wave(d, state.decks[d], panel.decks[d], { position(d) }, actions)
             Spacer(Modifier.height(2.dp))
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Deck(0, state.decks[0], panel.decks[0], actions, Modifier.weight(1f))
-                Mixer(panel, actions)
-                Deck(1, state.decks[1], panel.decks[1], actions, Modifier.weight(1f))
+                for (d in 0..1) {
+                    if (d == 1) Mixer(panel, state.colorFx, actions)
+                    Deck(d, state.decks[d], panel.decks[d], state.padModes[d], panel.ghost(DjInput.Control.Tempo, d), actions, Modifier.weight(1f))
+                }
             }
             if (browsing) {
                 Library(tracks, query, playlists, source, state, actions, onClose = { browsing = false })
@@ -198,7 +220,8 @@ private fun TopBar(state: DjEngine.State, panel: DjPanel, browsing: Boolean, onB
         Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.dj_title).uppercase(), color = DjColors.text, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 13.sp)
         Spacer(Modifier.width(14.dp))
-        Status(state.controller ?: stringResource(R.string.dj_no_controller), ok = state.controller != null)
+        // With no controller, the screen is the controller: say so, without it sounding like a fault.
+        Status(state.controller ?: stringResource(R.string.dj_screen_only), ok = state.controller != null)
         Spacer(Modifier.width(8.dp))
         Status(
             text = stringResource(if (state.usbOutput) R.string.dj_output_usb else R.string.dj_output_phone),
@@ -210,6 +233,14 @@ private fun TopBar(state: DjEngine.State, panel: DjPanel, browsing: Boolean, onB
             Text(stringResource(R.string.dj_headphones_master), color = DjColors.cue, fontSize = 11.sp)
             Spacer(Modifier.width(8.dp))
         }
+        Chip(
+            text = stringResource(R.string.dj_quantize),
+            on = state.quantize,
+            description = stringResource(R.string.dj_quantize_description),
+            onClick = { actions.onQuantize(!state.quantize) },
+            modifier = Modifier.testTag(DjTags.QUANTIZE),
+        )
+        Spacer(Modifier.width(8.dp))
         RoutingChoice(state.routing, actions.onRouting)
         Spacer(Modifier.width(8.dp))
         DjButton(
@@ -232,6 +263,23 @@ private fun Status(text: String, ok: Boolean, description: String? = null) {
         Spacer(Modifier.width(4.dp))
         Text(text.removePrefix("«").substringBefore("»"), color = if (ok) DjColors.text else DjColors.dim, fontSize = 11.sp, maxLines = 1)
     }
+}
+
+/** A small switch that is on or off, as rekordbox's Q. */
+@Composable
+private fun Chip(text: String, on: Boolean, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = DjColors.deckB) {
+    Text(
+        text,
+        color = if (on) DjColors.background else DjColors.dim,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .background(if (on) color else Color.Transparent, RoundedCornerShape(6.dp))
+            .border(1.dp, if (on) color else DjColors.line, RoundedCornerShape(6.dp))
+            .semantics { contentDescription = description }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    )
 }
 
 @Composable
@@ -273,6 +321,7 @@ private fun Message(message: DjEngine.Message?, onShown: () -> Unit) {
         DjEngine.Message.LoadFailed -> R.string.dj_message_load_failed
         DjEngine.Message.SyncNoGrid -> R.string.dj_message_sync_no_grid
         DjEngine.Message.SyncOutOfRange -> R.string.dj_message_sync_range
+        DjEngine.Message.NoGrid -> R.string.dj_message_no_grid
     }
     Text(
         stringResource(text),
@@ -282,11 +331,19 @@ private fun Message(message: DjEngine.Message?, onShown: () -> Unit) {
     )
 }
 
+/** A deck's waveform, scrolling: a finger on it is a hand on the record. */
 @Composable
 private fun Wave(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, position: () -> Double, actions: DjActions) {
     var zoom by rememberSaveable { mutableFloatStateOf(DJ_ZOOM) }
     val name = DjEngine.deckName(deck)
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+    val input by rememberUpdatedState(actions.onInput)
+    val jog = remember(deck) {
+        object : WaveJog {
+            override fun touch(down: Boolean) = input(DjInput.Touch(deck, down))
+            override fun move(ms: Double) = input(DjInput.Drag(deck, ms / 1000))
+        }
+    }
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.width(18.dp).fillMaxHeight().background(DjColors.deck(deck).copy(alpha = 0.18f), RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center,
@@ -310,72 +367,65 @@ private fun Wave(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, positi
                     value = clock(live.timeMs),
                     onScrub = {},
                     onSeek = { actions.onSeek(deck, it) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().testTag(DjTags.wave(deck)),
                     smooth = false,
+                    jog = jog,
+                    loop = live.loop,
+                    loopColor = DjColors.loop,
                 )
             }
         }
     }
 }
 
+/**
+ * One deck, laid out as the DDJ-200's: Shift, Cue and Play by the pads, Sync over the tempo
+ * fader on the outer edge. What the controller does shows here, and what is done here, the
+ * controller's lights show.
+ */
 @Composable
-private fun Deck(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, actions: DjActions, modifier: Modifier) {
+private fun Deck(
+    deck: Int,
+    info: DjEngine.DeckInfo,
+    live: DjEngine.Live,
+    mode: PadMode,
+    ghost: Float?,
+    actions: DjActions,
+    modifier: Modifier,
+) {
     val color = DjColors.deck(deck)
     val name = DjEngine.deckName(deck)
-    Row(
+    // The screen's Shift stays on until it is used once, as a phone has no second hand free.
+    var latched by rememberSaveable { mutableStateOf(false) }
+    val shift = latched || live.shift
+    val shifted: (DjInput) -> Unit = {
+        actions.onInput(it)
+        latched = false
+    }
+    Column(
         modifier.fillMaxHeight().background(DjColors.panel, RoundedCornerShape(8.dp)).padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (deck == 1) Tempo(deck, live, actions)
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            TrackLine(deck, info, live, color)
-            BvWaveform(
-                waveform = info.waveform,
-                progress = if (live.durationMs > 0) (live.timeMs / live.durationMs).toFloat().coerceIn(0f, 1f) else 0f,
-                label = stringResource(R.string.dj_overview, name),
-                value = clock(live.timeMs),
-                onScrub = {},
-                onSeek = { f -> actions.onSeek(deck, f * live.durationMs) },
-                cues = info.marks?.marks?.cues.orEmpty(),
-                height = 26.dp,
-            )
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val loaded = info.track != null && !info.loading
-                DjButton(
-                    stringResource(R.string.dj_cue),
-                    lit = loaded && live.atCue,
-                    color = DjColors.cue,
-                    onPress = { down -> actions.onInput(DjInput.Cue(deck, down)) },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-                DjButton(
-                    if (live.playing) "❚❚" else "▶",
-                    lit = live.playing,
-                    color = DjColors.play,
-                    onPress = { down -> if (down) actions.onInput(DjInput.Play(deck)) },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    description = stringResource(if (live.playing) R.string.dj_pause else R.string.dj_play),
-                )
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DjButton(
-                        stringResource(R.string.dj_sync),
-                        lit = live.synced,
-                        color = color,
-                        onPress = { down -> if (down) actions.onInput(DjInput.Sync(deck)) },
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                    )
-                    DjButton(
-                        stringResource(R.string.dj_headphones),
-                        lit = live.headphones,
-                        color = DjColors.cue,
-                        onPress = { down -> if (down) actions.onInput(DjInput.HeadphonesCue(deck)) },
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                    )
-                }
+        TrackLine(deck, info, live, color)
+        BvWaveform(
+            waveform = info.waveform,
+            progress = if (live.durationMs > 0) (live.timeMs / live.durationMs).toFloat().coerceIn(0f, 1f) else 0f,
+            label = stringResource(R.string.dj_overview, name),
+            value = clock(live.timeMs),
+            onScrub = {},
+            onSeek = { f -> actions.onSeek(deck, f * live.durationMs) },
+            cues = info.marks?.marks?.cues.orEmpty(),
+            height = 20.dp,
+        )
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (deck == 0) Tempo(deck, live, shift, ghost, actions, shifted)
+            Transport(deck, info, live, shift, onShift = { latched = !latched }, actions, shifted)
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PadModes(deck, mode, actions)
+                Pads(deck, info, live, mode, shift, actions, onShifted = { latched = false }, Modifier.weight(1f))
             }
-            Pads(deck, info, actions)
+            if (deck == 1) Tempo(deck, live, shift, ghost, actions, shifted)
         }
-        if (deck == 0) Tempo(deck, live, actions)
     }
 }
 
@@ -398,7 +448,21 @@ private fun TrackLine(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, c
             val numbers = BvTheme.type.numericSmall.copy(fontSize = 11.sp)
             Text(live.bpm?.let { stringResource(R.string.dj_bpm, it) } ?: stringResource(R.string.dj_no_bpm), color = color, style = numbers)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.dj_tempo_value, live.tempo * 8), color = DjColors.dim, style = numbers)
+            Text(stringResource(R.string.dj_tempo_value, live.pitch * 100), color = DjColors.dim, style = numbers)
+            if (live.loop != null) {
+                Spacer(Modifier.width(8.dp))
+                val beats = live.loopBeats
+                Text(
+                    when {
+                        live.rolling -> stringResource(R.string.dj_rolling)
+                        beats != null -> stringResource(R.string.dj_looping, beatsText(beats))
+                        else -> stringResource(R.string.dj_looping_free)
+                    },
+                    color = DjColors.loop,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Spacer(Modifier.weight(1f))
             val note = when {
                 info.loading -> stringResource(R.string.dj_loading)
@@ -415,54 +479,283 @@ private fun TrackLine(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, c
     }
 }
 
+/** Shift, Cue and Play, one over the other as on the controller. */
 @Composable
-private fun Pads(deck: Int, info: DjEngine.DeckInfo, actions: DjActions) {
-    val cues = info.marks?.marks
-    Row(Modifier.fillMaxWidth().height(26.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        for (p in 0..7) {
-            val cue = cues?.cue(p + 1)
-            val letter = ('A' + p).toString()
-            val tint = cue?.let { com.beatvault.app.ui.components.cueColor(it.color, BvTheme.colors.cue) } ?: DjColors.deck(deck)
-            DjButton(
-                letter,
-                lit = cue != null,
-                color = tint,
-                onPress = { down -> actions.onInput(DjInput.Pad(deck, p, shift = false, down = down)) },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                description = stringResource(if (cue != null) R.string.dj_pad else R.string.dj_pad_empty, letter),
-            )
+private fun Transport(
+    deck: Int,
+    info: DjEngine.DeckInfo,
+    live: DjEngine.Live,
+    shift: Boolean,
+    onShift: () -> Unit,
+    actions: DjActions,
+    shifted: (DjInput) -> Unit,
+) {
+    val loaded = info.track != null && !info.loading
+    Column(Modifier.width(64.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DjButton(
+            stringResource(R.string.dj_shift),
+            lit = shift,
+            color = DjColors.text,
+            onPress = { down -> if (down) onShift() },
+            modifier = Modifier.fillMaxWidth().height(30.dp).testTag(DjTags.shift(deck)),
+            description = stringResource(R.string.dj_shift_description),
+            fontSize = 11.sp,
+        )
+        DjButton(
+            if (shift) stringResource(R.string.dj_to_start) else stringResource(R.string.dj_cue),
+            lit = loaded && live.atCue,
+            color = DjColors.cue,
+            onPress = { down ->
+                when {
+                    shift -> if (down) shifted(DjInput.ToStart(deck))
+                    else -> actions.onInput(DjInput.Cue(deck, down))
+                }
+            },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
+        DjButton(
+            if (live.playing) "❚❚" else "▶",
+            lit = live.playing,
+            color = DjColors.play,
+            onPress = { down -> if (down) actions.onInput(DjInput.Play(deck)) },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            description = stringResource(if (live.playing) R.string.dj_pause else R.string.dj_play),
+            fontSize = 16.sp,
+        )
+    }
+}
+
+/** Sync, the range, the tempo fader and the two bend buttons: the outer edge of a deck. */
+@Composable
+private fun Tempo(deck: Int, live: DjEngine.Live, shift: Boolean, ghost: Float?, actions: DjActions, shifted: (DjInput) -> Unit) {
+    val color = DjColors.deck(deck)
+    val rangeLabel = stringResource(R.string.dj_tempo_range_description)
+    Column(Modifier.width(48.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        DjButton(
+            if (shift) stringResource(R.string.dj_range) else stringResource(R.string.dj_sync),
+            lit = live.synced,
+            color = color,
+            onPress = { down ->
+                if (down) if (shift) shifted(DjInput.TempoRange(deck)) else actions.onInput(DjInput.Sync(deck))
+            },
+            modifier = Modifier.fillMaxWidth().height(30.dp),
+            fontSize = 11.sp,
+        )
+        Text(
+            if (live.range >= 1.0) stringResource(R.string.dj_tempo_wide) else stringResource(R.string.dj_tempo_range, (live.range * 100).roundToInt()),
+            color = DjColors.dim,
+            fontSize = 10.sp,
+            modifier = Modifier
+                .clickable(onClickLabel = rangeLabel) { actions.onInput(DjInput.TempoRange(deck)) }
+                .padding(vertical = 1.dp),
+        )
+        DjFader(
+            value = DjEngine.faderOf(live.pitch / live.range),
+            onValue = { actions.onLevel(DjInput.Control.Tempo, deck, it) },
+            label = stringResource(R.string.dj_tempo),
+            color = color,
+            modifier = Modifier.width(30.dp).weight(1f),
+            rest = 0.5f,
+            inverted = true,
+            ghost = ghost,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            for ((direction, text, description) in listOf(
+                Triple(-1, "‹", R.string.dj_bend_down),
+                Triple(1, "›", R.string.dj_bend_up),
+            )) {
+                DjButton(
+                    text,
+                    lit = false,
+                    color = color,
+                    onPress = { down -> actions.onInput(DjInput.Bend(deck, direction, down)) },
+                    modifier = Modifier.width(23.dp).height(26.dp),
+                    description = stringResource(description),
+                    fontSize = 15.sp,
+                )
+            }
         }
     }
 }
 
+/** Which of the four things the pads do: chosen here, and the controller's pads follow. */
 @Composable
-private fun Tempo(deck: Int, live: DjEngine.Live, actions: DjActions) {
-    DjFader(
-        value = ((live.tempo + 1) / 2).toFloat(),
-        onValue = { actions.onLevel(DjInput.Control.Tempo, deck, it) },
-        label = stringResource(R.string.dj_tempo),
-        color = DjColors.deck(deck),
-        modifier = Modifier.width(26.dp).fillMaxHeight(),
-        rest = 0.5f,
-        inverted = true,
-    )
+private fun PadModes(deck: Int, mode: PadMode, actions: DjActions) {
+    Row(Modifier.fillMaxWidth().height(24.dp).testTag(DjTags.modes(deck)), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        for (option in PadMode.entries) {
+            val on = option == mode
+            val tint = modeColor(option, deck)
+            val name = stringResource(modeName(option))
+            val description = stringResource(R.string.dj_mode_description, DjEngine.deckName(deck), name)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(if (on) tint.copy(alpha = 0.25f) else Color.Transparent, RoundedCornerShape(5.dp))
+                    .border(1.dp, if (on) tint else DjColors.line, RoundedCornerShape(5.dp))
+                    .semantics { contentDescription = description }
+                    .clickable { actions.onPadMode(deck, option) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(name.uppercase(), color = if (on) tint else DjColors.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, maxLines = 1)
+            }
+        }
+    }
 }
 
+/** The eight pads, in two rows of four as on the controller. */
 @Composable
-private fun RowScope.Mixer(panel: DjPanel, actions: DjActions) {
+private fun Pads(
+    deck: Int,
+    info: DjEngine.DeckInfo,
+    live: DjEngine.Live,
+    mode: PadMode,
+    shift: Boolean,
+    actions: DjActions,
+    onShifted: () -> Unit,
+    modifier: Modifier,
+) {
+    val cues = info.marks?.marks
+    val tint = modeColor(mode, deck)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (row in 0..1) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (column in 0..3) {
+                    val p = row * 4 + column
+                    val held = (live.held and (1 shl p)) != 0
+                    val face = padFace(mode, p, cues?.cue(p + 1), live, shift, tint)
+                    DjButton(
+                        face.text,
+                        lit = held || face.lit,
+                        color = face.color,
+                        onPress = { down ->
+                            actions.onInput(DjInput.Pad(deck, p, shift = shift, down = down))
+                            if (!down && shift) onShifted()
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight().testTag(DjTags.pad(deck, p)),
+                        description = face.description,
+                        sub = face.sub,
+                        solid = mode == PadMode.HotCue && face.lit,
+                        tinted = face.tinted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class PadFace(
+    val text: String,
+    val description: String,
+    val color: Color,
+    val lit: Boolean = false,
+    val tinted: Boolean = false,
+    val sub: String? = null,
+)
+
+@Composable
+private fun padFace(mode: PadMode, p: Int, cue: Cue?, live: DjEngine.Live, shift: Boolean, tint: Color): PadFace = when (mode) {
+    PadMode.HotCue -> {
+        val letter = Cue.letterOf(p + 1).toString()
+        if (cue != null) {
+            val color = cueColor(cue.color, BvTheme.colors.cue)
+            PadFace(
+                letter,
+                stringResource(if (shift) R.string.dj_pad_delete else R.string.dj_pad, letter),
+                color,
+                tinted = true,
+                sub = if (shift) stringResource(R.string.dj_delete) else cue.name.takeIf { it.isNotBlank() },
+            )
+        } else {
+            PadFace(letter, stringResource(R.string.dj_pad_empty, letter), tint)
+        }
+    }
+    PadMode.Loop -> {
+        val beats = DjEngine.LOOP_BEATS[p]
+        val text = beatsText(beats)
+        PadFace(
+            text,
+            stringResource(if (shift) R.string.dj_roll_pad else R.string.dj_loop_pad, text),
+            tint,
+            lit = live.loopBeats == beats,
+            sub = if (shift) stringResource(R.string.dj_roll) else null,
+        )
+    }
+    PadMode.Jump -> {
+        val beats = DjEngine.JUMP_BEATS[p]
+        val text = beatsText(abs(beats))
+        PadFace(
+            if (beats < 0) "◀ $text" else "$text ▶",
+            stringResource(if (beats < 0) R.string.dj_jump_back else R.string.dj_jump_on, text),
+            tint,
+        )
+    }
+    PadMode.Fx -> {
+        val fx = PadFx.entries[p]
+        val name = stringResource(fxName(fx))
+        PadFace(name, stringResource(R.string.dj_fx_pad, name), tint, sub = fxBeats(fx))
+    }
+}
+
+private fun fxName(fx: PadFx) = when (fx) {
+    PadFx.EchoHalf, PadFx.Echo -> R.string.dj_fx_echo
+    PadFx.Reverb -> R.string.dj_fx_reverb
+    PadFx.Flanger -> R.string.dj_fx_flanger
+    PadFx.Trans -> R.string.dj_fx_trans
+    PadFx.Crush -> R.string.dj_fx_crush
+    PadFx.Roll -> R.string.dj_fx_roll
+    PadFx.Brake -> R.string.dj_fx_brake
+}
+
+/** The beats an effect goes by, as rekordbox writes them under its name. */
+private fun fxBeats(fx: PadFx): String? = when (fx) {
+    PadFx.EchoHalf, PadFx.Echo, PadFx.Trans, PadFx.Roll -> beatsText(fx.beats)
+    else -> null
+}
+
+private fun modeName(mode: PadMode) = when (mode) {
+    PadMode.HotCue -> R.string.dj_mode_hot_cue
+    PadMode.Loop -> R.string.dj_mode_loop
+    PadMode.Jump -> R.string.dj_mode_jump
+    PadMode.Fx -> R.string.dj_mode_fx
+}
+
+private fun modeColor(mode: PadMode, deck: Int) = when (mode) {
+    PadMode.HotCue -> DjColors.deck(deck)
+    PadMode.Loop -> DjColors.loop
+    PadMode.Jump -> DjColors.jump
+    PadMode.Fx -> DjColors.deck(deck)
+}
+
+/** ¼, ½, 1, 2… as on the players. */
+internal fun beatsText(beats: Double): String = when (beats) {
+    0.25 -> "¼"
+    0.5 -> "½"
+    0.125 -> "⅛"
+    else -> if (beats == floor(beats)) "%d".format(beats.toLong()) else "%.2f".format(beats)
+}
+
+/**
+ * The mixer, as the DDJ-200's: three bands and the CFX knob over each fader, the headphone
+ * cues, the crossfader. What the CFX knobs do is chosen at the top, as in rekordbox.
+ */
+@Composable
+private fun RowScope.Mixer(panel: DjPanel, colorFx: ColorFx, actions: DjActions) {
     Column(
-        Modifier.width(196.dp).fillMaxHeight().background(DjColors.panel, RoundedCornerShape(8.dp)).padding(6.dp),
+        Modifier.width(200.dp).fillMaxHeight().background(DjColors.panel, RoundedCornerShape(8.dp)).padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        ColorFxChoice(colorFx, actions.onColorFx)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (d in 0..1) {
                 val color = DjColors.deck(d)
                 val knobs = @Composable {
                     Column(verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxHeight()) {
-                        DjKnob(panel.high[d], { actions.onLevel(DjInput.Control.High, d, it) }, stringResource(R.string.dj_high), color, size = 28.dp)
-                        DjKnob(panel.mid[d], { actions.onLevel(DjInput.Control.Mid, d, it) }, stringResource(R.string.dj_mid), color, size = 28.dp)
-                        DjKnob(panel.low[d], { actions.onLevel(DjInput.Control.Low, d, it) }, stringResource(R.string.dj_low), color, size = 28.dp)
-                        DjKnob(panel.filter[d], { actions.onLevel(DjInput.Control.Filter, d, it) }, stringResource(R.string.dj_filter), DjColors.text, size = 28.dp)
+                        DjKnob(panel.high[d], { actions.onLevel(DjInput.Control.High, d, it) }, stringResource(R.string.dj_high), color, size = 23.dp, ghost = panel.ghost(DjInput.Control.High, d))
+                        DjKnob(panel.mid[d], { actions.onLevel(DjInput.Control.Mid, d, it) }, stringResource(R.string.dj_mid), color, size = 23.dp, ghost = panel.ghost(DjInput.Control.Mid, d))
+                        DjKnob(panel.low[d], { actions.onLevel(DjInput.Control.Low, d, it) }, stringResource(R.string.dj_low), color, size = 23.dp, ghost = panel.ghost(DjInput.Control.Low, d))
+                        DjKnob(panel.filter[d], { actions.onLevel(DjInput.Control.Filter, d, it) }, stringResource(colorName(colorFx)), DjColors.text, size = 23.dp, ghost = panel.ghost(DjInput.Control.Filter, d))
                     }
                 }
                 val fader = @Composable {
@@ -472,6 +765,7 @@ private fun RowScope.Mixer(panel: DjPanel, actions: DjActions) {
                         stringResource(R.string.dj_volume) + " " + DjEngine.deckName(d),
                         color,
                         Modifier.width(28.dp).fillMaxHeight(),
+                        ghost = panel.ghost(DjInput.Control.Volume, d),
                     )
                 }
                 if (d == 0) {
@@ -483,16 +777,76 @@ private fun RowScope.Mixer(panel: DjPanel, actions: DjActions) {
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth().height(26.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            HeadphonesCue(0, panel, actions, Modifier.weight(1f))
+            DjButton(
+                stringResource(R.string.dj_master_cue),
+                lit = panel.headphonesMaster,
+                color = DjColors.cue,
+                onPress = { down -> if (down) actions.onInput(DjInput.HeadphonesMaster) },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                description = stringResource(R.string.dj_master_cue_description),
+                fontSize = 10.sp,
+            )
+            HeadphonesCue(1, panel, actions, Modifier.weight(1f))
+        }
         DjFader(
             panel.crossfader,
             { actions.onLevel(DjInput.Control.Crossfader, 0, it) },
             stringResource(R.string.dj_crossfader),
             DjColors.text,
-            Modifier.fillMaxWidth().height(28.dp),
+            Modifier.fillMaxWidth().height(26.dp),
             horizontal = true,
+            ghost = panel.ghost(DjInput.Control.Crossfader, 0),
         )
     }
+}
+
+@Composable
+private fun HeadphonesCue(deck: Int, panel: DjPanel, actions: DjActions, modifier: Modifier) {
+    DjButton(
+        stringResource(R.string.dj_headphones_short, DjEngine.deckName(deck)),
+        lit = panel.decks[deck].headphones,
+        color = DjColors.cue,
+        onPress = { down -> if (down) actions.onInput(DjInput.HeadphonesCue(deck)) },
+        modifier = modifier.fillMaxHeight(),
+        description = stringResource(R.string.dj_headphones_description, DjEngine.deckName(deck)),
+        fontSize = 10.sp,
+    )
+}
+
+@Composable
+private fun ColorFxChoice(colorFx: ColorFx, onColorFx: (ColorFx) -> Unit) {
+    val description = stringResource(R.string.dj_color_description)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .border(1.dp, DjColors.line, RoundedCornerShape(5.dp))
+            .semantics { contentDescription = description }
+            .testTag(DjTags.COLOR_FX),
+    ) {
+        for (option in ColorFx.entries) {
+            val on = option == colorFx
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(if (on) DjColors.text else Color.Transparent, RoundedCornerShape(5.dp))
+                    .clickable { onColorFx(option) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(colorName(option)), color = if (on) DjColors.background else DjColors.dim, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun colorName(fx: ColorFx) = when (fx) {
+    ColorFx.Filter -> R.string.dj_filter
+    ColorFx.Echo -> R.string.dj_color_echo
+    ColorFx.Space -> R.string.dj_color_space
+    ColorFx.Crush -> R.string.dj_color_crush
 }
 
 @Composable

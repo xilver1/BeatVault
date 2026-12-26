@@ -3,7 +3,9 @@ package com.beatvault.app.ui.dj
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatvault.app.dj.DjEngine
+import com.beatvault.app.dj.ColorFx
 import com.beatvault.app.dj.DjInput
+import com.beatvault.app.dj.PadMode
 import com.beatvault.app.dj.Routing
 import com.beatvault.core.library.LibraryRepository
 import com.beatvault.core.library.Playlist
@@ -37,7 +39,14 @@ data class DjPanel(
     val filter: List<Float>,
     val crossfader: Float,
     val headphonesMaster: Boolean,
-)
+    /**
+     * Where each of the controller's faders and knobs is while it waits to be picked up,
+     * by [DjInput.Control] and deck; NaN where it counts, or there is no controller.
+     */
+    val ghosts: List<Float> = emptyList(),
+) {
+    fun ghost(control: DjInput.Control, deck: Int): Float? = ghosts.getOrNull(control.ordinal * 2 + deck)?.takeUnless { it.isNaN() }
+}
 
 /** The DJ mode lives as long as this does: it starts the engine and stops it when it goes. */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -95,6 +104,7 @@ class DjViewModel @Inject constructor(
             filter = c.filter.toList(),
             crossfader = c.crossfader,
             headphonesMaster = c.headphonesMaster,
+            ghosts = DjInput.Control.entries.flatMap { control -> (0..1).map { d -> engine.pickup.ghost(control, d) ?: Float.NaN } },
         )
     }
 
@@ -107,6 +117,9 @@ class DjViewModel @Inject constructor(
     fun onLevel(control: DjInput.Control, deck: Int, value: Float) = engine.set(control, deck, value)
     fun onSeek(deck: Int, timeMs: Double) = engine.seek(deck, timeMs)
     fun onRouting(routing: Routing) = engine.setRouting(routing)
+    fun onPadMode(deck: Int, mode: PadMode) = engine.setPadMode(deck, mode)
+    fun onQuantize(on: Boolean) = engine.setQuantize(on)
+    fun onColorFx(fx: ColorFx) = engine.setColorFx(fx)
     fun onMessageShown() = engine.onMessageShown()
 
     override fun onCleared() {

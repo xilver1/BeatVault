@@ -31,9 +31,12 @@ class DjTest {
         assertNull(m.read(msg(0x90, 0x0B, 0x00)))
         assertEquals(DjInput.Cue(1, true), m.read(msg(0x91, 0x0C, 0x7F)))
         assertEquals(DjInput.Cue(1, false), m.read(msg(0x91, 0x0C, 0x00)))
-        // Shift + Cue is back to the start.
-        assertNull(m.read(msg(0x91, 0x3F, 0x7F)))
+        // Shift + Cue is back to the start; Shift + Sync, the next tempo range.
+        assertEquals(DjInput.Shift(1, true), m.read(msg(0x91, 0x3F, 0x7F)))
         assertEquals(DjInput.ToStart(1), m.read(msg(0x91, 0x0C, 0x7F)))
+        assertEquals(DjInput.TempoRange(1), m.read(msg(0x91, 0x58, 0x7F)))
+        assertEquals(DjInput.Shift(1, false), m.read(msg(0x91, 0x3F, 0x00)))
+        assertEquals(DjInput.Sync(1), m.read(msg(0x91, 0x58, 0x7F)))
         assertEquals(DjInput.Pad(0, 3, shift = false, down = true), m.read(msg(0x97, 0x03, 0x7F)))
         assertEquals(DjInput.Pad(1, 0, shift = true, down = true), m.read(msg(0x9A, 0x00, 0x7F)))
         // The top of the platter scratches only while it is held.
@@ -68,7 +71,7 @@ class DjTest {
         deck.run(400) // two seconds
         // It reaches speed in a few milliseconds.
         assertEquals(96_000.0, deck.shownPosition, 600.0)
-        deck.tempo = 1.0
+        deck.pitch = 0.08
         deck.run(200)
         assertEquals(96_000.0 + 48_000 * 1.08, deck.shownPosition, 900.0)
         deck.run(2_000)
@@ -185,13 +188,15 @@ class DjTest {
     }
 
     @Test
-    fun `sync matches tempos, also at double or half`() {
+    fun `sync matches tempos, also at double or half, within the range`() {
         val mine = Grid(bpm = 125.0, downbeatMs = 0.0)
-        assertEquals((128.0 / 125 - 1) / Deck.TEMPO_RANGE, DjEngine.matchingTempo(mine, Grid(128.0, 0.0), 0.0)!!, 1e-9)
-        assertEquals((128.0 / 125 - 1) / Deck.TEMPO_RANGE, DjEngine.matchingTempo(mine, Grid(64.0, 0.0), 0.0)!!, 1e-9)
-        assertNull(DjEngine.matchingTempo(mine, Grid(100.0, 0.0), 0.0))
+        assertEquals(128.0 / 125 - 1, DjEngine.matchingPitch(mine, Grid(128.0, 0.0), 0.0, 0.06)!!, 1e-9)
+        assertEquals(128.0 / 125 - 1, DjEngine.matchingPitch(mine, Grid(64.0, 0.0), 0.0, 0.06)!!, 1e-9)
+        assertNull(DjEngine.matchingPitch(mine, Grid(100.0, 0.0), 0.0, 0.16))
+        // Wide reaches it.
+        assertEquals(-0.2, DjEngine.matchingPitch(mine, Grid(100.0, 0.0), 0.0, 1.0)!!, 1e-9)
         // The other deck's own tempo counts.
-        assertEquals(0.0, DjEngine.matchingTempo(mine, Grid(120.0, 0.0), (125.0 / 120 - 1) / Deck.TEMPO_RANGE)!!, 1e-9)
+        assertEquals(0.0, DjEngine.matchingPitch(mine, Grid(120.0, 0.0), 125.0 / 120 - 1, 0.1)!!, 1e-9)
     }
 
     @Test
@@ -207,6 +212,161 @@ class DjTest {
         assertEquals(-1.0, DjEngine.tempoOf(0f), 1e-9)
         assertEquals(0.0, DjEngine.tempoOf(0.5f), 1e-9)
         assertEquals(1.0, DjEngine.tempoOf(1f), 1e-9)
+        for (f in listOf(0f, 0.3f, 0.5f, 1f)) assertEquals(f, DjEngine.faderOf(DjEngine.tempoOf(f)), 1e-6f)
+    }
+
+    @Test
+    fun `a loop plays over and over, a new length keeps its start, and off goes on`() {
+        val deck = Deck(48_000)
+        deck.send(Deck.Order.Load(Ramp(), 0.0))
+        deck.send(Deck.Order.Play)
+        deck.send(Deck.Order.Loop(0.0, 24_000.0))
+        deck.run(500) // 2.5 s through a loop of half a second
+        assertTrue(deck.shownPosition < 24_000)
+        assertEquals(0.0, deck.shownLoopStart, 0.0)
+        // Shorter: what was past the new end comes back into it.
+        deck.send(Deck.Order.Loop(0.0, 6_000.0))
+        deck.run(50)
+        assertTrue(deck.shownPosition < 6_000)
+        deck.send(Deck.Order.LoopOff)
+        deck.run(200)
+        assertTrue(deck.shownPosition > 24_000)
+        assertTrue(deck.shownLoopStart.isNaN())
+    }
+
+    @Test
+    fun `beat jump moves the track and the loop with it, and a jump out leaves the loop`() {
+        val deck = Deck(48_000)
+        deck.send(Deck.Order.Load(Ramp(), 0.0))
+        deck.send(Deck.Order.Jump(100_000.0, play = false))
+        deck.send(Deck.Order.Loop(96_000.0, 120_000.0))
+        deck.send(Deck.Order.Move(48_000.0))
+        deck.run(1)
+        assertEquals(148_000.0, deck.shownPosition, 0.0)
+        assertEquals(144_000.0, deck.shownLoopStart, 0.0)
+        deck.send(Deck.Order.Jump(10_000.0, play = false))
+        deck.run(1)
+        assertTrue(deck.shownLoopStart.isNaN())
+    }
+
+    @Test
+    fun `a roll loops while held and then the track is where it would have been`() {
+        val deck = Deck(48_000)
+        deck.send(Deck.Order.Load(Ramp(), 0.0))
+        deck.send(Deck.Order.Jump(48_000.0, play = true))
+        deck.run(50)
+        val at = deck.shownPosition
+        deck.send(Deck.Order.Roll(at, at + 6_000))
+        deck.run(400) // two seconds
+        assertTrue(deck.shownRolling)
+        assertTrue(deck.shownPosition in at..at + 6_000)
+        deck.send(Deck.Order.RollOff)
+        deck.run(1)
+        assertFalse(deck.shownRolling)
+        assertEquals(at + 96_000 + 240, deck.shownPosition, 600.0)
+    }
+
+    @Test
+    fun `the brake slows the track to a stop, and letting go it carries on from where it would be`() {
+        val deck = Deck(48_000)
+        deck.send(Deck.Order.Load(Ramp(), 0.0))
+        deck.send(Deck.Order.Play)
+        deck.run(50)
+        val at = deck.shownPosition
+        deck.send(Deck.Order.Brake(true))
+        deck.run(400)
+        assertEquals(0.0, deck.shownSpeed, 0.01)
+        assertTrue(deck.shownPosition < at + 96_000 / 2)
+        deck.send(Deck.Order.Brake(false))
+        deck.run(1)
+        assertEquals(at + 96_000 + 240, deck.shownPosition, 600.0)
+        assertTrue(deck.shownPlaying)
+    }
+
+    @Test
+    fun `a quantized jump waits for its beat`() {
+        val deck = Deck(48_000)
+        deck.send(Deck.Order.Load(Ramp(), 0.0))
+        deck.send(Deck.Order.Play)
+        deck.send(Deck.Order.JumpAt(24_000.0, 200_000.0))
+        deck.run(50) // 12 000 frames: not there yet
+        assertTrue(deck.shownPosition < 24_000)
+        deck.run(100)
+        assertTrue(deck.shownPosition in 200_000.0..230_000.0)
+    }
+
+    @Test
+    fun `loops start on the beat, or on the quarter for short ones, and hot cues jump on the next`() {
+        val grid = Grid(bpm = 120.0, downbeatMs = 100.0) // a beat each 500 ms
+        assertEquals(1_100.0, DjEngine.loopStartMs(1_420.0, grid, 4.0, 500.0, quantize = true), 1e-9)
+        assertEquals(1_350.0, DjEngine.loopStartMs(1_420.0, grid, 0.25, 500.0, quantize = true), 1e-9)
+        assertEquals(1_420.0, DjEngine.loopStartMs(1_420.0, grid, 4.0, 500.0, quantize = false), 1e-9)
+        assertEquals(1_420.0, DjEngine.loopStartMs(1_420.0, null, 4.0, 500.0, quantize = true), 1e-9)
+        assertEquals(1_600.0, DjEngine.nextBeatMs(grid, 1_420.0), 1e-9)
+        // On a beat, the next one.
+        assertEquals(2_100.0, DjEngine.nextBeatMs(grid, 1_600.0), 1e-9)
+    }
+
+    @Test
+    fun `the controller's fader waits to be picked up after the screen moved it`() {
+        val pickup = Pickup()
+        val volume = DjInput.Control.Volume
+        assertTrue(pickup.fromController(volume, 0, 0.2f, current = 0.2f))
+        pickup.fromScreen(volume, 0) // the screen put it at 0.8
+        assertEquals(0.2f, pickup.ghost(volume, 0))
+        assertFalse(pickup.fromController(volume, 0, 0.5f, current = 0.8f))
+        assertEquals(0.5f, pickup.ghost(volume, 0))
+        // Crossing the screen's value, it counts again.
+        assertTrue(pickup.fromController(volume, 0, 0.85f, current = 0.8f))
+        assertNull(pickup.ghost(volume, 0))
+        // A control the controller never sent waits for nothing.
+        pickup.fromScreen(DjInput.Control.High, 1)
+        assertNull(pickup.ghost(DjInput.Control.High, 1))
+        assertTrue(pickup.fromController(DjInput.Control.High, 1, 0.1f, current = 0.9f))
+    }
+
+    @Test
+    fun `the effects sound while held, the echo dies away after, and nothing goes wild`() {
+        val rate = 48_000
+        val fx = ChannelEffects(rate)
+        fun rms(seconds: Double, input: (Int) -> Float): Double {
+            var sum = 0.0
+            val n = (rate * seconds).toInt()
+            for (i in 0 until n) {
+                fx.process(input(i), input(i))
+                assertFalse(fx.outL.isNaN())
+                sum += fx.outL * fx.outL
+            }
+            return sqrt(sum / n)
+        }
+        val noise = java.util.Random(1)
+        val signal = { _: Int -> (noise.nextFloat() - 0.5f) }
+        fx.set(0, ColorFx.Filter, 0.5f, rate / 2.0)
+        val dry = rms(0.5, signal)
+        for (pad in listOf(PadFx.EchoHalf, PadFx.Echo, PadFx.Reverb, PadFx.Flanger, PadFx.Trans, PadFx.Crush)) {
+            fx.set(pad.bit, ColorFx.Filter, 0.5f, rate / 2.0)
+            val wet = rms(1.0, signal)
+            assertTrue("$pad: $wet against $dry", wet in dry * 0.3..dry * 2.5)
+            fx.set(0, ColorFx.Filter, 0.5f, rate / 2.0)
+            rms(3.0) { 0f }
+        }
+        // An echo goes on after the pad, and fades.
+        fx.set(PadFx.Echo.bit, ColorFx.Filter, 0.5f, rate / 2.0)
+        rms(0.5, signal)
+        fx.set(0, ColorFx.Filter, 0.5f, rate / 2.0)
+        val tail = rms(0.5) { 0f }
+        val later = rms(3.0) { 0f }
+        assertTrue(tail > dry * 0.05)
+        assertTrue(later < tail)
+        // The CFX knobs, in the middle, leave it alone; turned, they add.
+        for (color in listOf(ColorFx.Echo, ColorFx.Space, ColorFx.Crush)) {
+            fx.set(0, color, 0.5f, rate / 2.0)
+            rms(3.0) { 0f }
+            assertEquals(dry, rms(0.5, signal), dry * 0.05)
+            fx.set(0, color, 0.05f, rate / 2.0)
+            val turned = rms(1.0, signal)
+            assertTrue("$color: $turned", turned in dry * 0.3..dry * 3.0)
+        }
     }
 }
 

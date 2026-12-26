@@ -29,6 +29,15 @@ class MixerControls {
 
     /** The headphones hear the master instead of what is cued. */
     @Volatile var headphonesMaster = false
+
+    /** What the CFX knobs (filter) do. */
+    @Volatile var colorFx = ColorFx.Filter
+
+    /** The pads' effects held on each channel, as [PadFx.bit]s. */
+    val padFx = intArrayOf(0, 0)
+
+    /** A beat of each deck at the speed it plays, in output frames: for the effects' time. */
+    val beatFrames = doubleArrayOf(24_000.0, 24_000.0)
     @Volatile var routing = Routing.Stereo
 
     /** Written after the arrays change; read first, it makes them seen by the audio thread. */
@@ -39,11 +48,12 @@ class MixerControls {
 }
 
 /**
- * Two channels to one stereo output: EQ and filter, faders, crossfader, a limiter, and the
+ * Two channels to one stereo output: EQ, effects, faders, crossfader, a limiter, and the
  * headphones' mix where the routing has room for it. Audio thread only.
  */
 class Mixer(rate: Int, private val controls: MixerControls) {
     private val strips = arrayOf(ChannelStrip(rate), ChannelStrip(rate))
+    private val effects = arrayOf(ChannelEffects(rate), ChannelEffects(rate))
     private val gains = floatArrayOf(0f, 0f)
 
     // Nothing is created while sound is made: the garbage collector would be heard.
@@ -62,7 +72,12 @@ class Mixer(rate: Int, private val controls: MixerControls) {
         wanted[1] = Curves.fader(controls.volume[1]) * Curves.crossfaderB(x)
         cue[0] = controls.cue[0]
         cue[1] = controls.cue[1]
-        for (d in 0..1) strips[d].set(controls.low[d], controls.mid[d], controls.high[d], controls.filter[d])
+        val color = controls.colorFx
+        for (d in 0..1) {
+            val knob = controls.filter[d]
+            strips[d].set(controls.low[d], controls.mid[d], controls.high[d], if (color == ColorFx.Filter) knob else 0.5f)
+            effects[d].set(controls.padFx[d], color, if (color == ColorFx.Filter) 0.5f else knob, controls.beatFrames[d])
+        }
         val routing = controls.routing
         val headMaster = controls.headphonesMaster
         val anyCue = cue[0] || cue[1]
@@ -73,8 +88,10 @@ class Mixer(rate: Int, private val controls: MixerControls) {
             for (d in 0..1) {
                 // A fader moving in steps would be heard as steps: glide across the block.
                 val g = gains[d] + (wanted[d] - gains[d]) * (i + 1) / frames
-                val l = strips[d].process(decks[d][2 * i], 0)
-                val r = strips[d].process(decks[d][2 * i + 1], 1)
+                val fx = effects[d]
+                fx.process(strips[d].process(decks[d][2 * i], 0), strips[d].process(decks[d][2 * i + 1], 1))
+                val l = fx.outL
+                val r = fx.outR
                 masterL += l * g
                 masterR += r * g
                 if (cue[d]) phones += (l + r) * 0.5f

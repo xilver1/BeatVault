@@ -30,7 +30,11 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
@@ -50,6 +54,13 @@ object DjColors {
     val play = Color(0xFF3DDC84)
     val cue = Color(0xFFFFB74D)
 
+    /** The pad modes', as rekordbox gives each its own: loops orange, jumps cyan. */
+    val loop = Color(0xFFFFB74D)
+    val jump = Color(0xFF4DD0E1)
+
+    /** Where the controller's fader is when the screen's is somewhere else. */
+    val ghost = Color(0xFFFFE082)
+
     fun deck(deck: Int) = if (deck == 0) deckA else deckB
 }
 
@@ -66,6 +77,8 @@ fun DjKnob(
     modifier: Modifier = Modifier,
     centered: Boolean = true,
     size: Dp = 34.dp,
+    /** Where the controller's knob is, while it waits to be picked up. */
+    ghost: Float? = null,
 ) {
     val current by rememberUpdatedState(value)
     val set by rememberUpdatedState(onValue)
@@ -103,8 +116,12 @@ fun DjKnob(
             val angle = to / 180f * PI
             val tip = Offset(c.x + (r * 0.8f * cos(angle)).toFloat(), c.y + (r * 0.8f * sin(angle)).toFloat())
             drawLine(DjColors.text, c, tip, 2.dp.toPx(), StrokeCap.Round)
+            if (ghost != null) {
+                val at = (start + 270f * ghost) / 180f * PI
+                drawCircle(DjColors.ghost, 2.5.dp.toPx(), Offset(c.x + (r * cos(at)).toFloat(), c.y + (r * sin(at)).toFloat()))
+            }
         }
-        Text(label, color = DjColors.dim, fontSize = 9.sp, maxLines = 1, textAlign = TextAlign.Center)
+        Text(label, color = DjColors.dim, fontSize = 8.5.sp, lineHeight = 9.sp, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 
@@ -121,6 +138,8 @@ fun DjFader(
     rest: Float = if (horizontal) 0.5f else 1f,
     /** Higher on screen is less: the tempo, as on Pioneer's players. */
     inverted: Boolean = false,
+    /** Where the controller's fader is, while it waits to be picked up. */
+    ghost: Float? = null,
 ) {
     val current by rememberUpdatedState(value)
     val set by rememberUpdatedState(onValue)
@@ -147,11 +166,17 @@ fun DjFader(
     ) {
         val thumb = THUMB.toPx()
         val shown = if (inverted) 1 - value else value
+        val ghostShown = ghost?.let { if (inverted) 1 - it else it }
+        val outline = Stroke(1.5.dp.toPx())
         if (horizontal) {
             val y = size.height / 2
             drawLine(DjColors.line, Offset(thumb / 2, y), Offset(size.width - thumb / 2, y), 3.dp.toPx(), StrokeCap.Round)
             drawLine(DjColors.dim, Offset(size.width / 2, y - 6.dp.toPx()), Offset(size.width / 2, y + 6.dp.toPx()), 1.dp.toPx())
             val x = thumb / 2 + (size.width - thumb) * shown
+            if (ghostShown != null) {
+                val gx = thumb / 2 + (size.width - thumb) * ghostShown
+                drawRoundRect(DjColors.ghost, Offset(gx - thumb / 4, y - size.height * 0.4f), Size(thumb / 2, size.height * 0.8f), CornerRadius(3.dp.toPx()), style = outline)
+            }
             drawRoundRect(DjColors.text, Offset(x - thumb / 4, y - size.height * 0.4f), Size(thumb / 2, size.height * 0.8f), CornerRadius(3.dp.toPx()))
             drawLine(color, Offset(x, y - size.height * 0.3f), Offset(x, y + size.height * 0.3f), 2.dp.toPx())
         } else {
@@ -159,13 +184,20 @@ fun DjFader(
             drawLine(DjColors.line, Offset(x, thumb / 2), Offset(x, size.height - thumb / 2), 3.dp.toPx(), StrokeCap.Round)
             val y = size.height - thumb / 2 - (size.height - thumb) * shown
             drawLine(color, Offset(x, size.height - thumb / 2), Offset(x, y), 3.dp.toPx(), StrokeCap.Round)
+            if (ghostShown != null) {
+                val gy = size.height - thumb / 2 - (size.height - thumb) * ghostShown
+                drawRoundRect(DjColors.ghost, Offset(x - size.width * 0.4f, gy - thumb / 4), Size(size.width * 0.8f, thumb / 2), CornerRadius(3.dp.toPx()), style = outline)
+            }
             drawRoundRect(DjColors.text, Offset(x - size.width * 0.4f, y - thumb / 4), Size(size.width * 0.8f, thumb / 2), CornerRadius(3.dp.toPx()))
             drawLine(color, Offset(x - size.width * 0.3f, y), Offset(x + size.width * 0.3f, y), 2.dp.toPx())
         }
     }
 }
 
-/** A square button that lights up as the controller's does. */
+/**
+ * A button that lights up as the controller's does, and reports both press and release: a
+ * finger on it is a finger on the controller's. A light buzz says it was pressed.
+ */
 @Composable
 fun DjButton(
     text: String,
@@ -174,15 +206,36 @@ fun DjButton(
     onPress: (down: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     description: String = text,
+    /** A second, smaller line: what Shift makes of it, a hot cue's colour name… */
+    sub: String? = null,
+    /** Filled with [color] when lit, as a hot cue pad; otherwise only tinted. */
+    solid: Boolean = false,
+    /** Shown in [color] even when off: a set hot cue, dim. */
+    tinted: Boolean = false,
+    fontSize: TextUnit = 13.sp,
 ) {
     val press by rememberUpdatedState(onPress)
+    val view = LocalView.current
+    val shape = RoundedCornerShape(6.dp)
+    val background = when {
+        lit && solid -> color
+        lit -> color.copy(alpha = 0.25f)
+        tinted -> color.copy(alpha = 0.12f)
+        else -> DjColors.raised
+    }
+    val textColor = when {
+        lit && solid -> DjColors.background
+        lit || tinted -> color
+        else -> DjColors.text
+    }
     Box(
         modifier
-            .background(if (lit) color.copy(alpha = 0.22f) else DjColors.raised, RoundedCornerShape(6.dp))
-            .border(1.5.dp, if (lit) color else DjColors.line, RoundedCornerShape(6.dp))
+            .background(background, shape)
+            .border(1.5.dp, if (lit || tinted) color else DjColors.line, shape)
             .semantics { contentDescription = description }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     press(true)
                     tryAwaitRelease()
                     press(false)
@@ -190,7 +243,10 @@ fun DjButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = if (lit) color else DjColors.text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, color = textColor, fontSize = fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (sub != null) Text(sub, color = textColor.copy(alpha = 0.75f), fontSize = 9.sp, maxLines = 1)
+        }
     }
 }
 

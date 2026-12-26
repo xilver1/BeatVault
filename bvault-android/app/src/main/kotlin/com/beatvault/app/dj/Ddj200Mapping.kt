@@ -1,8 +1,20 @@
 package com.beatvault.app.dj
 
-/** What a DJ did on the controller, whatever controller it was. Decks are 0 and 1. */
+/** What a DJ did on the controller or the screen, whichever it was. Decks are 0 and 1. */
 sealed interface DjInput {
     data class Play(val deck: Int) : DjInput
+
+    /** The controller's shift, held or let go: the screen shows it. */
+    data class Shift(val deck: Int, val down: Boolean) : DjInput
+
+    /** Shift + Sync: the tempo fader's next range, as on Pioneer's. */
+    data class TempoRange(val deck: Int) : DjInput
+
+    /** The screen's pitch bend buttons: [direction] is −1 or +1, for as long as they are held. */
+    data class Bend(val deck: Int, val direction: Int, val down: Boolean) : DjInput
+
+    /** A finger moving the waveform, held with [Touch]: seconds of the track, forward positive. */
+    data class Drag(val deck: Int, val seconds: Double) : DjInput
     data class Cue(val deck: Int, val down: Boolean) : DjInput
 
     /** Shift + Cue: back to the start of the track. */
@@ -63,11 +75,11 @@ class Ddj200Mapping {
     private fun deckButton(deck: Int, note: Int, down: Boolean): DjInput? = when (note) {
         SHIFT -> {
             shift[deck] = down
-            null
+            DjInput.Shift(deck, down)
         }
         PLAY -> if (down) DjInput.Play(deck) else null
         CUE -> if (shift[deck]) (if (down) DjInput.ToStart(deck) else null) else DjInput.Cue(deck, down)
-        SYNC -> if (down) DjInput.Sync(deck) else null
+        SYNC -> if (!down) null else if (shift[deck]) DjInput.TempoRange(deck) else DjInput.Sync(deck)
         TOUCH -> {
             touched[deck] = down
             DjInput.Touch(deck, down)
