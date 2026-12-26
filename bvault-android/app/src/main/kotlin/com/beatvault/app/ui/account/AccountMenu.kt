@@ -47,7 +47,13 @@ class AccountViewModel @Inject constructor(
 
 /** Who is signed in and where; the settings screen will take over from it. */
 @Composable
-fun AccountMenu(onOpenDevices: () -> Unit, onOpenYouTube: () -> Unit, onLoggedOut: () -> Unit, viewModel: AccountViewModel = hiltViewModel()) {
+fun AccountMenu(
+    onOpenDevices: () -> Unit,
+    onOpenYouTube: () -> Unit,
+    onLoggedOut: () -> Unit,
+    onOpenLab: () -> Unit,
+    viewModel: AccountViewModel = hiltViewModel(),
+) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     Box {
@@ -76,6 +82,14 @@ fun AccountMenu(onOpenDevices: () -> Unit, onOpenYouTube: () -> Unit, onLoggedOu
                 onClick = {
                     open = false
                     onOpenDevices()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.lab_title)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_usb), contentDescription = null) },
+                onClick = {
+                    open = false
+                    onOpenLab()
                 },
             )
             DropdownMenuItem(

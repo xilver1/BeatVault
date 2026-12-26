@@ -670,4 +670,134 @@
     </plurals>
     <string name="waiting_from_youtube">Bajar de YouTube ahora</string>
     <string name="waiting_find_another">Buscar otro archivo</string>
+    <!-- DJ laboratory (D0 of docs/dj/research.md). -->
+    <string name="lab_title">Laboratorio DJ</string>
+    <string name="lab_intro">Todo lo que ves aquí queda apuntado, con la hora, para leerlo desde el PC. Deja la pantalla abierta durante las pruebas: no se apaga sola.</string>
+    <string name="lab_session">Sesión: %1$s · %2$s</string>
+    <string name="lab_mark">Marcar momento</string>
+    <string name="lab_marks">%d marcas</string>
+    <string name="lab_steps">Qué probar</string>
+    <string name="lab_step_done">Hecho</string>
+    <string name="lab_power">Corriente</string>
+    <string name="lab_power_line">%1$d%% · %2$s · enchufe: %3$s</string>
+    <string name="lab_charging">cargando</string>
+    <string name="lab_not_charging">sin cargar</string>
+    <string name="lab_current_in">Entran %1$d mA en la batería · %2$.2f V</string>
+    <string name="lab_current_out">Salen %1$d mA de la batería · %2$.2f V</string>
+    <string name="lab_heat">%1$.1f °C · %2$s</string>
+    <string name="lab_usb">USB</string>
+    <string name="lab_usb_none">Nada conectado por USB. Un hub solo no aparece: lo que cuelga de él, sí.</string>
+    <string name="lab_midi">MIDI</string>
+    <string name="lab_midi_missing">Este móvil no tiene MIDI.</string>
+    <string name="lab_midi_none">Ninguna controladora a la vista.</string>
+    <string name="lab_midi_rate">%1$d mensajes por segundo · %2$d en total</string>
+    <string name="lab_midi_last">Último: %s</string>
+    <string name="lab_midi_control">%1$s = %2$s · %3$d veces · cada %4$.1f ms (%5$.1f–%6$.1f)</string>
+    <string name="lab_lights">Probar luces</string>
+    <string name="lab_positions">Pedir posiciones</string>
+    <string name="lab_reset">A cero</string>
+    <string name="lab_sound">Sonido</string>
+    <string name="lab_output_android">La que elija Android</string>
+    <string name="lab_play">Abrir salida</string>
+    <string name="lab_stop">Cerrar salida</string>
+    <string name="lab_audio_line">%1$d Hz · bloque %2$d · búfer %3$d (%4$.1f ms) · %5$s</string>
+    <string name="lab_low_latency">baja latencia</string>
+    <string name="lab_normal_latency">latencia normal</string>
+    <string name="lab_routed">Suena por: %s</string>
+    <string name="lab_underruns">Cortes: %d</string>
+    <string name="lab_clicks">Clics: %1$d · Android estima %2$.1f ms de media (%3$.1f–%4$.1f)</string>
+    <string name="lab_clicks_none">Cada Play, Cue o pad de la DDJ-200 suena con un clic. Android estima cuánto tarda; la grabación del otro móvil dice el resto.</string>
+    <string name="lab_test_click">Clic</string>
+    <string name="lab_tone_silence">Silencio</string>
+    <string name="lab_tone_left">Tono izq.</string>
+    <string name="lab_tone_right">Tono der.</string>
+    <string name="lab_tone_both">Tono ambos</string>
+    <string name="lab_log">Registro</string>
+    <string-array name="lab_experiments">
+        <item>E1 · Conexión</item>
+        <item>E2 · Corriente</item>
+        <item>E3 · Latencia</item>
+        <item>E4 · MIDI</item>
+    </string-array>
+    <string-array name="lab_steps_e1">
+        <item>Conecta el hub al móvil, sin nada más enchufado.</item>
+        <item>Enchufa la DDJ-200 a un USB-A del hub. ¿Se encienden sus luces? ¿Aparece en USB y en MIDI?</item>
+        <item>Enchufa el cargador al Type-C (PD) del hub. ¿Pasa a «cargando»? ¿Desaparece algo un instante?</item>
+        <item>Quita el cargador.</item>
+        <item>Quita la DDJ-200 y vuelve a enchufarla.</item>
+        <item>Prueba la DDJ-200 en el otro USB-A.</item>
+    </string-array>
+    <string-array name="lab_steps_e2">
+        <item>Con el cargador en el PD y la DDJ-200 puesta, deja el móvil 5 minutos en esta pantalla.</item>
+        <item>Quita el cargador y deja 5 minutos más.</item>
+        <item>Pon la batería portátil en el PD y deja 5 minutos. Si se apaga sola, márcalo.</item>
+        <item>Con la batería, abre la salida con «Tono ambos» por el altavoz del móvil y deja 5 minutos.</item>
+    </string-array>
+    <string-array name="lab_steps_e3">
+        <item>Abre la salida por el altavoz del móvil y pon el otro móvil a grabar, con el micro entre la DDJ-200 y el altavoz.</item>
+        <item>Golpea Play con la uña 20 veces, una por segundo.</item>
+        <item>Lo mismo con el altavoz Bluetooth.</item>
+        <item>Lo mismo con rekordbox en el portátil, como referencia.</item>
+        <item>Pásame las grabaciones.</item>
+    </string-array>
+    <string-array name="lab_steps_e4">
+        <item>Pulsa cada botón una vez, de izquierda a derecha, también con Shift.</item>
+        <item>Mueve cada fader y rueda de un extremo a otro, despacio.</item>
+        <item>Gira el plato izquierdo rápido 5 segundos tocando arriba, y otros 5 por el lado. Luego el derecho.</item>
+        <item>Pulsa «Probar luces». ¿Se encienden Play, Cue, Sync, cascos y pads?</item>
+        <item>Pulsa «Pedir posiciones» sin tocar nada. ¿Llegan mensajes?</item>
+    </string-array>
+
+    <!-- DJ mode («Pinchar») -->
+    <string name="dj_open">Pinchar</string>
+    <string name="dj_open_description">Abrir el modo Pinchar</string>
+    <string name="dj_exit">Salir de Pinchar</string>
+    <string name="dj_title">Pinchar</string>
+    <string name="dj_channel">Modo Pinchar</string>
+    <string name="dj_notification">Pinchando: la música sigue con la pantalla apagada</string>
+    <string name="dj_no_controller">Sin mesa</string>
+    <string name="dj_output_usb">Tarjeta USB</string>
+    <string name="dj_output_phone">Sin tarjeta USB</string>
+    <string name="dj_output_where">Suena por: %1$s</string>
+    <string name="dj_routing_stereo">Estéreo</string>
+    <string name="dj_routing_split">Cascos izq.</string>
+    <string name="dj_routing_split_swapped">Cascos dcha.</string>
+    <string name="dj_routing_description">Salida: master en estéreo, o master por un lado y cascos por el otro con el cable separador</string>
+    <string name="dj_library">Biblioteca</string>
+    <string name="dj_library_close">Cerrar la biblioteca</string>
+    <string name="dj_search">Buscar en tu música</string>
+    <string name="dj_search_playlist">Buscar en esta playlist</string>
+    <string name="dj_load_description">Cargar «%1$s» en el deck %2$s</string>
+    <string name="dj_empty_deck">Deck %1$s vacío: abre la biblioteca y carga una canción</string>
+    <string name="dj_loading">Cargando…</string>
+    <string name="dj_decoding">Preparando %1$d %%</string>
+    <string name="dj_load_failed">No se pudo cargar</string>
+    <string name="dj_play">Play</string>
+    <string name="dj_pause">Pausa</string>
+    <string name="dj_cue">Cue</string>
+    <string name="dj_sync">Sync</string>
+    <string name="dj_headphones">Cascos</string>
+    <string name="dj_headphones_master">Cascos: master</string>
+    <string name="dj_tempo">Tempo</string>
+    <string name="dj_tempo_value">%1$+.1f %%</string>
+    <string name="dj_bpm">%1$.1f BPM</string>
+    <string name="dj_no_bpm">— BPM</string>
+    <string name="dj_remaining">-%1$s</string>
+    <string name="dj_pad">Hot cue %1$s</string>
+    <string name="dj_pad_empty">Hot cue %1$s vacío: tócalo para ponerlo aquí</string>
+    <string name="dj_high">Agudos</string>
+    <string name="dj_mid">Medios</string>
+    <string name="dj_low">Graves</string>
+    <string name="dj_filter">Filtro</string>
+    <string name="dj_volume">Volumen</string>
+    <string name="dj_crossfader">Crossfader</string>
+    <string name="dj_wave">Onda del deck %1$s</string>
+    <string name="dj_overview">Canción entera del deck %1$s</string>
+    <string name="dj_message_deck_playing">Ese deck está sonando: páralo antes de cargar otra</string>
+    <string name="dj_message_load_failed">No se pudo cargar la canción. ¿Hay conexión?</string>
+    <string name="dj_message_sync_no_grid">Sync necesita las dos canciones cargadas y analizadas</string>
+    <string name="dj_message_sync_range">Los tempos están demasiado lejos para Sync (±8 %)</string>
+    <string name="dj_no_tracks">No hay canciones con ese nombre</string>
+    <string name="dj_all_music">Toda la música</string>
+    <string name="dj_empty_playlist">Esta playlist está vacía</string>
 </resources>

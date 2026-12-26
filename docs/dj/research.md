@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Estado** | Investigación. Nada construido ni decidido todavía |
-| **Actualizado** | 2026-12-17 |
+| **Actualizado** | 2026-12-26 |
 | **Idea** | Que BeatVault, además de gestionar la música, sea el programa con el que se pincha: móvil + controladora, sin ordenador |
 | **Equipo de prueba** | Pioneer DDJ-200 y Pixel 10a (USB-C 3.2, Tensor G4, 8 GB, Android 16) ✅ [11] |
 | **Decidido** | **Controladora por cable.** El sonido, por cable o, desde el 2026-12-17, también por un altavoz Bluetooth para pinchar con amigos sin cargar material (ver 2.3) |
@@ -212,8 +212,109 @@ entero con esa licencia.
 **Dónde encaja:** D0 es corto y se puede hacer ya. D1 en adelante, después de M19 y M20, porque comparten
 la onda ampliada, los cue points y la rejilla.
 
+**Primera versión de D1 y D2, el 2026-12-26** (sin probar aún con la mesa): modo «Pinchar» aparte, con el
+botón del mismo nombre arriba en cada pestaña; en horizontal, a pantalla completa y con sus colores (negro,
+magenta para el deck A y violeta para el B). El resto de la app pasa también a negro con magenta y violeta.
+
+- **Motor en Kotlin** sobre el `AudioTrack` de baja latencia (`app/.../dj/`): dos decks, EQ de 3 bandas con
+  corte total, filtro de un solo mando, faders, crossfader, limitador, y salida «Estéreo», «Cascos izq.» o
+  «Cascos dcha.» para el cable divisor. Prefiere sola una tarjeta de sonido USB cuando la hay.
+- **La canción se descodifica entera a un archivo de la caché**, mapeado en memoria: salta a cualquier
+  sitio al momento y suena desde el principio mientras se prepara el resto. Se guardan las 8 últimas.
+- **DDJ-200 entera**: play, cue (como un CDJ), shift+cue al principio, sync (tempo y fase, siguiendo al
+  otro deck), plato para scratch y para empujar, shift+plato para buscar, pads = hot cues (uno vacío
+  pone el cue en el beat más cercano y se guarda en la canción), cascos, luces. Pide las posiciones de
+  faders y mandos al conectarse y después de un reinicio.
+- **Por comprobar con la mesa:** el sentido del fader de tempo, y cuánto mueve el plato una vuelta entera
+  (supuesto: 720 pasos).
+
 **Dentro de BeatVault, en un módulo aparte**: comparte biblioteca, sesión y análisis, y el motor de audio
 no toca nada de lo que ya funciona. 🟡
+
+## 8 bis. Banco de pruebas (2026-12-26)
+
+**Montaje del usuario:** móvil → hub Baseus. USB-A 1: adaptador USB-A a jack hembra (tarjeta de sonido estéreo,
+por comprar) → cable divisor de la DDJ-200 → master al Tronsmart Mega (jack-jack) y cascos. USB-A 2: DDJ-200.
+Type-C (PD): cargador o batería. El USB-C de datos queda libre.
+
+**Sin depuración por cable mientras el hub está puesto:** el móvil es el anfitrión USB del hub y su USB-C de
+datos es una salida hacia aparatos, así que un portátil ahí no ve el móvil. Todo va por depuración inalámbrica.
+
+| Pieza | Para qué |
+|---|---|
+| Pantalla **Laboratorio DJ** (menú de la cuenta) | Apunta con hora: USB que entra y sale, mensajes MIDI en bruto y su ritmo, salidas de audio con canales y frecuencias, corriente, voltaje, temperatura. Tono por un lado o los dos, clic en cada Play/Cue/pad con la latencia que estima Android, prueba de luces, pasos guiados de E1–E4 |
+| `bvault-android/dev/lab.py` | Desde el PC: `pair`, `connect`, `install`, `follow` (registro en directo), `snapshot` (dumpsys de USB, MIDI, audio, batería), `pull`. Guarda en `dev/.local/lab` |
+| OboeTester, «Tap to Tone» | Latencia de referencia sin escribir nada; acepta un MIDI USB como disparador [18] |
+| Segundo móvil grabando | Latencia real: golpe del botón frente al clic, unas 20 veces |
+| Entrada de línea del PC | Con el cable jack-jack: ruido con y sin cargador, separación izquierda/derecha, cortes en una hora de tono |
+| rekordbox en el portátil | La misma medida, como referencia de lo que ya vale |
+
+| | Pregunta | Sin el adaptador |
+|---|---|---|
+| E1 | ¿Ve Android la DDJ-200 como MIDI a través del hub? ¿Carga? ¿Y sin cargador? | ✅ |
+| E2 | Corriente con todo puesto; ¿reinicia el hub al quitar el cargador? ¿Se apaga la batería? | ✅ |
+| E3 | Latencia: altavoz del móvil, Bluetooth, rekordbox | ✅ |
+| E4 | MIDI: ritmo del plato, faders de 14 bits, luces, posiciones al empezar | ✅ |
+| E5–E10 | Adaptador junto a la DDJ-200, canales del divisor, latencia por cable, ruido, una hora seguida, cables sueltos, Bluetooth y cascos a la vez | — |
+
+### Resultados de E1 (2026-12-26, Pixel 10a con Android 17, hub Baseus, DDJ-200)
+
+- ✅ Android ve la DDJ-200 como **MIDI USB estándar** a través del hub, sin permisos: «Pioneer DJ Corporation
+  DDJ-200», 1 entrada y 1 salida, USB `2b73:002a`, interfaces audio-control + MIDI + HID, sin audio.
+- ✅ Aparece en 1–4 s en todos los órdenes probados: DDJ-200 antes o después del hub, hub quitado y puesto, con el
+  cargador puesto antes, durante o después, y en los dos USB-A.
+- ✅ Enchufar el cargador con la DDJ-200 funcionando **no la desconecta**. El móvil sigue siendo el anfitrión
+  USB (`sink:host`) y carga a 2,4–3,1 A.
+- ✅ El móvil solo la alimenta: da hasta 900 mA a 5 V y la DDJ-200 pide 500. Consumo de la batería en reposo,
+  pantalla encendida: unos 250 mA con el hub solo y unos 600 mA con la DDJ-200.
+- ✅ Android declara `android.hardware.audio.pro` y `low_latency`, con bloques de 240 muestras (5 ms a 48 kHz).
+- ⚠️ Una vez, la primera conexión de la sesión, la DDJ-200 tuvo corriente pero Android no la vio en 45 s (solo
+  parpadeaba Transition FX). No se ha repetido en 7 pruebas más.
+- ⚠️ Con la app en segundo plano, Android la congela: 44 s sin apuntar nada. El motor de DJ necesitará un servicio
+  en primer plano. Para las pruebas, el laboratorio tiene que estar en pantalla.
+- ℹ️ El LED verde que parpadea es el indicador de **MIDI por Bluetooth**: "parpadea: no hay móvil conectado por
+  Bluetooth; se apaga: ha reconocido rekordbox por USB" (manual). No dice nada del MIDI por cable.
+- ℹ️ Modo demo: tras 10 minutos sin tocar nada, la mesa anima las luces. Se cambia en el modo Utilities
+  (SHIFT + PLAY del deck izquierdo al conectar el cable).
+- ❌ **Quitar el cargador reinicia la DDJ-200** (3 de 3 veces, 17:31–17:32; el usuario lo ve también en sus luces):
+  Android la pierde en el mismo instante y vuelve a tenerla a los 2,7–3 s. Enchufarlo no la corta. Lo más probable:
+  sin el cargador, el móvil pasa de recibir corriente a darla y el hub se queda un momento sin ella. Lo que cuelgue
+  del hub, también la tarjeta de sonido, se reiniciará igual. Un altavoz Bluetooth no depende del hub.
+  Respuesta: la corriente se enchufa antes de empezar y no se quita, con una batería sin apagado automático; la app
+  reconecta sola, vuelve a pedir las posiciones de los faders y no para la música si la salida desaparece 3 s.
+
+### Resultados de E4 (2026-12-26): el MIDI de la DDJ-200 en el Pixel
+
+- ✅ **Todos los controles hablan como dice el mapa de Mixxx.** Faders, EQ, filtros, tempo y crossfader son de
+  14 bits (dos mensajes, grueso y fino) y recorren 0–127 enteros. Botones: nota con 127 al pulsar y 0 al soltar.
+  Dos que faltaban en el mapa de la app: Shift (`90`/`91` nota `3F`) y el botón master de cascos (`96 63`).
+- ✅ **El plato manda un mensaje cada ~1 ms** al girarlo rápido (mediana 1 ms, el 95 % en menos de 3–6 ms),
+  con pasos de hasta ±9 por mensaje por el lado y ±4 por arriba. Para scratch sobra resolución.
+- ✅ **Android entrega cada mensaje en 0,7 ms de mediana** (95 % en menos de 1,6 ms; el peor, 18 ms) desde que lo
+  recibe del USB.
+- ✅ **«Pedir posiciones» funciona.** La mesa no enseña nada, pero contesta al instante con 29 mensajes: dónde está
+  cada fader y cada rueda. Es lo que hay que mandar al conectar y tras cada reinicio. Contesta también con
+  `BF 46` y `B6 01`/`21`, que no tienen control físico conocido.
+- ✅ **Las luces se encienden y se apagan** mandando el mismo mensaje que el botón (Play, Cue, Sync, cascos, pads).
+
+### Resultados de E3 (2026-12-26): latencia con OboeTester «Tap to Tone»
+
+DDJ-200 por el hub como disparador (Play golpeado con la uña y mantenido 2 s, para que el clic de soltar no
+confunda al medidor), pitido por el **altavoz del móvil**, medido con el micro del propio móvil:
+
+- ✅ **min 21 ms · media 23 ms · max 24 ms en 22 pruebas.** El objetivo para Play, Cue y pads era 25 ms y el
+  criterio de D0, 40 ms.
+- La salida que abre OboeTester: MMAP exclusivo, bloques de 96 muestras (2 ms) y búfer de 192 (4 ms); Android
+  estima 6–10 ms de salida. El resto es el altavoz del móvil, con su procesado de protección, y lo que tarda el
+  botón en cerrar el contacto después del golpe. Por jack y cascos debería ser menos ❓ (E6).
+- Un primer intento salió con media de 342 ms: el medidor tomaba el clic de **soltar** el botón por el pitido.
+  Al medir latencias con clics, el botón se mantiene pulsado.
+- **Por Bluetooth al Tronsmart Element Mega: min 292 · media 296 · max 299 ms** (4 pruebas; una llamada entrante
+  cortó la salida y la medida). Muy estable, así que se puede compensar: retrasar ondas y cabezal ~300 ms para
+  que lo visto coincida con lo oído. Lo que no se compensa es el tacto: el plato y los cues responderían 0,3 s tarde.
+  Android estima 4–6 ms para esa salida: no cuenta el Bluetooth, así que el retraso hay que medirlo (micro).
+- ⚠️ Una llamada entrante se lleva la salida de audio (OboeTester quedó en «Disconn.»). El modo DJ tendrá que
+  avisar de «No molestar» y recuperar la salida.
 
 ## 9. Lo que falta por saber
 
@@ -246,3 +347,4 @@ no toca nada de lo que ya funciona. 🟡
 15. [Baseus WKWG020113, puertos](https://didi.ua/en/baseus-metal-gleam-series-7-in-1-multifunctional-type-c-hub-gray-wkwg020113/p167324/)
 16. [Latencia Bluetooth en Android](https://www.soundguys.com/android-bluetooth-latency-22732/), SoundGuys
 17. [Modo escritorio del Pixel 10a por USB-C y hub](https://www.tomsguide.com/phones/google-pixel-phones/forget-samsung-dex-i-tried-desktop-mode-on-the-cheap-pixel-10a-and-its-just-as-good), Tom's Guide
+18. [OboeTester: Tap to Tone con MIDI USB](https://github.com/google/oboe/blob/main/apps/OboeTester/docs/Usage.md)

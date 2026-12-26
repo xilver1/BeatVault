@@ -80,6 +80,11 @@ fun BvScrollingWaveform(
     onScrub: (Double?) -> Unit,
     onSeek: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Whether [position] stumbles and is to be smoothed, as the music player's does; a DJ
+     * deck's is steady, and changes speed, which the smoothing doesn't expect.
+     */
+    smooth: Boolean = true,
 ) {
     val palette = rememberWavePalette()
     val colors = BvTheme.colors
@@ -88,7 +93,7 @@ fun BvScrollingWaveform(
     // Where the finger is.
     var held by remember { mutableStateOf<Double?>(null) }
     var touching by remember { mutableStateOf(false) }
-    val now by rememberSteadyPosition(position, playing, restingAt, touching)
+    val now by rememberSteadyPosition(position, playing, restingAt, touching, smooth)
     LaunchedEffect(touching) { if (!touching) held = null }
 
     val scrub by rememberUpdatedState(onScrub)
@@ -158,13 +163,22 @@ fun BvScrollingWaveform(
 
 /** [position] on every frame while [playing]; otherwise, when [restingAt] or [touching] change. */
 @Composable
-internal fun rememberSteadyPosition(position: () -> Double, playing: Boolean, restingAt: Double, touching: Boolean): DoubleState {
+internal fun rememberSteadyPosition(
+    position: () -> Double,
+    playing: Boolean,
+    restingAt: Double,
+    touching: Boolean,
+    smooth: Boolean = true,
+): DoubleState {
     val ask by rememberUpdatedState(position)
     val now = remember { mutableDoubleStateOf(position()) }
     // It also changes while playing, and starting over each time would show every stumble.
     LaunchedEffect(playing, touching, if (playing) null else restingAt) {
         now.doubleValue = ask()
         if (!playing) return@LaunchedEffect
+        if (!smooth) {
+            while (true) withInfiniteAnimationFrameMillis { now.doubleValue = ask() }
+        }
         val clock = SteadyClock(now.doubleValue)
         while (true) withInfiniteAnimationFrameMillis { frame -> now.doubleValue = clock.at(frame, ask()) }
     }

@@ -11,6 +11,8 @@
     <!-- Copying to a USB stick goes on with the app closed. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The DJ mode and its laboratory read controllers; the rest of the app works without. -->
+    <uses-feature android:name="android.software.midi" android:required="false" />
 
     <application
         android:name=".BeatVaultApp"
@@ -52,6 +54,12 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- The DJ mode, which goes on with the screen off. -->
+        <service
+            android:name=".dj.DjService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- WorkManager's own, which leaves saying what it is for to each app. -->
         <service

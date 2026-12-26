@@ -31,6 +31,9 @@ import com.beatvault.app.ui.components.BvTab
 import com.beatvault.app.ui.downloads.DownloadsRoute
 import com.beatvault.app.ui.export.ExportRoute
 import com.beatvault.app.ui.imports.ImportRoute
+import com.beatvault.app.ui.dj.DjModeButton
+import com.beatvault.app.ui.dj.DjRoute
+import com.beatvault.app.ui.lab.LabRoute
 import com.beatvault.app.ui.library.LibraryRoute
 import com.beatvault.app.ui.login.LoginRoute
 import com.beatvault.app.ui.ongoing.Corner
@@ -61,6 +64,10 @@ import kotlinx.serialization.Serializable
 @Serializable data object DevicesDestination
 @Serializable data object YouTubeDestination
 @Serializable data object ExportDestination
+@Serializable data object LabDestination
+
+/** The DJ mode: sideways, full screen, apart from the rest. */
+@Serializable data object DjDestination
 /** [prompt] fills in what to look for: the soulseek screen keeps it under that name. */
 @Serializable data class SoulseekDestination(val prompt: String = "")
 /** A Spotify playlist to import from its [url], or the import [id], open at the track at [position]. */
@@ -122,9 +129,11 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
     val openYouTube = { navController.navigate(YouTubeDestination) { launchSingleTop = true } }
     val openDownloads = { navController.selectTab(BvTab.Downloads) }
     val accountMenu = @Composable {
+        DjModeButton(onClick = { navController.navigate(DjDestination) { launchSingleTop = true } })
         AccountMenu(
             onOpenDevices = { navController.navigate(DevicesDestination) { launchSingleTop = true } },
             onOpenYouTube = openYouTube,
+            onOpenLab = { navController.navigate(LabDestination) { launchSingleTop = true } },
             onLoggedOut = { navController.resetTo(LoginDestination) },
         )
     }
@@ -206,6 +215,12 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
         }
         composable<DevicesDestination> {
             DevicesRoute(onBack = { navController.popBackStack<DevicesDestination>(inclusive = true) }, bottomBar = player)
+        }
+        composable<DjDestination> {
+            DjRoute(onExit = { navController.popBackStack<DjDestination>(inclusive = true) })
+        }
+        composable<LabDestination> {
+            LabRoute(onBack = { navController.popBackStack<LabDestination>(inclusive = true) })
         }
         composable<YouTubeDestination> {
             YouTubeRoute(onBack = { navController.popBackStack<YouTubeDestination>(inclusive = true) }, bottomBar = player)

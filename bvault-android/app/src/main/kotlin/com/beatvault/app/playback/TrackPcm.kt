@@ -60,6 +60,9 @@ internal class TrackPcm(sources: DataSource.Factory, private val uri: Uri) : Clo
     /** The last frame there is, once it has been seen. */
     private var lastFrame = Long.MAX_VALUE
 
+    /** Frames in the track; [Long.MAX_VALUE] until the decoder reaches its end. */
+    val end: Long get() = lastFrame
+
     /** Chunks being filled. */
     private val partial = HashMap<Long, ShortArray>()
 
