@@ -395,7 +395,51 @@ refleje el estado de la mesa cuando está enchufada y que tenga lo de una mesa c
 - Las comprobaciones de siempre con la mesa: hacia dónde va el fader de tempo y cuántos pasos da una
   vuelta del plato.
 
-## Fuentes
+## 11. Traktor: sus programas y sus controladoras (2026-12-27)
+
+Dos preguntas distintas: si lo analizado en BeatVault sirve para pinchar con **Traktor Pro** en el
+portátil, y si las **controladoras de Traktor** valdrían para el modo Pinchar del móvil. Solo
+investigado; nada probado con Traktor ni con una controladora suya.
+
+### 11.1 Lo analizado, en Traktor Pro
+
+| BeatVault tiene | Traktor lo guarda en `collection.nml` | ¿Pasa? |
+|---|---|---|
+| Tempo fijo y primer golpe (`Grid`) | Un tempo por tema y una marca de rejilla (`CUE_V2` de tipo 4, sin número de hot cue) [23][24] | ✅ El mismo modelo: una rejilla fija, como la de BeatVault |
+| 8 hot cues con nombre y color | `CUE_V2` con `HOTCUE` 0–7, nombre, inicio y largo en ms; tipos cue, fade, load, grid y loop [23] | ✅ Posición y nombre. ❓ El color |
+| Ondas (formato Pioneer) | Traktor hace las suyas al analizar | ➖ No hace falta |
+| Tonalidad | `MUSICAL_KEY` | ❌ BeatVault aún no la detecta |
+
+- **No hay importación directa**: Traktor no lee bibliotecas de rekordbox. Se usan conversores
+  (dj-data-converter, DJCU, Rekord Buddy, Lexicon) [24][25]. BeatVault podría escribir el
+  `collection.nml` él mismo, como ya escribe el `export.pdb` de los CDJ.
+- ⚠️ **La trampa de los 26 ms en MP3**: en algunos MP3, rekordbox y Traktor no empiezan a contar
+  el tiempo en el mismo punto, y todas las marcas se desplazan lo mismo, unos 26 ms. Los conversores
+  lo corrigen, y parece depender de la cabecera del codificador LAME [24][26]. Las rejillas de
+  BeatVault están alineadas con las de rekordbox, así que para Traktor habría que aplicar esa
+  corrección, y comprobarla con temas reales.
+- ❓ **Que Traktor no las pise al analizar**: Traktor deja bloquear la rejilla de un tema. Falta ver
+  cómo se escribe ese bloqueo en el NML.
+- **OneLibrary**: AlphaTheta, Algoriddim y Native Instruments anunciaron en octubre de 2025 una
+  biblioteca común en el USB (cues, rejillas, tempo). Traktor Pro 4 la leerá «en una próxima
+  versión», y a finales de 2026 seguía sin salir [27][28]. El formato es el Device Library Plus de
+  Pioneer: un SQLite cifrado con una clave común, ya documentado [29]. Cuando Traktor lo lea, el
+  mismo USB que BeatVault prepara para los CDJ podría servir en Traktor añadiéndole esa biblioteca.
+
+### 11.2 Las controladoras de Traktor, en el móvil
+
+- La DDJ-200 funciona porque es **MIDI USB estándar**. Las de Traktor hablan por defecto un
+  protocolo propio (HID) que solo entiende Traktor.
+- **Modo MIDI**: según Native Instruments, lo tienen la S2 MK3, la S3, las X1, la F1, la Z1 y la
+  Z1 MK2, la MX2, las S4 MK1 y MK2, la S5 y la S8. **La S4 MK3 no** [30]. ❓ Falta saber si en ese
+  modo Android las ve sin drivers, como a la DDJ-200, y si encienden las luces. El Laboratorio DJ
+  lo diría en un minuto: apunta lo que entra por USB y por MIDI.
+- **Sin modo MIDI**: Android deja hablar USB «en crudo», así que el HID también es posible. Mixxx
+  tiene mapas HID de la S2 MK3 y de la S4 MK3 [31][32]. Como con la DDJ-200, sus números se
+  pueden leer, pero su código no se puede copiar (GPL).
+- **Su tarjeta de sonido**: la S4 MK3 y la Z1 MK2 son tarjetas de audio estándar [31][33]. Podrían
+  hacer de salida de master y cascos, sin el adaptador de jack.
+
 
 1. [Manual de la DDJ-200](https://richersounds.com/content/product_files/DDJ_200_manual_EN.pdf), conexiones en Android
 2. [rekordbox: conectar equipos en Android](https://rekordbox.com/en/support/faq/connecting-to-dj-units-android/)
@@ -419,3 +463,14 @@ refleje el estado de la mesa cuando está enchufada y que tenga lo de una mesa c
 20. [rekordbox app](https://wearecrossfader.co.uk/blog/rekordbox-app/), We Are Crossfader, 2023
 21. [Manual de djay para Android: vistas de decks](https://help.algoriddim.com/user-manual/djay-android/getting-started/decks)
 22. [Mejores apps de DJ para Android (2026)](https://sekin.in/best-dj-apps-for-android-2026-djay-rekordbox-edjing-mix-and-more/)
+23. [Dónde guarda Traktor los hot cues](https://community.native-instruments.com/discussion/7831/where-traktor-stores-hot-cues), foro de Native Instruments
+24. [dj-data-converter](https://github.com/digital-dj-tools/dj-data-converter): rekordbox ↔ Traktor, con la corrección de 26 ms
+25. [Conversores de colecciones de DJ](https://dj-kb.readthedocs.io/dj_collection_converters/), dj-kb
+26. [Mixxx: cómo guarda Traktor los cues](https://github.com/mixxxdj/mixxx/wiki/Traktor%20cue%20storage%20format)
+27. [Las marcas de DJ lanzan OneLibrary](https://rekordbox.com/en/2025/10/dj-brands-unite-to-launch-onelibrary/), rekordbox, 2025
+28. [OneLibrary: djay y Traktor con USBs de rekordbox](https://www.digitaldjtips.com/onelibrary/), Digital DJ Tips
+29. [Formato Device Library Plus](https://pyrekordbox.readthedocs.io/en/latest/formats/devicelib_plus.html), pyrekordbox
+30. [Native Instruments: pasar la controladora a modo MIDI](https://support.native-instruments.com/support/solutions/articles/69000880031-native-instruments-switching-your-controller-to-midi-mode)
+31. [Mixxx: Traktor Kontrol S4 MK3](https://manual.mixxx.org/2.6/gl/hardware/controllers/native_instruments_traktor_kontrol_s4_mk3)
+32. [Mixxx: Traktor Kontrol S2 MK3](https://github.com/mixxxdj/mixxx/wiki/Native-Instruments-Traktor-Kontrol-S2-Mk3)
+33. [Traktor Z1](https://www.native-instruments.com/en/products/traktor/dj-controllers/traktor-z1/), Native Instruments
