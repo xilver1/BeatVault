@@ -805,6 +805,13 @@
     <string name="dj_empty_playlist">Esta playlist está vacía</string>
     <string name="dj_screen_only">Solo pantalla</string>
     <string name="dj_quantize">Q</string>
+    <string name="dj_key_lock">KEY</string>
+    <string name="dj_key_lock_on">Key lock puesto: el tempo cambia sin cambiar la tonalidad</string>
+    <string name="dj_key_lock_off">Key lock quitado: más rápido suena más agudo</string>
+    <string name="dj_no_key">—</string>
+    <string name="dj_key_unknown">Tonalidad aún sin saber</string>
+    <string name="dj_key_description">Suena en %1$s (%2$s)</string>
+    <string name="dj_key_fits">Suena en %1$s (%2$s), que casa con el otro deck</string>
     <string name="dj_record">REC</string>
     <string name="dj_record_start">Grabar la sesión</string>
     <string name="dj_record_stop">Parar y guardar la grabación</string>

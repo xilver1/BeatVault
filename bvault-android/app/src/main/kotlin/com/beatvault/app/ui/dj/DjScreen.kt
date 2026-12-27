@@ -68,7 +68,9 @@ import com.beatvault.app.dj.DjInput
 import com.beatvault.app.dj.PadFx
 import com.beatvault.app.dj.PadMode
 import com.beatvault.app.dj.Routing
+import com.beatvault.app.dj.MusicalKey
 import com.beatvault.app.dj.SessionRecorder
+import com.beatvault.app.dj.heard
 import com.beatvault.app.ui.components.BvScrollingWaveform
 import com.beatvault.app.ui.components.BvWaveform
 import com.beatvault.app.ui.components.WaveJog
@@ -96,6 +98,8 @@ object DjTags {
     fun sync(deck: Int) = "dj_sync_$deck"
     fun platter(deck: Int) = "dj_platter_$deck"
     fun platterTab(deck: Int) = "dj_platter_tab_$deck"
+    fun keyLock(deck: Int) = "dj_key_lock_$deck"
+    fun key(deck: Int) = "dj_key_$deck"
 }
 
 /** What the screen asks for. */
@@ -213,6 +217,8 @@ fun DjScreen(
                     Deck(
                         d, state.decks[d], panel.decks[d], state.padModes[d], panel.ghost(DjInput.Control.Tempo, d), actions, Modifier.weight(1f),
                         otherPlaying = panel.decks[1 - d].playing,
+                        keyLock = state.keyLock[d],
+                        otherKey = state.decks[1 - d].key?.heard(panel.decks[1 - d].pitch, state.keyLock[1 - d]),
                     )
                 }
             }
@@ -314,20 +320,46 @@ private fun Record(since: Long?, onRecord: () -> Unit) {
     }
 }
 
+/** The key as it sounds now, in Camelot and by name; green when it mixes with the other deck's. */
+@Composable
+private fun Key(deck: Int, key: MusicalKey?, other: MusicalKey?, style: androidx.compose.ui.text.TextStyle) {
+    val fits = key != null && other != null && key.fits(other)
+    val description = when {
+        key == null -> stringResource(R.string.dj_key_unknown)
+        fits -> stringResource(R.string.dj_key_fits, key.name, key.camelot)
+        else -> stringResource(R.string.dj_key_description, key.name, key.camelot)
+    }
+    Text(
+        key?.let { "${it.camelot} ${it.name}" } ?: stringResource(R.string.dj_no_key),
+        color = if (fits) DjColors.play else DjColors.dim,
+        style = style.copy(fontWeight = if (fits) FontWeight.Bold else FontWeight.Normal),
+        modifier = Modifier.semantics { contentDescription = description }.testTag(DjTags.key(deck)),
+    )
+}
+
 /** A small switch that is on or off, as rekordbox's Q. */
 @Composable
-private fun Chip(text: String, on: Boolean, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = DjColors.deckB) {
+private fun Chip(
+    text: String,
+    on: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = DjColors.deckB,
+    small: Boolean = false,
+) {
     Text(
         text,
         color = if (on) DjColors.background else DjColors.dim,
-        fontSize = 11.sp,
+        fontSize = if (small) 9.sp else 11.sp,
         fontWeight = FontWeight.Bold,
+        lineHeight = if (small) 10.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
         modifier = modifier
-            .background(if (on) color else Color.Transparent, RoundedCornerShape(6.dp))
-            .border(1.dp, if (on) color else DjColors.line, RoundedCornerShape(6.dp))
+            .background(if (on) color else Color.Transparent, RoundedCornerShape(if (small) 4.dp else 6.dp))
+            .border(1.dp, if (on) color else DjColors.line, RoundedCornerShape(if (small) 4.dp else 6.dp))
             .semantics { contentDescription = description }
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = if (small) 4.dp else 8.dp, vertical = if (small) 1.dp else 5.dp),
     )
 }
 
@@ -462,6 +494,8 @@ private fun Deck(
     actions: DjActions,
     modifier: Modifier,
     otherPlaying: Boolean = false,
+    keyLock: Boolean = true,
+    otherKey: MusicalKey? = null,
 ) {
     val color = DjColors.deck(deck)
     val name = DjEngine.deckName(deck)
@@ -479,7 +513,7 @@ private fun Deck(
         modifier.fillMaxHeight().background(DjColors.panel, RoundedCornerShape(8.dp)).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TrackLine(deck, info, live, color, precise = fine)
+        TrackLine(deck, info, live, color, precise = fine, keyLock = keyLock, otherKey = otherKey, onKeyLock = { actions.onInput(DjInput.KeyLock(deck)) })
         BvWaveform(
             waveform = info.waveform,
             progress = if (live.durationMs > 0) (live.timeMs / live.durationMs).toFloat().coerceIn(0f, 1f) else 0f,
@@ -507,7 +541,16 @@ private fun Deck(
 }
 
 @Composable
-private fun TrackLine(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, color: Color, precise: Boolean = false) {
+private fun TrackLine(
+    deck: Int,
+    info: DjEngine.DeckInfo,
+    live: DjEngine.Live,
+    color: Color,
+    precise: Boolean = false,
+    keyLock: Boolean = true,
+    otherKey: MusicalKey? = null,
+    onKeyLock: () -> Unit = {},
+) {
     val track = info.track
     Column {
         Text(
@@ -533,6 +576,18 @@ private fun TrackLine(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, c
                 stringResource(if (precise) R.string.dj_tempo_value_fine else R.string.dj_tempo_value, live.pitch * 100),
                 color = if (precise) DjColors.text else DjColors.dim,
                 style = numbers,
+            )
+            Spacer(Modifier.width(8.dp))
+            Key(deck, info.key?.heard(live.pitch, keyLock), otherKey, numbers)
+            Spacer(Modifier.width(4.dp))
+            Chip(
+                stringResource(R.string.dj_key_lock),
+                on = keyLock,
+                description = stringResource(if (keyLock) R.string.dj_key_lock_on else R.string.dj_key_lock_off),
+                onClick = onKeyLock,
+                color = color,
+                small = true,
+                modifier = Modifier.testTag(DjTags.keyLock(deck)),
             )
             if (live.loop != null) {
                 Spacer(Modifier.width(8.dp))

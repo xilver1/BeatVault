@@ -13,6 +13,9 @@ sealed interface DjInput {
     /** The screen's pitch bend buttons: [direction] is −1 or +1, for as long as they are held. */
     data class Bend(val deck: Int, val direction: Int, val down: Boolean) : DjInput
 
+    /** The screen's key lock switch: on or off for the deck. */
+    data class KeyLock(val deck: Int) : DjInput
+
     /** A finger moving the waveform, held with [Touch]: seconds of the track, forward positive. */
     data class Drag(val deck: Int, val seconds: Double) : DjInput
     data class Cue(val deck: Int, val down: Boolean) : DjInput

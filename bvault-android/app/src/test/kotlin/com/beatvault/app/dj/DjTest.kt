@@ -187,6 +187,141 @@ class DjTest {
         assertEquals(0.4f, out[7], 0.01f)
     }
 
+    /** A tone, to hear its pitch in what a deck makes. */
+    private class Tone(val hz: Double, override val rate: Int = 44_100, override val length: Long = 44_100L * 20) : Samples {
+        override fun at(frame: Long, side: Int): Float = if (frame in 0 until length) (0.5 * sin(2 * PI * hz * frame / rate)).toFloat() else 0f
+    }
+
+    /** Frequency and loudness of what [deck] makes over a second, after it settles. */
+    private fun heard(deck: Deck, rate: Int = 48_000): Pair<Double, Double> {
+        deck.run(200) // a second to settle
+        val frames = rate
+        val out = FloatArray(2 * 240)
+        var crossings = 0
+        var last = 0f
+        var energy = 0.0
+        repeat(frames / 240) {
+            deck.render(out, 240)
+            for (i in 0 until 240) {
+                val s = out[2 * i]
+                if (last <= 0f && s > 0f) crossings++
+                last = s
+                energy += s * s
+            }
+        }
+        return crossings.toDouble() to sqrt(energy / frames)
+    }
+
+    @Test
+    fun `key lock keeps the pitch at another tempo, and without it the pitch goes with the tempo`() {
+        for (lock in listOf(true, false)) {
+            val deck = Deck(48_000)
+            deck.keyLock = lock
+            deck.send(Deck.Order.Load(Tone(440.0), 0.0))
+            deck.send(Deck.Order.Play)
+            deck.pitch = 0.08
+            val before = deck.shownPosition
+            val (hz, loudness) = heard(deck)
+            // The track goes 8 % faster either way.
+            val moved = (deck.shownPosition - before) / 44_100
+            assertEquals("lock=$lock", 2 * 1.08, moved, 0.02)
+            if (lock) assertEquals(440.0, hz, 440 * 0.01) else assertEquals(440 * 1.08, hz, 440 * 0.01)
+            // Not quieter nor wobbling: the pieces add up to the tone's own level.
+            assertEquals("lock=$lock", 0.5 / sqrt(2.0), loudness, 0.05)
+        }
+    }
+
+    @Test
+    fun `key lock at the record's own tempo changes nothing that is heard`() {
+        val deck = Deck(48_000)
+        deck.keyLock = true
+        deck.send(Deck.Order.Load(Tone(330.0), 0.0))
+        deck.send(Deck.Order.Play)
+        val (hz, loudness) = heard(deck)
+        assertEquals(330.0, hz, 330 * 0.01)
+        assertEquals(0.5 / sqrt(2.0), loudness, 0.03)
+        // A loop going round and a jump don't trouble it.
+        deck.send(Deck.Order.Loop(44_100.0 * 3, 44_100.0 * 3.5))
+        deck.send(Deck.Order.Jump(44_100.0 * 3.2, play = true))
+        val (looped, _) = heard(deck)
+        assertEquals(330.0, looped, 330 * 0.03)
+    }
+
+    @Test
+    fun `keys by name and on the Camelot wheel, and which mix`() {
+        val am = MusicalKey(9, minor = true)
+        val c = MusicalKey(0, minor = false)
+        assertEquals("Am", am.name)
+        assertEquals("8A", am.camelot)
+        assertEquals("8B", c.camelot)
+        assertEquals("1A", MusicalKey(8, true).camelot) // G#m
+        assertEquals("12B", MusicalKey(4, false).camelot) // E
+        // As taggers write them: rekordbox, Camelot, Open Key, flats.
+        assertEquals(am, MusicalKey.parse("Am"))
+        assertEquals(am, MusicalKey.parse("8A"))
+        assertEquals(am, MusicalKey.parse("1m"))
+        assertEquals(c, MusicalKey.parse("1d"))
+        assertEquals(MusicalKey(3, true), MusicalKey.parse("Ebm"))
+        assertEquals(MusicalKey(4, false), MusicalKey.parse("Emaj"))
+        assertNull(MusicalKey.parse("13A"))
+        // The same, one round either way, and the relative: the rest clash.
+        assertTrue(am.fits(am))
+        assertTrue(am.fits(MusicalKey(4, true))) // Em, 9A
+        assertTrue(am.fits(MusicalKey(2, true))) // Dm, 7A
+        assertTrue(am.fits(c))
+        assertTrue(MusicalKey(8, true).fits(MusicalKey(1, true))) // 1A and 12A, round the wheel
+        assertFalse(am.fits(MusicalKey(7, false))) // G, 9B
+        assertFalse(am.fits(MusicalKey(10, true)))
+        // Faster without key lock is higher: a semitone at +6 %, nothing with it.
+        assertEquals(MusicalKey(10, true), am.heard(0.06, keyLock = false))
+        assertEquals(MusicalKey(8, true), am.heard(-0.06, keyLock = false))
+        assertEquals(am, am.heard(0.02, keyLock = false))
+        assertEquals(am, am.heard(0.08, keyLock = true))
+    }
+
+    /** Chords, a second each, of tones with some harmonics over a kick: what a song is to the detector. */
+    private fun song(rate: Int, chords: List<List<Int>>): FloatArray {
+        val out = FloatArray(rate * chords.size * 4)
+        for (i in out.indices) {
+            val t = i.toDouble() / rate
+            val chord = chords[(t.toInt()) % chords.size]
+            var s = 0.0
+            for (midi in chord) {
+                val hz = 440 * Math.pow(2.0, (midi - 69) / 12.0)
+                for (h in 1..4) s += sin(2 * PI * hz * h * t) / (h * h)
+            }
+            // A kick on each beat at 120 BPM: low and short, everywhere at once.
+            val beat = t % 0.5
+            s += 2 * sin(2 * PI * 55 * beat) * Math.exp(-beat * 30)
+            out[i] = (s / 8).toFloat()
+        }
+        return out
+    }
+
+    @Test
+    fun `the key detector finds the key of chords in it`() {
+        val rate = KeyDetector.RATE
+        // i, iv, v, i in A minor; I, IV, V, I in D major.
+        val am = song(rate, listOf(listOf(57, 60, 64), listOf(50, 57, 62, 65), listOf(52, 59, 64, 67), listOf(45, 57, 60, 64)))
+        assertEquals(MusicalKey(9, true), KeyDetector.detect(am, rate))
+        val d = song(rate, listOf(listOf(50, 54, 57), listOf(55, 59, 62), listOf(57, 61, 64), listOf(50, 62, 66, 69)))
+        assertEquals(MusicalKey(2, false), KeyDetector.detect(d, rate))
+        assertNull(KeyDetector.detect(FloatArray(100), rate))
+        assertNull(KeyDetector.detect(FloatArray(rate * 5), rate))
+    }
+
+    @Test
+    fun `keys found stay on the phone`() {
+        val file = java.io.File.createTempFile("keys", ".tsv").apply { delete() }
+        KeyCache(file).put("abc", MusicalKey(9, true))
+        KeyCache(file).put("def", MusicalKey(0, false))
+        val again = KeyCache(file)
+        assertEquals(MusicalKey(9, true), again.get("abc"))
+        assertEquals(MusicalKey(0, false), again.get("def"))
+        assertNull(again.get("ghi"))
+        file.delete()
+    }
+
     @Test
     fun `a recording gets the master in stereo, whatever goes to the headphones`() {
         val controls = MixerControls()

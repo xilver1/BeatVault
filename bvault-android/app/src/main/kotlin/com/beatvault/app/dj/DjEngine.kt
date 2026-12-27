@@ -67,6 +67,8 @@ class DjEngine @Inject constructor(
         val failed: Boolean = false,
         val waveform: Waveform? = null,
         val marks: TrackMarks? = null,
+        /** Its key, found on the phone from its sound; null until then. */
+        val key: MusicalKey? = null,
     )
 
     data class State(
@@ -83,6 +85,8 @@ class DjEngine @Inject constructor(
         /** Hot cues and loops wait for the beat; set ones, on it. */
         val quantize: Boolean = true,
         val colorFx: ColorFx = ColorFx.Filter,
+        /** Each deck's key lock: its tempo changes without its pitch. */
+        val keyLock: List<Boolean> = listOf(true, true),
         /** Recording the session since this moment (ms since the epoch); null when not. */
         val recordingSince: Long? = null,
         /** The last session kept, for the message that says where. */
@@ -156,6 +160,7 @@ class DjEngine @Inject constructor(
     /** Where the controller's faders are, and which wait to be picked up. */
     val pickup = Pickup()
     private val cache = File(context.cacheDir, "dj")
+    private val keys = KeyCache(File(context.filesDir, "dj-keys.tsv"))
 
     private val outputs = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = route()
@@ -174,6 +179,7 @@ class DjEngine @Inject constructor(
         midi.start()
         DjService.start(context)
         _state.update { it.copy(running = true) }
+        for (d in 0..1) decks[d].keyLock = _state.value.keyLock[d]
         route()
         scope.launch { follow() }
         // The controller is opened and written to from the main thread.
@@ -211,7 +217,7 @@ class DjEngine @Inject constructor(
         pickup.forget()
         DjService.stop(context)
         val before = _state.value
-        _state.value = State(routing = before.routing, padModes = before.padModes, quantize = before.quantize, colorFx = before.colorFx)
+        _state.value = State(routing = before.routing, padModes = before.padModes, quantize = before.quantize, colorFx = before.colorFx, keyLock = before.keyLock)
         log.add("pinchar", "fin")
         log.end()
     }
@@ -279,8 +285,29 @@ class DjEngine @Inject constructor(
             tracks[deck] = decoded
             decks[deck].send(Deck.Order.Load(decoded, decoded.playerStart.toDouble()))
             setDeck(deck) { it.copy(loading = false) }
+            launch { findKey(deck, track, decoded) }
             if (served.await() == null) drawWave(deck, track, decoded)
         }
+    }
+
+    /** The track's key: from the phone's own list, or from the sound once it is all decoded. */
+    private suspend fun findKey(deck: Int, track: Track, decoded: DecodedTrack) {
+        val known = withContext(Dispatchers.IO) { keys.get(track.hash) }
+        val key = known ?: run {
+            while (!decoded.complete) {
+                if (decoded.failure != null) return
+                delay(WAVE_POLL_MS)
+            }
+            val started = System.currentTimeMillis()
+            val found = withContext(Dispatchers.Default) {
+                val (mono, rate) = KeyDetector.monoOf(decoded, decoded.playerStart.toLong(), decoded.length)
+                KeyDetector.detect(mono, rate)
+            } ?: return
+            withContext(Dispatchers.IO) { keys.put(track.hash, found) }
+            log.add("pinchar", "tonalidad de ${deckName(deck)}: ${found.name} (${found.camelot}) en ${System.currentTimeMillis() - started} ms")
+            found
+        }
+        setDeck(deck) { if (it.track == track) it.copy(key = key) else it }
     }
 
     /** The waveform from the sound itself, as it is decoded: shown every few seconds of it. */
@@ -393,6 +420,11 @@ class DjEngine @Inject constructor(
             is DjInput.Bend -> {
                 adjust(input.deck)
                 decks[input.deck].held = if (input.down) input.direction * Deck.HELD_BEND else 0.0
+            }
+            is DjInput.KeyLock -> {
+                val on = !_state.value.keyLock[input.deck]
+                decks[input.deck].keyLock = on
+                _state.update { s -> s.copy(keyLock = s.keyLock.mapIndexed { i, was -> if (i == input.deck) on else was }) }
             }
             is DjInput.Search -> {
                 val track = tracks[input.deck] ?: return

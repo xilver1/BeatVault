@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.beatvault.app.dj.Deck
+import com.beatvault.app.dj.MusicalKey
+import androidx.compose.ui.test.assertTextEquals
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -244,6 +246,40 @@ class DjScreenTest {
         assertEquals(coarse * 0.1f, fine, coarse * 0.02f)
         compose.onNodeWithText("FINO").assertDoesNotExist()
         compose.onNodeWithTag(DJ_FINE_BUBBLE).assertDoesNotExist()
+    }
+
+    @Test
+    fun theKeyShowsAsItSoundsAndTheKeyLockSwitches() {
+        val inputs = mutableListOf<DjInput>()
+        var lock by mutableStateOf(listOf(true, false))
+        compose.setContent {
+            BvTheme {
+                DjScreen(
+                    state = DjEngine.State(
+                        running = true,
+                        keyLock = lock,
+                        decks = listOf(
+                            DjEngine.DeckInfo(track = track, key = MusicalKey(9, true)), // Am, 8A
+                            DjEngine.DeckInfo(track = track, key = MusicalKey(7, true)), // Gm, 6A
+                        ),
+                    ),
+                    panel = panel.copy(decks = listOf(panel.decks[0], panel.decks[1].copy(pitch = 0.06))),
+                    position = { 0.0 },
+                    tracks = null,
+                    query = "",
+                    actions = DjActions(onInput = { inputs += it }),
+                )
+            }
+        }
+        // B without key lock at +6 %: a semitone up, G#m, 1A: no match for Am.
+        compose.onNodeWithTag(DjTags.key(1)).assertTextEquals("1A G#m")
+        compose.onNodeWithContentDescription("Suena en Am (8A)").assertExists()
+        compose.onNodeWithTag(DjTags.keyLock(1)).performClick()
+        assertEquals(listOf<DjInput>(DjInput.KeyLock(1)), inputs)
+        // With key lock, B is back to Gm, 6A: two steps from 8A, still no match.
+        lock = listOf(true, true)
+        compose.onNodeWithTag(DjTags.key(1)).assertTextEquals("6A Gm")
+        assertEquals(2, compose.onAllNodesWithContentDescription("Key lock puesto: el tempo cambia sin cambiar la tonalidad").fetchSemanticsNodes().size)
     }
 
     @Test

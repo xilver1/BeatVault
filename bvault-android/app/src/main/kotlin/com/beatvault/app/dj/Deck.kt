@@ -68,6 +68,9 @@ class Deck(private val outRate: Int) {
     /** Frames still to catch up, ahead (positive) or behind, to bring the beats in line. */
     @Volatile var phaseToCatch = 0.0
 
+    /** Key lock: faster or slower, at the track's own pitch. Not while scratching or braking. */
+    @Volatile var keyLock = false
+
     /** Steps of the platter in a whole turn, which sets how far a scratch goes. */
     @Volatile var ticksPerRev = TICKS_PER_REV
 
@@ -110,6 +113,8 @@ class Deck(private val outRate: Int) {
     private var speed = 0.0
     private var bend = 0.0
     private var fade = 1f
+    private val lock = KeyLock(outRate)
+    private var locked = false
 
     private var loopStart = Double.NaN
     private var loopEnd = Double.NaN
@@ -162,10 +167,31 @@ class Deck(private val outRate: Int) {
         if (perFrame != 0.0) phaseToCatch = catch - perFrame * frames
         val slipping = !rollStart.isNaN() || braking
         val end = samples.length
+        // Key lock only at a motor's speed: a hand, a brake or a start are a record's.
+        val stretching = keyLock && playing && !touched && !braking && speed > base * MIN_LOCKED_SPEED
+        if (stretching != locked) {
+            // From one to the other there is a jump of a few milliseconds: faded, not heard.
+            if (stretching) lock.reset()
+            fade = 0f
+            locked = stretching
+        }
         for (i in 0 until frames) {
             speed += step
-            val left = sample(samples, position, 0)
-            val right = sample(samples, position, 1)
+            val left: Float
+            val right: Float
+            if (stretching) {
+                if (samples.at(position.toLong(), 0).isNaN()) {
+                    left = Float.NaN
+                    right = Float.NaN
+                } else {
+                    lock.next(samples, position, base)
+                    left = lock.outL
+                    right = lock.outR
+                }
+            } else {
+                left = sample(samples, position, 0)
+                right = sample(samples, position, 1)
+            }
             if (fade < 1f) fade = (fade + FADE_STEP).coerceAtMost(1f)
             out[2 * i] = if (left.isNaN()) 0f else left * fade
             out[2 * i + 1] = if (right.isNaN()) 0f else right * fade
@@ -351,6 +377,9 @@ class Deck(private val outRate: Int) {
          * whole turn: Mixxx says 128, which the speed of the messages seen rules out.
          */
         const val TICKS_PER_REV = 720.0
+
+        /** Below this share of its speed, a deck is starting or stopping: no key lock. */
+        const val MIN_LOCKED_SPEED = 0.5
 
         /** A record at 33⅓ rpm. */
         const val REVS_PER_S = (33.0 + 1.0 / 3.0) / 60.0
