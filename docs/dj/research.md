@@ -440,6 +440,52 @@ investigado; nada probado con Traktor ni con una controladora suya.
 - **Su tarjeta de sonido**: la S4 MK3 y la Z1 MK2 son tarjetas de audio estándar [31][33]. Podrían
   hacer de salida de master y cascos, sin el adaptador de jack.
 
+## 12. edjing Mix, Cross DJ y SideDeck: solo pinchar (2026-12-27)
+
+Sin la gestión de la música ni el streaming. Salvo SideDeck, que es libre, lo que sigue sale sobre todo
+de las páginas de cada marca, es decir, de su publicidad. Ninguna se ha probado en el Pixel.
+
+| | edjing Mix | Cross DJ (Mixvibes) | SideDeck | BeatVault (Pinchar) |
+|---|---|---|---|---|
+| Decks | 2 | 2 | 2 | 2 |
+| Sync | Tempo; de fase no dice [34] | Tempo y fase [35] | Sí; de fase no dice [37] | Tempo y fase, continuo |
+| Key lock | No dice | No dice | Sí, de serie [37] | ❌ |
+| Tonalidad | No dice | Análisis en la 5 [36] | Sí, Camelot [37] | ❌ |
+| Editar rejilla | No dice | Sí (bajar el primer golpe) [35] | Sí, de 1 beat o 5 ms [37] | En el reproductor, no al pinchar |
+| Hot cues | Sí; cuántos no dice | Sí; cuántos no dice | En el motor, aún no en pantalla [37] | 8, cuantizados |
+| Bucles | De 1/64 a 128 beats [34] | Cuantizados [35] | ½ y ×2 [37] | ¼ a 32, y roll |
+| Salto de beats | No dice | No dice | ±4 tocando la onda [37] | ±1, 4, 16, 32 |
+| Efectos | Más de 20; el rack entero, de pago [34] | Más de 30 [35][36] | Solo filtro [37] | 8 en pads y 4 en las ruedas |
+| Sampler | Sí [34] | Sí, y graba los suyos [35] | No | ❌ |
+| Separar voces y batería | Stemz, de pago [34] | En la 5 [36] | No | ❌ |
+| Platos | Scratch [34] | Jog en cada deck [35] | No | Pestaña PLATO |
+| Cascos aparte | No dice | Split mono [35] | Salida USB de 4 canales a un mixer externo [37] | Estéreo / cascos izq. / dcha., y tarjeta USB |
+| Controladoras en Android | La DDJ-200, según Pioneer (2023) [38] | DDJ-SB, WeGO2/3 y U-Mix. La DDJ-200 no consta [39]. Las FLX2 y FLX4 solo en la 5, que en Android es beta [36] | No | DDJ-200 por cable, con luces |
+| Grabar la sesión | En HD, de pago [34] | Sí [35] | No dice | ❌ |
+| Automix | Sí [34] | Sí [35] | No dice | ❌ |
+| Otros | — | Ableton Link [35] | Libre (GPL 3), sin pagos [37] | Ondas al ritmo que suenan, tempo fino |
+| Precio | Gratis; lo bueno, por suscripción | Gratis y Pro aparte | Gratis | — |
+
+### Con rekordbox
+
+- **edjing Mix**: no se ha encontrado nada que lea o escriba formatos de rekordbox.
+- **Cross DJ**: la versión de escritorio se sincronizaba con rekordbox en 2013–2014 (cues, rejillas y
+  listas) [40]. De la app de Android no consta nada.
+- **SideDeck**: abre las carpetas que exporta rekordbox, de USB, SD o el móvil, con sus listas, tempo,
+  tonalidad y rejilla [37]. De los cues no dice nada. **El USB que BeatVault prepara para los CDJ
+  imita ese formato, así que SideDeck podría abrirlo**, salvo la tonalidad, que BeatVault aún no
+  escribe. Sin probar.
+
+### Lo que enseñan
+
+- Todas traen lo que a BeatVault le falta: **key lock, tonalidad, sampler, grabar y automix**. Las de
+  pago, también separar voces y batería.
+- Ninguna junta en Android la DDJ-200 por cable con sus luces, la misma pantalla con o sin mesa y la
+  rejilla de rekordbox. edjing es la única que dice admitir la DDJ-200.
+- SideDeck es la más cercana en espíritu: libre, rejillas de rekordbox y salida a un mixer por USB.
+  Pero para pinchar en directo está verde: sin hot cues en pantalla, sin efectos y sin controladoras.
+
+## Fuentes
 
 1. [Manual de la DDJ-200](https://richersounds.com/content/product_files/DDJ_200_manual_EN.pdf), conexiones en Android
 2. [rekordbox: conectar equipos en Android](https://rekordbox.com/en/support/faq/connecting-to-dj-units-android/)
@@ -474,3 +520,10 @@ investigado; nada probado con Traktor ni con una controladora suya.
 31. [Mixxx: Traktor Kontrol S4 MK3](https://manual.mixxx.org/2.6/gl/hardware/controllers/native_instruments_traktor_kontrol_s4_mk3)
 32. [Mixxx: Traktor Kontrol S2 MK3](https://github.com/mixxxdj/mixxx/wiki/Native-Instruments-Traktor-Kontrol-S2-Mk3)
 33. [Traktor Z1](https://www.native-instruments.com/en/products/traktor/dj-controllers/traktor-z1/), Native Instruments
+34. [edjing: apps con stems, automix y hot cues (2026)](https://edjing.com/guides/best-dj-apps-pro-features), edjing
+35. [Cross DJ](https://crossdj.net/), Mixvibes
+36. [Mixvibes anuncia Cross DJ 5](https://www.digitaldjtips.com/mixvibes-announces-cross-dj-5-with-cross-platform-rebuild-stem-separation/), Digital DJ Tips, 2025
+37. [SideDeck](https://github.com/manueljpy/SideDeck) y su [ficha en F-Droid](https://f-droid.org/en/packages/es.manifold.sidedeck/)
+38. [DDJ-200: apps compatibles](https://www.pioneerdj.com/en/product/features/controller/ddj-200-compatible-streaming/), Pioneer DJ
+39. [Cross DJ para Android y las controladoras de Pioneer](https://www.digitaldjtips.com/cross-dj-android-now-works-pioneer-controllers/), Digital DJ Tips; y [la WeGO3](https://www.digitaldjtips.com/cross-dj-now-supports-ddj-wego3-adds-deck-colours/)
+40. [Cross DJ se sincroniza con rekordbox](https://djtechtools.com/2013/10/07/cross-dj-now-syncs-to-rekordbox/), DJ TechTools, 2013
