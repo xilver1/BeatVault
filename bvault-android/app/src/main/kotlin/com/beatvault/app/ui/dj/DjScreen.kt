@@ -405,6 +405,8 @@ private fun Deck(
     // The screen's Shift stays on until it is used once, as a phone has no second hand free.
     var latched by rememberSaveable { mutableStateOf(false) }
     var platter by rememberSaveable { mutableStateOf(false) }
+    // The tempo fader held still: it moves a tenth as much, and the tempo shows finer.
+    var fine by remember { mutableStateOf(false) }
     val shift = latched || live.shift
     val shifted: (DjInput) -> Unit = {
         actions.onInput(it)
@@ -414,7 +416,7 @@ private fun Deck(
         modifier.fillMaxHeight().background(DjColors.panel, RoundedCornerShape(8.dp)).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TrackLine(deck, info, live, color)
+        TrackLine(deck, info, live, color, precise = fine)
         BvWaveform(
             waveform = info.waveform,
             progress = if (live.durationMs > 0) (live.timeMs / live.durationMs).toFloat().coerceIn(0f, 1f) else 0f,
@@ -426,7 +428,7 @@ private fun Deck(
             height = 20.dp,
         )
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (deck == 0) Tempo(deck, live, shift, ghost, actions, shifted)
+            if (deck == 0) Tempo(deck, live, shift, ghost, actions, shifted, fine, onFine = { fine = it })
             Transport(deck, info, live, shift, onShift = { latched = !latched }, actions, shifted)
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PadModes(deck, mode, platter, onPlatter = { platter = it }, actions)
@@ -436,13 +438,13 @@ private fun Deck(
                     Pads(deck, info, live, mode, shift, actions, onShifted = { latched = false }, Modifier.weight(1f))
                 }
             }
-            if (deck == 1) Tempo(deck, live, shift, ghost, actions, shifted)
+            if (deck == 1) Tempo(deck, live, shift, ghost, actions, shifted, fine, onFine = { fine = it })
         }
     }
 }
 
 @Composable
-private fun TrackLine(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, color: Color) {
+private fun TrackLine(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, color: Color, precise: Boolean = false) {
     val track = info.track
     Column {
         Text(
@@ -458,9 +460,17 @@ private fun TrackLine(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, c
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             val numbers = BvTheme.type.numericSmall.copy(fontSize = 11.sp)
-            Text(live.bpm?.let { stringResource(R.string.dj_bpm, it) } ?: stringResource(R.string.dj_no_bpm), color = color, style = numbers)
+            Text(
+                live.bpm?.let { stringResource(if (precise) R.string.dj_bpm_fine else R.string.dj_bpm, it) } ?: stringResource(R.string.dj_no_bpm),
+                color = color,
+                style = if (precise) numbers.copy(fontWeight = FontWeight.Bold) else numbers,
+            )
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.dj_tempo_value, live.pitch * 100), color = DjColors.dim, style = numbers)
+            Text(
+                stringResource(if (precise) R.string.dj_tempo_value_fine else R.string.dj_tempo_value, live.pitch * 100),
+                color = if (precise) DjColors.text else DjColors.dim,
+                style = numbers,
+            )
             if (live.loop != null) {
                 Spacer(Modifier.width(8.dp))
                 val beats = live.loopBeats
@@ -539,7 +549,16 @@ private fun Transport(
 
 /** Sync, the range, the tempo fader and the two bend buttons: the outer edge of a deck. */
 @Composable
-private fun Tempo(deck: Int, live: DjEngine.Live, shift: Boolean, ghost: Float?, actions: DjActions, shifted: (DjInput) -> Unit) {
+private fun Tempo(
+    deck: Int,
+    live: DjEngine.Live,
+    shift: Boolean,
+    ghost: Float?,
+    actions: DjActions,
+    shifted: (DjInput) -> Unit,
+    fine: Boolean = false,
+    onFine: (Boolean) -> Unit = {},
+) {
     val color = DjColors.deck(deck)
     val rangeLabel = stringResource(R.string.dj_tempo_range_description)
     // Where the ear put this deck off the other's grid, while synced.
@@ -558,9 +577,14 @@ private fun Tempo(deck: Int, live: DjEngine.Live, shift: Boolean, ghost: Float?,
             fontSize = 11.sp,
         )
         Text(
-            if (live.range >= 1.0) stringResource(R.string.dj_tempo_wide) else stringResource(R.string.dj_tempo_range, (live.range * 100).roundToInt()),
-            color = DjColors.dim,
+            when {
+                fine -> stringResource(R.string.dj_tempo_fine)
+                live.range >= 1.0 -> stringResource(R.string.dj_tempo_wide)
+                else -> stringResource(R.string.dj_tempo_range, (live.range * 100).roundToInt())
+            },
+            color = if (fine) color else DjColors.dim,
             fontSize = 10.sp,
+            fontWeight = if (fine) FontWeight.Bold else null,
             modifier = Modifier
                 .clickable(onClickLabel = rangeLabel) { actions.onInput(DjInput.TempoRange(deck)) }
                 .padding(vertical = 1.dp),
@@ -574,6 +598,8 @@ private fun Tempo(deck: Int, live: DjEngine.Live, shift: Boolean, ghost: Float?,
             rest = 0.5f,
             inverted = true,
             ghost = ghost,
+            fine = FINE_TEMPO,
+            onFine = onFine,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for ((direction, text, description) in listOf(

@@ -3,6 +3,8 @@ package com.beatvault.app.ui.dj
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -140,9 +146,19 @@ fun DjFader(
     inverted: Boolean = false,
     /** Where the controller's fader is, while it waits to be picked up. */
     ghost: Float? = null,
+    /**
+     * How much less it moves once a finger has held still on it a moment: the tempo's, for
+     * the last tenths of a BPM. Null for a fader that has no fine travel.
+     */
+    fine: Float? = null,
+    /** The fine travel starts, or ends with the finger lifted. */
+    onFine: (Boolean) -> Unit = {},
 ) {
     val current by rememberUpdatedState(value)
     val set by rememberUpdatedState(onValue)
+    val fineChanged by rememberUpdatedState(onFine)
+    val view = LocalView.current
+    var fineOn by remember { mutableStateOf(false) }
     Canvas(
         modifier
             .semantics {
@@ -154,13 +170,47 @@ fun DjFader(
                 }
             }
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { set(rest) }) }
-            .pointerInput(horizontal, inverted) {
-                detectDragGestures { change, drag ->
-                    change.consume()
-                    val length = (if (horizontal) size.width else size.height).toFloat() - THUMB.toPx()
-                    val moved = if (horizontal) drag.x else -drag.y
+            .pointerInput(horizontal, inverted, fine) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val length = ((if (horizontal) size.width else size.height).toFloat() - THUMB.toPx()).coerceAtLeast(1f)
                     val sign = if (inverted) -1 else 1
-                    set((current + sign * moved / length).coerceIn(0f, 1f))
+                    val slop = viewConfiguration.touchSlop
+                    val start = System.currentTimeMillis()
+                    var dragging = false
+                    var factor = 1f
+                    var wandered = Offset.Zero
+                    try {
+                        while (true) {
+                            // Still and not yet dragging: held long enough, it goes fine.
+                            val waiting = fine != null && factor == 1f && !dragging
+                            val left = FINE_HOLD_MS - (System.currentTimeMillis() - start)
+                            val event = if (waiting) withTimeoutOrNull(left.coerceAtLeast(0L)) { awaitPointerEvent() } else awaitPointerEvent()
+                            if (event == null) {
+                                factor = fine!!
+                                fineOn = true
+                                fineChanged(true)
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                continue
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val delta = change.positionChange()
+                            if (!dragging) {
+                                wandered += delta
+                                // Fine, any movement counts; otherwise past the slop, as a drag.
+                                if (factor != 1f || wandered.getDistance() > slop) dragging = true else continue
+                            }
+                            change.consume()
+                            val moved = if (horizontal) delta.x else -delta.y
+                            set((current + sign * moved * factor / length).coerceIn(0f, 1f))
+                        }
+                    } finally {
+                        if (fineOn) {
+                            fineOn = false
+                            fineChanged(false)
+                        }
+                    }
                 }
             },
     ) {
@@ -188,8 +238,18 @@ fun DjFader(
                 val gy = size.height - thumb / 2 - (size.height - thumb) * ghostShown
                 drawRoundRect(DjColors.ghost, Offset(x - size.width * 0.4f, gy - thumb / 4), Size(size.width * 0.8f, thumb / 2), CornerRadius(3.dp.toPx()), style = outline)
             }
-            drawRoundRect(DjColors.text, Offset(x - size.width * 0.4f, y - thumb / 4), Size(size.width * 0.8f, thumb / 2), CornerRadius(3.dp.toPx()))
-            drawLine(color, Offset(x - size.width * 0.3f, y), Offset(x + size.width * 0.3f, y), 2.dp.toPx())
+            if (fineOn) {
+                // A finer scale around the thumb: it moves a tenth as much now.
+                val step = 6.dp.toPx()
+                for (i in -6..6) {
+                    val ty = y + i * step
+                    if (ty < 0 || ty > size.height) continue
+                    val w = if (i == 0) 0f else if (i % 3 == 0) size.width * 0.5f else size.width * 0.3f
+                    drawLine(color.copy(alpha = 0.7f), Offset(x - w, ty), Offset(x + w, ty), 1.dp.toPx())
+                }
+            }
+            drawRoundRect(if (fineOn) color else DjColors.text, Offset(x - size.width * 0.4f, y - thumb / 4), Size(size.width * 0.8f, thumb / 2), CornerRadius(3.dp.toPx()))
+            drawLine(if (fineOn) DjColors.text else color, Offset(x - size.width * 0.3f, y), Offset(x + size.width * 0.3f, y), 2.dp.toPx())
         }
     }
 }
@@ -255,5 +315,11 @@ fun DjButton(
 fun DjSpacer() = Box(Modifier.size(4.dp))
 
 internal val KNOB_TRAVEL = 120.dp
+
+/** A finger still this long on a fader with fine travel: it goes fine. */
+internal const val FINE_HOLD_MS = 450L
+
+/** The tempo fader's fine travel: a tenth as much. */
+const val FINE_TEMPO = 0.1f
 internal val THUMB = 18.dp
 internal val ColumnGap = Arrangement.spacedBy(4.dp)

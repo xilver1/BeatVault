@@ -8,7 +8,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.moveTo
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.up
 import androidx.compose.ui.geometry.Offset
 import com.beatvault.app.dj.Deck
@@ -192,6 +194,47 @@ class DjScreenTest {
         // Back to the pads.
         compose.onNodeWithContentDescription("Pads del deck A: Cues").performClick()
         compose.onNodeWithTag(DjTags.pad(0, 0)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theTempoFaderHeldStillGoesFine() {
+        val levels = mutableListOf<Float>()
+        val loaded = DjEngine.DeckInfo(track = track)
+        compose.setContent {
+            BvTheme {
+                DjScreen(
+                    state = DjEngine.State(running = true, decks = listOf(loaded, loaded)),
+                    panel = panel,
+                    position = { 0.0 },
+                    tracks = emptyList(),
+                    query = "",
+                    actions = DjActions(onLevel = { control, deck, value -> if (control == DjInput.Control.Tempo && deck == 0) levels += value }),
+                )
+            }
+        }
+        val fader = compose.onAllNodesWithContentDescription("Tempo")[0]
+        // A drag at once: past the slop, then a step of the whole travel. (The screen's state
+        // doesn't move here, so each value is the middle and that step alone.)
+        fader.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -30f))
+            moveBy(Offset(0f, -6f))
+            up()
+        }
+        val coarse = 0.5f - levels.last()
+        levels.clear()
+        // Held still first: it says so, and the same drag moves a tenth as much.
+        fader.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithText("FINO").assertIsDisplayed()
+        fader.performTouchInput {
+            moveBy(Offset(0f, -6f))
+            up()
+        }
+        val fine = 0.5f - levels.last()
+        assertTrue("coarse $coarse", coarse > 0.02f)
+        assertEquals(coarse * 0.1f, fine, coarse * 0.02f)
+        compose.onNodeWithText("FINO").assertDoesNotExist()
     }
 
     /** From the right of [center], a quarter of a circle clockwise, as the screen's y goes down. */

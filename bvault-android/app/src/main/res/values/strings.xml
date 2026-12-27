@@ -781,6 +781,9 @@
     <string name="dj_tempo">Tempo</string>
     <string name="dj_tempo_value">%1$+.1f %%</string>
     <string name="dj_bpm">%1$.1f BPM</string>
+    <string name="dj_bpm_fine">%1$.2f BPM</string>
+    <string name="dj_tempo_value_fine">%1$+.2f %%</string>
+    <string name="dj_tempo_fine">FINO</string>
     <string name="dj_no_bpm">— BPM</string>
     <string name="dj_remaining">-%1$s</string>
     <string name="dj_pad">Hot cue %1$s</string>
