@@ -91,6 +91,9 @@ object DjTags {
     fun modes(deck: Int) = "dj_modes_$deck"
     fun shift(deck: Int) = "dj_shift_$deck"
     fun wave(deck: Int) = "dj_wave_$deck"
+    fun sync(deck: Int) = "dj_sync_$deck"
+    fun platter(deck: Int) = "dj_platter_$deck"
+    fun platterTab(deck: Int) = "dj_platter_tab_$deck"
 }
 
 /** What the screen asks for. */
@@ -200,7 +203,10 @@ fun DjScreen(
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (d in 0..1) {
                     if (d == 1) Mixer(panel, state.colorFx, actions)
-                    Deck(d, state.decks[d], panel.decks[d], state.padModes[d], panel.ghost(DjInput.Control.Tempo, d), actions, Modifier.weight(1f))
+                    Deck(
+                        d, state.decks[d], panel.decks[d], state.padModes[d], panel.ghost(DjInput.Control.Tempo, d), actions, Modifier.weight(1f),
+                        otherPlaying = panel.decks[1 - d].playing,
+                    )
                 }
             }
             if (browsing) {
@@ -392,11 +398,13 @@ private fun Deck(
     ghost: Float?,
     actions: DjActions,
     modifier: Modifier,
+    otherPlaying: Boolean = false,
 ) {
     val color = DjColors.deck(deck)
     val name = DjEngine.deckName(deck)
     // The screen's Shift stays on until it is used once, as a phone has no second hand free.
     var latched by rememberSaveable { mutableStateOf(false) }
+    var platter by rememberSaveable { mutableStateOf(false) }
     val shift = latched || live.shift
     val shifted: (DjInput) -> Unit = {
         actions.onInput(it)
@@ -421,8 +429,12 @@ private fun Deck(
             if (deck == 0) Tempo(deck, live, shift, ghost, actions, shifted)
             Transport(deck, info, live, shift, onShift = { latched = !latched }, actions, shifted)
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                PadModes(deck, mode, actions)
-                Pads(deck, info, live, mode, shift, actions, onShifted = { latched = false }, Modifier.weight(1f))
+                PadModes(deck, mode, platter, onPlatter = { platter = it }, actions)
+                if (platter) {
+                    DjPlatter(deck, live, otherPlaying, actions.onInput, Modifier.weight(1f).fillMaxWidth().testTag(DjTags.platter(deck)))
+                } else {
+                    Pads(deck, info, live, mode, shift, actions, onShifted = { latched = false }, Modifier.weight(1f))
+                }
             }
             if (deck == 1) Tempo(deck, live, shift, ghost, actions, shifted)
         }
@@ -530,6 +542,8 @@ private fun Transport(
 private fun Tempo(deck: Int, live: DjEngine.Live, shift: Boolean, ghost: Float?, actions: DjActions, shifted: (DjInput) -> Unit) {
     val color = DjColors.deck(deck)
     val rangeLabel = stringResource(R.string.dj_tempo_range_description)
+    // Where the ear put this deck off the other's grid, while synced.
+    val offset = live.offsetMs.roundToInt()
     Column(Modifier.width(48.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         DjButton(
             if (shift) stringResource(R.string.dj_range) else stringResource(R.string.dj_sync),
@@ -538,7 +552,9 @@ private fun Tempo(deck: Int, live: DjEngine.Live, shift: Boolean, ghost: Float?,
             onPress = { down ->
                 if (down) if (shift) shifted(DjInput.TempoRange(deck)) else actions.onInput(DjInput.Sync(deck))
             },
-            modifier = Modifier.fillMaxWidth().height(30.dp),
+            modifier = Modifier.fillMaxWidth().height(30.dp).testTag(DjTags.sync(deck)),
+            description = if (offset != 0) stringResource(R.string.dj_sync_offset_description, offset) else stringResource(R.string.dj_sync),
+            sub = if (offset != 0 && !shift) stringResource(R.string.dj_sync_offset, offset) else null,
             fontSize = 11.sp,
         )
         Text(
@@ -578,28 +594,49 @@ private fun Tempo(deck: Int, live: DjEngine.Live, shift: Boolean, ghost: Float?,
     }
 }
 
-/** Which of the four things the pads do: chosen here, and the controller's pads follow. */
+/**
+ * Which of the four things the pads do: chosen here, and the controller's pads follow. The
+ * fifth tab puts a platter where the pads are, for a screen with no controller's to hand; the
+ * controller's pads keep the mode they had.
+ */
 @Composable
-private fun PadModes(deck: Int, mode: PadMode, actions: DjActions) {
+private fun PadModes(deck: Int, mode: PadMode, platter: Boolean, onPlatter: (Boolean) -> Unit, actions: DjActions) {
     Row(Modifier.fillMaxWidth().height(24.dp).testTag(DjTags.modes(deck)), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         for (option in PadMode.entries) {
-            val on = option == mode
-            val tint = modeColor(option, deck)
             val name = stringResource(modeName(option))
-            val description = stringResource(R.string.dj_mode_description, DjEngine.deckName(deck), name)
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(if (on) tint.copy(alpha = 0.25f) else Color.Transparent, RoundedCornerShape(5.dp))
-                    .border(1.dp, if (on) tint else DjColors.line, RoundedCornerShape(5.dp))
-                    .semantics { contentDescription = description }
-                    .clickable { actions.onPadMode(deck, option) },
-                contentAlignment = Alignment.Center,
+            ModeTab(
+                name,
+                stringResource(R.string.dj_mode_description, DjEngine.deckName(deck), name),
+                on = !platter && option == mode,
+                tint = modeColor(option, deck),
             ) {
-                Text(name.uppercase(), color = if (on) tint else DjColors.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, maxLines = 1)
+                actions.onPadMode(deck, option)
+                onPlatter(false)
             }
         }
+        ModeTab(
+            stringResource(R.string.dj_mode_platter),
+            stringResource(R.string.dj_mode_platter_description, DjEngine.deckName(deck)),
+            on = platter,
+            tint = DjColors.deck(deck),
+            modifier = Modifier.testTag(DjTags.platterTab(deck)),
+        ) { onPlatter(true) }
+    }
+}
+
+@Composable
+private fun RowScope.ModeTab(name: String, description: String, on: Boolean, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .background(if (on) tint.copy(alpha = 0.25f) else Color.Transparent, RoundedCornerShape(5.dp))
+            .border(1.dp, if (on) tint else DjColors.line, RoundedCornerShape(5.dp))
+            .semantics { contentDescription = description }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name.uppercase(), color = if (on) tint else DjColors.dim, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

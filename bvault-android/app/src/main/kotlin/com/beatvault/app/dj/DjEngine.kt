@@ -112,6 +112,10 @@ class DjEngine @Inject constructor(
         val held: Int = 0,
         /** The controller's shift is held. */
         val shift: Boolean = false,
+        /** How far off the other's beats sync keeps this deck, set by ear with ‹ › or the platter. */
+        val offsetMs: Double = 0.0,
+        /** How far this deck's beats are ahead of the other's, in ms as heard; null without both grids. */
+        val phaseMs: Double? = null,
     )
 
     private val manager = context.getSystemService(AudioManager::class.java)
@@ -137,6 +141,12 @@ class DjEngine @Inject constructor(
     private val held = IntArray(2)
     private val shifted = BooleanArray(2)
     private val dragged = DoubleArray(2)
+
+    /** Beats sync keeps a deck off the other's grid: what the ear found when a grid is out. */
+    private val offset = DoubleArray(2)
+    /** A synced deck is being moved by hand; what it moved is kept once it settles. */
+    private val adjusting = BooleanArray(2)
+    private val adjustedAt = LongArray(2)
 
     /** Where the controller's faders are, and which wait to be picked up. */
     val pickup = Pickup()
@@ -210,6 +220,9 @@ class DjEngine @Inject constructor(
         loads[deck]?.cancel()
         synced[deck] = false
         loopBeats[deck] = Double.NaN
+        // What the ear set was between these two tracks.
+        offset.fill(0.0)
+        adjusting.fill(false)
         setDeck(deck) { DeckInfo(track = track, loading = true) }
         log.add("pinchar", "carga en ${deckName(deck)}: ${track.title ?: track.hash}")
         loads[deck] = scope.launch {
@@ -297,6 +310,8 @@ class DjEngine @Inject constructor(
             synced = synced[deck],
             decoded = track?.progress(info.track?.durationSecs) ?: 0f,
             headphones = controls.cue[deck],
+            offsetMs = if (synced[deck]) offset[deck] * (grid?.beatMs ?: 0.0) else 0.0,
+            phaseMs = phaseErrorOf(deck)?.let { -it * grid!!.beatMs / (1 + d.pitch) },
             loop = if (loopStart.isNaN()) null else timeOf(deck, loopStart)..timeOf(deck, d.shownLoopEnd),
             loopBeats = loopBeats[deck].takeUnless { it.isNaN() || loopStart.isNaN() || d.shownRolling },
             rolling = d.shownRolling,
@@ -344,8 +359,14 @@ class DjEngine @Inject constructor(
                 dragged[input.deck] = ticks - whole
                 if (whole != 0) decks[input.deck].scratch(whole)
             }
-            is DjInput.Nudge -> decks[input.deck].nudge(input.ticks)
-            is DjInput.Bend -> decks[input.deck].held = if (input.down) input.direction * Deck.HELD_BEND else 0.0
+            is DjInput.Nudge -> {
+                adjust(input.deck)
+                decks[input.deck].nudge(input.ticks)
+            }
+            is DjInput.Bend -> {
+                adjust(input.deck)
+                decks[input.deck].held = if (input.down) input.direction * Deck.HELD_BEND else 0.0
+            }
             is DjInput.Search -> {
                 val track = tracks[input.deck] ?: return
                 val to = decks[input.deck].shownPosition + input.ticks * track.rate * SEARCH_S_PER_TICK
@@ -569,6 +590,8 @@ class DjEngine @Inject constructor(
             return
         }
         synced[deck] = true
+        offset[deck] = 0.0
+        adjusting[deck] = false
         // The other leads.
         if (synced[1 - deck]) {
             synced[1 - deck] = false
@@ -608,11 +631,38 @@ class DjEngine @Inject constructor(
         }
         decks[deck].pitch = pitch
         val me = decks[deck]
-        if (!me.shownPlaying || !decks[other].shownPlaying || me.touched || me.phaseToCatch != 0.0) return
+        val playing = me.shownPlaying && decks[other].shownPlaying
+        if (adjusting[deck]) {
+            // Moved by hand: sync lets it be, and keeps where it was left as the beats' place.
+            if (me.held != 0.0 || System.currentTimeMillis() - adjustedAt[deck] < SETTLE_MS) return
+            adjusting[deck] = false
+            if (!playing) return
+            val error = phaseError(mine.beatAt(timeOf(deck, me.shownPosition)) - offset[deck], theirs.beatAt(timeOf(other, decks[other].shownPosition)))
+            offset[deck] = keptOffset(offset[deck], error)
+            return
+        }
+        if (!playing || me.touched || me.phaseToCatch != 0.0) return
         if (me.shownRolling || me.shownBraking) return
-        val error = phaseError(mine.beatAt(timeOf(deck, me.shownPosition)), theirs.beatAt(timeOf(other, decks[other].shownPosition)))
+        val error = phaseError(mine.beatAt(timeOf(deck, me.shownPosition)) - offset[deck], theirs.beatAt(timeOf(other, decks[other].shownPosition)))
         val frames = error * mine.beatMs * track.rate / 1000
         if (abs(frames) > track.rate * PHASE_SLACK_S) me.phaseToCatch = frames
+    }
+
+    /** Beats this deck must move to fall on the other's, −0.5..0.5; null without both grids. */
+    private fun phaseErrorOf(deck: Int): Double? {
+        val other = 1 - deck
+        val mine = gridOf(deck) ?: return null
+        val theirs = gridOf(other) ?: return null
+        if (tracks[deck] == null || tracks[other] == null) return null
+        return phaseError(mine.beatAt(timeOf(deck, decks[deck].shownPosition)), theirs.beatAt(timeOf(other, decks[other].shownPosition)))
+    }
+
+    /** ‹ ›, or the platter's edge: on a synced deck, the ear corrects where its beats go. */
+    private fun adjust(deck: Int) {
+        if (!synced[deck]) return
+        adjusting[deck] = true
+        adjustedAt[deck] = System.currentTimeMillis()
+        decks[deck].phaseToCatch = 0.0
     }
 
     // ---- the controller
@@ -723,6 +773,15 @@ class DjEngine @Inject constructor(
             return (ratio - 1).takeIf { abs(it) <= range + 1e-9 }
         }
 
+        /**
+         * The offset sync keeps once a hand has moved a deck that was [error] beats from
+         * where [old] put it: there it stays, the nearest way, −0.5..0.5.
+         */
+        fun keptOffset(old: Double, error: Double): Double {
+            val kept = old - error
+            return kept - kept.roundToLong()
+        }
+
         /** Beats [mine] must move to fall on [theirs]: the nearest way, −0.5..0.5. */
         fun phaseError(mine: Double, theirs: Double): Double {
             val diff = (theirs - floor(theirs)) - (mine - floor(mine))
@@ -751,6 +810,8 @@ class DjEngine @Inject constructor(
         const val SEARCH_S_PER_TICK = 0.05
         const val FOLLOW_EVERY_MS = 50L
         const val PHASE_SLACK_S = 0.004
+        /** A hand off a synced deck this long: where it left it is kept. */
+        const val SETTLE_MS = 400L
         const val LIGHTS_EVERY_MS = 40L
         const val BLINK_MS = 500L
         const val SHOW_WAVE_EVERY = 150 * 20

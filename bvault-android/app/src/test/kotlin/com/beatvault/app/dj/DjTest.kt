@@ -208,6 +208,17 @@ class DjTest {
     }
 
     @Test
+    fun `under sync, where the hand left a deck is kept`() {
+        // Moved by hand to a tenth of a beat after the grid's place: sync keeps it there.
+        val kept = DjEngine.keptOffset(0.0, -0.1)
+        assertEquals(0.1, kept, 1e-9)
+        assertEquals(0.0, DjEngine.phaseError(5.1 - kept, 2.0), 1e-9)
+        // Corrected again, from there; and the nearest way round.
+        assertEquals(0.05, DjEngine.keptOffset(kept, 0.05), 1e-9)
+        assertEquals(-0.4, DjEngine.keptOffset(0.45, -0.15), 1e-9)
+    }
+
+    @Test
     fun `tempo fader`() {
         assertEquals(-1.0, DjEngine.tempoOf(0f), 1e-9)
         assertEquals(0.0, DjEngine.tempoOf(0.5f), 1e-9)

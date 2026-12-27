@@ -8,7 +8,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.up
+import androidx.compose.ui.geometry.Offset
+import com.beatvault.app.dj.Deck
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.beatvault.app.dj.ColorFx
 import com.beatvault.app.dj.DjEngine
@@ -144,5 +151,56 @@ class DjScreenTest {
         assertEquals(listOf(ColorFx.Space), colors)
         compose.onNodeWithTag(DjTags.QUANTIZE).performClick()
         assertEquals(listOf(false), quantize)
+    }
+
+    @Test
+    fun thePlatterTabPutsAPlatterWhereThePadsAre() {
+        val inputs = mutableListOf<DjInput>()
+        val loaded = DjEngine.DeckInfo(track = track)
+        val playing = live.copy(playing = true, phaseMs = 23.0)
+        compose.setContent {
+            BvTheme {
+                DjScreen(
+                    state = DjEngine.State(running = true, decks = listOf(loaded, loaded)),
+                    panel = panel.copy(decks = listOf(playing, playing.copy(synced = true, offsetMs = 12.0))),
+                    position = { 0.0 },
+                    tracks = emptyList(),
+                    query = "",
+                    actions = DjActions(onInput = { inputs += it }),
+                )
+            }
+        }
+        // What the ear set under sync shows under its button.
+        compose.onNodeWithContentDescription("Sync, con este deck +12 ms sobre los golpes del otro").assertIsDisplayed()
+        compose.onNodeWithTag(DjTags.platterTab(0)).performClick()
+        compose.onNodeWithTag(DjTags.pad(0, 0)).assertDoesNotExist()
+        compose.onNodeWithTag(DjTags.pad(1, 0)).assertIsDisplayed()
+        // Both play, A's beats ahead of B's: the middle says which way to go.
+        compose.onNodeWithText("+23 ms · frena").assertIsDisplayed()
+        // A quarter turn clockwise on the ring: a nudge forward, as the controller's ring.
+        compose.onNodeWithTag(DjTags.platter(0)).performTouchInput { quarterTurn(center, minOf(width, height) / 2f * 0.85f) }
+        val nudged = inputs.filterIsInstance<DjInput.Nudge>().sumOf { it.ticks }
+        assertTrue("nudged $nudged", abs(nudged - Deck.TICKS_PER_REV / 4) < Deck.TICKS_PER_REV / 4 * 0.1)
+        assertTrue(inputs.none { it is DjInput.Touch })
+        inputs.clear()
+        // On the top: the record held, and a quarter of a turn of it.
+        compose.onNodeWithTag(DjTags.platter(0)).performTouchInput { quarterTurn(center, minOf(width, height) / 2f * 0.4f) }
+        assertEquals(DjInput.Touch(0, true), inputs.first())
+        assertEquals(DjInput.Touch(0, false), inputs.last())
+        val seconds = inputs.filterIsInstance<DjInput.Drag>().sumOf { it.seconds }
+        assertEquals(0.25 / Deck.REVS_PER_S, seconds, 0.02)
+        // Back to the pads.
+        compose.onNodeWithContentDescription("Pads del deck A: Cues").performClick()
+        compose.onNodeWithTag(DjTags.pad(0, 0)).assertIsDisplayed()
+    }
+
+    /** From the right of [center], a quarter of a circle clockwise, as the screen's y goes down. */
+    private fun androidx.compose.ui.test.TouchInjectionScope.quarterTurn(center: Offset, radius: Float) {
+        down(center + Offset(radius, 0f))
+        for (i in 1..12) {
+            val a = i * PI / 2 / 12
+            moveTo(center + Offset((radius * cos(a)).toFloat(), (radius * sin(a)).toFloat()))
+        }
+        up()
     }
 }

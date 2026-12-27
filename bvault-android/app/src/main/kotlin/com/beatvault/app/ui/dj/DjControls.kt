@@ -244,8 +244,9 @@ fun DjButton(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text, color = textColor, fontSize = fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            if (sub != null) Text(sub, color = textColor.copy(alpha = 0.75f), fontSize = 9.sp, maxLines = 1)
+            // Tight lines: a second one still fits in a short button, as Sync's.
+            Text(text, color = textColor, fontSize = fontSize, lineHeight = fontSize * 1.15f, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (sub != null) Text(sub, color = textColor.copy(alpha = 0.75f), fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
         }
     }
 }

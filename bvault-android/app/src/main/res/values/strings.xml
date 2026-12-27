@@ -775,6 +775,8 @@
     <string name="dj_pause">Pausa</string>
     <string name="dj_cue">Cue</string>
     <string name="dj_sync">Sync</string>
+<string name="dj_sync_offset">%1$+d ms</string>
+<string name="dj_sync_offset_description">Sync, con este deck %1$+d ms sobre los golpes del otro</string>
     <string name="dj_headphones_master">Cascos: master</string>
     <string name="dj_tempo">Tempo</string>
     <string name="dj_tempo_value">%1$+.1f %%</string>
@@ -815,6 +817,15 @@
     <string name="dj_mode_jump">Salto</string>
     <string name="dj_mode_fx">FX</string>
     <string name="dj_mode_description">Pads del deck %1$s: %2$s</string>
+<string name="dj_mode_platter">Plato</string>
+<string name="dj_mode_platter_description">Deck %1$s: el plato en lugar de los pads</string>
+<string name="dj_platter_description">Plato del deck %1$s: el centro hace scratch, el borde lo empuja más rápido o más lento</string>
+<string name="dj_platter_top">Centro: scratch</string>
+<string name="dj_platter_ring">Borde: empujar</string>
+<string name="dj_platter_bpm">%1$.1f</string>
+<string name="dj_phase_ok">En fase</string>
+<string name="dj_phase_ahead">+%1$d ms · frena</string>
+<string name="dj_phase_behind">−%1$d ms · acelera</string>
     <string name="dj_pad_delete">Borrar el hot cue %1$s</string>
     <string name="dj_delete">borrar</string>
     <string name="dj_loop_pad">Bucle de %1$s beats</string>
