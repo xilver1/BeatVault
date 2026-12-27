@@ -194,8 +194,10 @@ fun DjScreen(
     ) {
         TopBar(state, panel, browsing, onBrowse = { browsing = !browsing }, actions)
         Message(state.message, actions.onMessageShown)
+        // One zoom for both: so the beats of one are over the other's.
+        var zoom by rememberSaveable { mutableFloatStateOf(DJ_ZOOM) }
         for (d in 0..1) {
-            Wave(d, state.decks[d], panel.decks[d], { position(d) }, actions)
+            Wave(d, state.decks[d], panel.decks[d], { position(d) }, actions, zoom, onZoom = { zoom = it })
             Spacer(Modifier.height(2.dp))
         }
         Spacer(Modifier.height(2.dp))
@@ -339,8 +341,15 @@ private fun Message(message: DjEngine.Message?, onShown: () -> Unit) {
 
 /** A deck's waveform, scrolling: a finger on it is a hand on the record. */
 @Composable
-private fun Wave(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, position: () -> Double, actions: DjActions) {
-    var zoom by rememberSaveable { mutableFloatStateOf(DJ_ZOOM) }
+private fun Wave(
+    deck: Int,
+    info: DjEngine.DeckInfo,
+    live: DjEngine.Live,
+    position: () -> Double,
+    actions: DjActions,
+    zoom: Float,
+    onZoom: (Float) -> Unit,
+) {
     val name = DjEngine.deckName(deck)
     val input by rememberUpdatedState(actions.onInput)
     val jog = remember(deck) {
@@ -368,7 +377,7 @@ private fun Wave(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, positi
                     playing = true,
                     restingAt = live.timeMs,
                     zoom = zoom,
-                    onZoom = { zoom = it },
+                    onZoom = onZoom,
                     label = stringResource(R.string.dj_wave, name),
                     value = clock(live.timeMs),
                     onScrub = {},
@@ -378,6 +387,8 @@ private fun Wave(deck: Int, info: DjEngine.DeckInfo, live: DjEngine.Live, positi
                     jog = jog,
                     loop = live.loop,
                     loopColor = DjColors.loop,
+                    // As heard: at the same tempo, both decks' beats are the same gap apart.
+                    speed = 1 + live.pitch,
                 )
             }
         }
@@ -600,6 +611,9 @@ private fun Tempo(
             ghost = ghost,
             fine = FINE_TEMPO,
             onFine = onFine,
+            // Beside the fader, towards the middle of the screen.
+            fineBubble = { DjFineTempo(live.pitch, live.bpm, color) },
+            bubbleAfter = deck == 0,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for ((direction, text, description) in listOf(

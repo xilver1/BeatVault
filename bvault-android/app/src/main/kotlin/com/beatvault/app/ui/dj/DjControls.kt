@@ -10,6 +10,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +33,18 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -153,14 +168,38 @@ fun DjFader(
     fine: Float? = null,
     /** The fine travel starts, or ends with the finger lifted. */
     onFine: (Boolean) -> Unit = {},
+    /** Shown beside the thumb while it is fine, as a magnifying glass, where the finger doesn't cover it. */
+    fineBubble: (@Composable () -> Unit)? = null,
+    /** The bubble goes after the fader, to its right; or before it, to its left. */
+    bubbleAfter: Boolean = true,
 ) {
     val current by rememberUpdatedState(value)
     val set by rememberUpdatedState(onValue)
     val fineChanged by rememberUpdatedState(onFine)
     val view = LocalView.current
     var fineOn by remember { mutableStateOf(false) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    Box(modifier.onSizeChanged { box = it }) {
+    if (fineOn && fineBubble != null && !horizontal) {
+        with(density) {
+            val thumb = THUMB.toPx()
+            val shown = if (inverted) 1 - value else value
+            val y = box.height - thumb / 2 - (box.height - thumb) * shown
+            val gap = 6.dp.toPx()
+            val x = if (bubbleAfter) box.width + gap else -(BUBBLE_WIDTH.toPx() + gap)
+            Popup(
+                alignment = Alignment.TopStart,
+                offset = IntOffset(x.roundToInt(), (y - BUBBLE_HEIGHT.toPx() / 2).roundToInt()),
+                properties = PopupProperties(focusable = false, clippingEnabled = false),
+            ) {
+                Box(Modifier.size(BUBBLE_WIDTH, BUBBLE_HEIGHT).testTag(DJ_FINE_BUBBLE)) { fineBubble() }
+            }
+        }
+    }
     Canvas(
-        modifier
+        Modifier
+            .fillMaxSize()
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
@@ -238,19 +277,51 @@ fun DjFader(
                 val gy = size.height - thumb / 2 - (size.height - thumb) * ghostShown
                 drawRoundRect(DjColors.ghost, Offset(x - size.width * 0.4f, gy - thumb / 4), Size(size.width * 0.8f, thumb / 2), CornerRadius(3.dp.toPx()), style = outline)
             }
-            if (fineOn) {
-                // A finer scale around the thumb: it moves a tenth as much now.
-                val step = 6.dp.toPx()
-                for (i in -6..6) {
-                    val ty = y + i * step
-                    if (ty < 0 || ty > size.height) continue
-                    val w = if (i == 0) 0f else if (i % 3 == 0) size.width * 0.5f else size.width * 0.3f
-                    drawLine(color.copy(alpha = 0.7f), Offset(x - w, ty), Offset(x + w, ty), 1.dp.toPx())
-                }
-            }
             drawRoundRect(if (fineOn) color else DjColors.text, Offset(x - size.width * 0.4f, y - thumb / 4), Size(size.width * 0.8f, thumb / 2), CornerRadius(3.dp.toPx()))
             drawLine(if (fineOn) DjColors.text else color, Offset(x - size.width * 0.3f, y), Offset(x + size.width * 0.3f, y), 2.dp.toPx())
         }
+    }
+    }
+}
+
+/**
+ * The tempo, magnified: a fine scale of the pitch going by under a fixed needle, a mark each
+ * twentieth of a percent, as the bubble of a held tempo fader. Higher is slower, as the fader.
+ */
+@Composable
+fun DjFineTempo(pitch: Double, bpm: Double?, color: Color) {
+    val measurer = rememberTextMeasurer()
+    val labelStyle = TextStyle(color = DjColors.dim, fontSize = 8.sp)
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.fillMaxSize().background(DjColors.raised, shape).border(1.5.dp, color, shape).padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(String.format(java.util.Locale.ROOT, "%+.2f %%", pitch * 100), color = color, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Canvas(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+            val step = FINE_MARK_GAP.toPx()
+            val cy = size.height / 2
+            val cx = size.width / 2
+            val percent = pitch * 100
+            val first = kotlin.math.floor((percent - cy / step * FINE_MARK) / FINE_MARK).toLong()
+            val last = kotlin.math.ceil((percent + cy / step * FINE_MARK) / FINE_MARK).toLong()
+            for (k in first..last) {
+                val y = (cy + (k * FINE_MARK - percent) / FINE_MARK * step).toFloat()
+                val half = when {
+                    k % 10 == 0L -> size.width * 0.3f
+                    k % 5 == 0L -> size.width * 0.2f
+                    else -> size.width * 0.1f
+                }
+                drawLine(DjColors.text.copy(alpha = if (k % 5 == 0L) 0.9f else 0.5f), Offset(cx + size.width * 0.1f - half, y), Offset(cx + size.width * 0.1f + half, y), 1.dp.toPx())
+                if (k % 10 == 0L) {
+                    val text = measurer.measure(String.format(java.util.Locale.ROOT, "%.1f", k * FINE_MARK), labelStyle)
+                    drawText(text, topLeft = Offset(2.dp.toPx(), y - text.size.height / 2))
+                }
+            }
+            // The needle: where the tempo is.
+            drawLine(color, Offset(size.width * 0.2f, cy), Offset(size.width - 2.dp.toPx(), cy), 2.5.dp.toPx(), StrokeCap.Round)
+        }
+        Text(bpm?.let { String.format(java.util.Locale.ROOT, "%.2f", it) } ?: "—", color = DjColors.text, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1)
     }
 }
 
@@ -317,7 +388,15 @@ fun DjSpacer() = Box(Modifier.size(4.dp))
 internal val KNOB_TRAVEL = 120.dp
 
 /** A finger still this long on a fader with fine travel: it goes fine. */
-internal const val FINE_HOLD_MS = 450L
+internal const val FINE_HOLD_MS = 700L
+
+internal val BUBBLE_WIDTH = 78.dp
+internal val BUBBLE_HEIGHT = 150.dp
+const val DJ_FINE_BUBBLE = "dj_fine_bubble"
+
+/** The fine scale's marks: a twentieth of a percent, so far apart. */
+private const val FINE_MARK = 0.05
+private val FINE_MARK_GAP = 7.dp
 
 /** The tempo fader's fine travel: a tenth as much. */
 const val FINE_TEMPO = 0.1f

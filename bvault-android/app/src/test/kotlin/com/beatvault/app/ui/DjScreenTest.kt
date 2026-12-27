@@ -24,6 +24,7 @@ import com.beatvault.app.dj.DjEngine
 import com.beatvault.app.dj.DjInput
 import com.beatvault.app.dj.PadMode
 import com.beatvault.app.dj.Routing
+import com.beatvault.app.ui.dj.DJ_FINE_BUBBLE
 import com.beatvault.app.ui.dj.DjActions
 import com.beatvault.app.ui.dj.DjPanel
 import com.beatvault.app.ui.dj.DjScreen
@@ -225,8 +226,12 @@ class DjScreenTest {
         levels.clear()
         // Held still first: it says so, and the same drag moves a tenth as much.
         fader.performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(600)
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNodeWithText("FINO").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(400)
         compose.onNodeWithText("FINO").assertIsDisplayed()
+        // And a magnifying bubble beside it.
+        compose.onNodeWithTag(DJ_FINE_BUBBLE).assertExists()
         fader.performTouchInput {
             moveBy(Offset(0f, -6f))
             up()
@@ -235,6 +240,7 @@ class DjScreenTest {
         assertTrue("coarse $coarse", coarse > 0.02f)
         assertEquals(coarse * 0.1f, fine, coarse * 0.02f)
         compose.onNodeWithText("FINO").assertDoesNotExist()
+        compose.onNodeWithTag(DJ_FINE_BUBBLE).assertDoesNotExist()
     }
 
     /** From the right of [center], a quarter of a circle clockwise, as the screen's y goes down. */

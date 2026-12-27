@@ -93,6 +93,11 @@ fun BvScrollingWaveform(
     /** A loop playing, in the marks' milliseconds: shown as a band. */
     loop: ClosedFloatingPointRange<Double>? = null,
     loopColor: Color = Color(0xFFFFB74D),
+    /**
+     * How fast the track plays, 1.05 for 5 % faster: it is drawn as heard, so that two decks
+     * at the same tempo show their beats at the same gaps, all across, not only at the needle.
+     */
+    speed: Double = 1.0,
 ) {
     val palette = rememberWavePalette()
     val colors = BvTheme.colors
@@ -110,6 +115,7 @@ fun BvScrollingWaveform(
     val currentZoom by rememberUpdatedState(zoom)
     val end by rememberUpdatedState(durationMs)
     val hand by rememberUpdatedState(jog)
+    val playSpeed by rememberUpdatedState(speed.coerceAtLeast(MIN_SPEED))
     Canvas(
         modifier
             .fillMaxWidth()
@@ -147,9 +153,9 @@ fun BvScrollingWaveform(
                         val jogging = hand
                         if (jogging != null) {
                             // Two fingers zoom; they don't scratch.
-                            if (fingers == 1 && pan.x != 0f) jogging.move(-pan.x / (currentZoom * density) * 1000.0)
+                            if (fingers == 1 && pan.x != 0f) jogging.move(-pan.x / (currentZoom * density) * 1000.0 * playSpeed)
                         } else if (pan.x != 0f) {
-                            target = (target - pan.x / (currentZoom * density) * 1000).coerceIn(0.0, end)
+                            target = (target - pan.x / (currentZoom * density) * 1000 * playSpeed).coerceIn(0.0, end)
                             held = target
                             scrub(target)
                         }
@@ -166,7 +172,7 @@ fun BvScrollingWaveform(
                 }
             },
     ) {
-        val view = WaveView(held ?: now, zoom * density / 1000.0, size.width, durationMs)
+        val view = WaveView(held ?: now, zoom * density / 1000.0 / speed.coerceAtLeast(MIN_SPEED), size.width, durationMs)
         if (waveform != null) drawWave(waveform, view, palette)
         if (loop != null) {
             val from = view.x(loop.start).coerceIn(-1f, size.width + 1)
@@ -185,6 +191,9 @@ fun BvScrollingWaveform(
         drawRect(colors.downbeat, Offset(size.width / 2 - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
     }
 }
+
+/** Slower than this, a track is not drawn any wider: a wide tempo fader goes down to a standstill. */
+private const val MIN_SPEED = 0.1
 
 /** A hand on the waveform as on a record: [touch] when it holds and lets go, [move] in between. */
 interface WaveJog {
