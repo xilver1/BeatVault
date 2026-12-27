@@ -68,6 +68,7 @@ import com.beatvault.app.dj.DjInput
 import com.beatvault.app.dj.PadFx
 import com.beatvault.app.dj.PadMode
 import com.beatvault.app.dj.Routing
+import com.beatvault.app.dj.SessionRecorder
 import com.beatvault.app.ui.components.BvScrollingWaveform
 import com.beatvault.app.ui.components.BvWaveform
 import com.beatvault.app.ui.components.WaveJog
@@ -87,6 +88,7 @@ object DjTags {
     const val SOURCES = "dj_sources"
     const val QUANTIZE = "dj_quantize"
     const val COLOR_FX = "dj_color_fx"
+    const val RECORD = "dj_record"
     fun pad(deck: Int, pad: Int) = "dj_pad_${deck}_$pad"
     fun modes(deck: Int) = "dj_modes_$deck"
     fun shift(deck: Int) = "dj_shift_$deck"
@@ -111,6 +113,8 @@ data class DjActions(
     val onPadMode: (Int, PadMode) -> Unit = { _, _ -> },
     val onQuantize: (Boolean) -> Unit = {},
     val onColorFx: (ColorFx) -> Unit = {},
+    /** Starts or stops recording the session. */
+    val onRecord: () -> Unit = {},
 )
 
 @Composable
@@ -147,6 +151,7 @@ fun DjRoute(onExit: () -> Unit, viewModel: DjViewModel = hiltViewModel()) {
             onPadMode = viewModel::onPadMode,
             onQuantize = viewModel::onQuantize,
             onColorFx = viewModel::onColorFx,
+            onRecord = viewModel::onRecord,
         ),
     )
 }
@@ -193,7 +198,7 @@ fun DjScreen(
             .testTag(DjTags.SCREEN),
     ) {
         TopBar(state, panel, browsing, onBrowse = { browsing = !browsing }, actions)
-        Message(state.message, actions.onMessageShown)
+        Message(state.message, state.saved?.name, actions.onMessageShown)
         // One zoom for both: so the beats of one are over the other's.
         var zoom by rememberSaveable { mutableFloatStateOf(DJ_ZOOM) }
         for (d in 0..1) {
@@ -241,6 +246,8 @@ private fun TopBar(state: DjEngine.State, panel: DjPanel, browsing: Boolean, onB
             Text(stringResource(R.string.dj_headphones_master), color = DjColors.cue, fontSize = 11.sp)
             Spacer(Modifier.width(8.dp))
         }
+        Record(state.recordingSince, actions.onRecord)
+        Spacer(Modifier.width(8.dp))
         Chip(
             text = stringResource(R.string.dj_quantize),
             on = state.quantize,
@@ -270,6 +277,40 @@ private fun Status(text: String, ok: Boolean, description: String? = null) {
         Box(Modifier.size(8.dp).background(if (ok) DjColors.play else DjColors.line, CircleShape))
         Spacer(Modifier.width(4.dp))
         Text(text.removePrefix("«").substringBefore("»"), color = if (ok) DjColors.text else DjColors.dim, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+/** The session's recording: a red light and the time while it records. */
+@Composable
+private fun Record(since: Long?, onRecord: () -> Unit) {
+    val now by produceState(System.currentTimeMillis(), since) {
+        while (since != null) {
+            value = System.currentTimeMillis()
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    val recording = since != null
+    val description = stringResource(if (recording) R.string.dj_record_stop else R.string.dj_record_start)
+    Row(
+        Modifier
+            .background(if (recording) DjColors.rec.copy(alpha = 0.25f) else Color.Transparent, RoundedCornerShape(6.dp))
+            .border(1.dp, if (recording) DjColors.rec else DjColors.line, RoundedCornerShape(6.dp))
+            .semantics { contentDescription = description }
+            .clickable(onClick = onRecord)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .testTag(DjTags.RECORD),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Blinks while it records, as a recorder's light.
+        val lit = !recording || (now / 500) % 2 == 0L
+        Box(Modifier.size(8.dp).background(if (lit) DjColors.rec else Color.Transparent, CircleShape))
+        Spacer(Modifier.width(5.dp))
+        Text(
+            if (recording) clock((now - since!!).toDouble().coerceAtLeast(0.0)) else stringResource(R.string.dj_record),
+            color = if (recording) DjColors.text else DjColors.dim,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
@@ -318,13 +359,24 @@ private fun RoutingChoice(routing: Routing, onRouting: (Routing) -> Unit) {
 }
 
 @Composable
-private fun Message(message: DjEngine.Message?, onShown: () -> Unit) {
+private fun Message(message: DjEngine.Message?, saved: String?, onShown: () -> Unit) {
     if (message == null) return
     LaunchedEffect(message) {
-        kotlinx.coroutines.delay(3_000)
+        kotlinx.coroutines.delay(if (message == DjEngine.Message.RecordingSaved) 6_000 else 3_000)
         onShown()
     }
+    if (message == DjEngine.Message.RecordingSaved) {
+        Text(
+            stringResource(R.string.dj_message_recording_saved, SessionRecorder.FOLDER, saved.orEmpty()),
+            color = DjColors.background,
+            fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth().background(DjColors.play, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        return
+    }
     val text = when (message) {
+        DjEngine.Message.RecordingSaved -> R.string.dj_message_recording_failed
+        DjEngine.Message.RecordingFailed -> R.string.dj_message_recording_failed
         DjEngine.Message.DeckPlaying -> R.string.dj_message_deck_playing
         DjEngine.Message.LoadFailed -> R.string.dj_message_load_failed
         DjEngine.Message.SyncNoGrid -> R.string.dj_message_sync_no_grid

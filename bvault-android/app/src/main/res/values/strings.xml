@@ -805,6 +805,11 @@
     <string name="dj_empty_playlist">Esta playlist está vacía</string>
     <string name="dj_screen_only">Solo pantalla</string>
     <string name="dj_quantize">Q</string>
+    <string name="dj_record">REC</string>
+    <string name="dj_record_start">Grabar la sesión</string>
+    <string name="dj_record_stop">Parar y guardar la grabación</string>
+    <string name="dj_message_recording_saved">Sesión guardada en Música/%1$s: %2$s</string>
+    <string name="dj_message_recording_failed">No se pudo grabar la sesión</string>
     <string name="dj_quantize_description">Cuantizar: hot cues, bucles y saltos caen en el beat</string>
     <string name="dj_shift">Shift</string>
     <string name="dj_shift_description">Shift: la siguiente pulsación hace lo segundo de cada botón, como el Shift de la mesa</string>

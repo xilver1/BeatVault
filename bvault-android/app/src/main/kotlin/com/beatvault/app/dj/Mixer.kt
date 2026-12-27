@@ -62,9 +62,10 @@ class Mixer(rate: Int, private val controls: MixerControls) {
 
     /**
      * [decks] are each deck's [frames] frames of left and right, changed in place by the
-     * EQ; [out] receives the output.
+     * EQ; [out] receives the output, and [master], if given, the master alone in stereo,
+     * whatever the routing: what a recording keeps.
      */
-    fun mix(decks: Array<FloatArray>, out: FloatArray, frames: Int) {
+    fun mix(decks: Array<FloatArray>, out: FloatArray, frames: Int, master: FloatArray? = null) {
         @Suppress("UNUSED_VARIABLE")
         val seen = controls.stamp
         val x = controls.crossfader
@@ -117,6 +118,10 @@ class Mixer(rate: Int, private val controls: MixerControls) {
             }
             out[2 * i] = Curves.limit(left)
             out[2 * i + 1] = Curves.limit(right)
+            if (master != null) {
+                master[2 * i] = Curves.limit(masterL)
+                master[2 * i + 1] = Curves.limit(masterR)
+            }
         }
         gains[0] = wanted[0]
         gains[1] = wanted[1]

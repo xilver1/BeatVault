@@ -75,6 +75,9 @@ object DjColors {
     val play = Color(0xFF3DDC84)
     val cue = Color(0xFFFFB74D)
 
+    /** A recorder's red. */
+    val rec = Color(0xFFFF4D5E)
+
     /** The pad modes', as rekordbox gives each its own: loops orange, jumps cyan. */
     val loop = Color(0xFFFFB74D)
     val jump = Color(0xFF4DD0E1)

@@ -120,6 +120,7 @@ class DjViewModel @Inject constructor(
     fun onPadMode(deck: Int, mode: PadMode) = engine.setPadMode(deck, mode)
     fun onQuantize(on: Boolean) = engine.setQuantize(on)
     fun onColorFx(fx: ColorFx) = engine.setColorFx(fx)
+    fun onRecord() = engine.toggleRecording()
     fun onMessageShown() = engine.onMessageShown()
 
     override fun onCleared() {

@@ -23,6 +23,8 @@ class DjOutput(
     private val burst: Int,
     private val decks: Array<Deck>,
     private val mixer: Mixer,
+    /** The session's recording, which gets the master while it records. */
+    private val recorder: SessionRecorder? = null,
 ) {
     data class Info(val bufferFrames: Int, val underruns: Int, val routedTo: String?)
 
@@ -94,13 +96,16 @@ class DjOutput(
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val one = Array(2) { FloatArray(2 * burst) }
         val out = FloatArray(2 * burst)
+        val master = FloatArray(2 * burst)
         var underruns = 0
         var buffer = track.bufferSizeInFrames
         track.play()
         while (running) {
             decks[0].render(one[0], burst)
             decks[1].render(one[1], burst)
-            mixer.mix(one, out, burst)
+            val ring = recorder?.ring
+            mixer.mix(one, out, burst, if (ring != null) master else null)
+            ring?.write(master, burst)
             var offset = 0
             while (offset < out.size && running) {
                 val n = track.write(out, offset, out.size - offset, AudioTrack.WRITE_BLOCKING)

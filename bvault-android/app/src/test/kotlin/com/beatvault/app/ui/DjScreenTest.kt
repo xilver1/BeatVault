@@ -13,6 +13,9 @@ import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.up
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.beatvault.app.dj.Deck
 import kotlin.math.PI
 import kotlin.math.abs
@@ -241,6 +244,30 @@ class DjScreenTest {
         assertEquals(coarse * 0.1f, fine, coarse * 0.02f)
         compose.onNodeWithText("FINO").assertDoesNotExist()
         compose.onNodeWithTag(DJ_FINE_BUBBLE).assertDoesNotExist()
+    }
+
+    @Test
+    fun recordingShowsTheTimeAndStops() {
+        var records = 0
+        var since by mutableStateOf<Long?>(null)
+        compose.setContent {
+            BvTheme {
+                DjScreen(
+                    state = DjEngine.State(running = true, recordingSince = since),
+                    panel = panel,
+                    position = { 0.0 },
+                    tracks = null,
+                    query = "",
+                    actions = DjActions(onRecord = { records++ }),
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Grabar la sesión").performClick()
+        assertEquals(1, records)
+        since = System.currentTimeMillis() - 65_000
+        compose.onNodeWithText("1:05").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Parar y guardar la grabación").performClick()
+        assertEquals(2, records)
     }
 
     /** From the right of [center], a quarter of a circle clockwise, as the screen's y goes down. */

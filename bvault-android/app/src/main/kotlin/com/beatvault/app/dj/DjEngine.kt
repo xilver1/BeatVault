@@ -83,9 +83,13 @@ class DjEngine @Inject constructor(
         /** Hot cues and loops wait for the beat; set ones, on it. */
         val quantize: Boolean = true,
         val colorFx: ColorFx = ColorFx.Filter,
+        /** Recording the session since this moment (ms since the epoch); null when not. */
+        val recordingSince: Long? = null,
+        /** The last session kept, for the message that says where. */
+        val saved: SessionRecorder.Saved? = null,
     )
 
-    enum class Message { DeckPlaying, LoadFailed, SyncNoGrid, SyncOutOfRange, NoGrid }
+    enum class Message { DeckPlaying, LoadFailed, SyncNoGrid, SyncOutOfRange, NoGrid, RecordingSaved, RecordingFailed }
 
     /** What moves all the time, read when it is drawn. */
     data class Live(
@@ -124,7 +128,8 @@ class DjEngine @Inject constructor(
     private val decks = Array(2) { Deck(rate) }
     val controls = MixerControls()
     private val mixer = Mixer(rate, controls)
-    private val output = DjOutput(manager, log, rate, burst, decks, mixer)
+    private val recorder = SessionRecorder(context, rate, log)
+    private val output = DjOutput(manager, log, rate, burst, decks, mixer, recorder)
     private val mapping = Ddj200Mapping()
     private val main = Handler(Looper.getMainLooper())
     private val midi = MidiWatch(context, log, onOpened = ::onControllerOpened, onMessage = { message, _ -> onMidi(message) })
@@ -187,6 +192,8 @@ class DjEngine @Inject constructor(
     fun stop() {
         val scope = scope ?: return
         this.scope = null
+        // A session being recorded is kept: finished away from the main thread, which waits for nobody.
+        if (recorder.recording) Thread({ recorder.stop() }, "bv-dj-record-stop").start()
         sendAll(lightsOff())
         scope.cancel()
         midi.stop()
@@ -207,6 +214,26 @@ class DjEngine @Inject constructor(
         _state.value = State(routing = before.routing, padModes = before.padModes, quantize = before.quantize, colorFx = before.colorFx)
         log.add("pinchar", "fin")
         log.end()
+    }
+
+    // ---- recording
+
+    /** Starts recording the master, or stops and keeps it in Music/BeatVault. */
+    fun toggleRecording() {
+        val scope = scope ?: return
+        if (recorder.recording) {
+            _state.update { it.copy(recordingSince = null) }
+            scope.launch(Dispatchers.IO) {
+                val saved = recorder.stop()
+                _state.update { it.copy(saved = saved, message = if (saved != null) Message.RecordingSaved else Message.RecordingFailed) }
+            }
+            return
+        }
+        if (recorder.start()) {
+            _state.update { it.copy(recordingSince = System.currentTimeMillis()) }
+        } else {
+            _state.update { it.copy(message = Message.RecordingFailed) }
+        }
     }
 
     // ---- loading

@@ -188,6 +188,52 @@ class DjTest {
     }
 
     @Test
+    fun `a recording gets the master in stereo, whatever goes to the headphones`() {
+        val controls = MixerControls()
+        val mixer = Mixer(48_000, controls)
+        val a = FloatArray(2 * 4) { if (it % 2 == 0) 0.4f else 0.1f }
+        val b = FloatArray(2 * 4) { -0.2f }
+        val out = FloatArray(2 * 4)
+        val master = FloatArray(2 * 4)
+        controls.routing = Routing.Split
+        controls.crossfader = 0f
+        controls.cue[1] = true
+        controls.changed()
+        repeat(2) { mixer.mix(arrayOf(a.copyOf(), b.copyOf()), out, 4, master) }
+        // Out of the cable, mono with B cued; the recording, A's left and right as they are.
+        assertEquals(-0.2f, out[6], 0.01f)
+        assertEquals(0.4f, master[6], 0.01f)
+        assertEquals(0.1f, master[7], 0.01f)
+    }
+
+    @Test
+    fun `the recording's ring passes frames on in order, and drops what doesn't fit`() {
+        val ring = FrameRing(4) // eight values
+        ring.write(floatArrayOf(1f, 2f, 3f, 4f), 2)
+        ring.write(floatArrayOf(5f, 6f, 7f, 8f, 9f, 10f), 3) // doesn't fit
+        assertEquals(3L, ring.dropped)
+        val into = FloatArray(3)
+        // Whole frames only: three values room is one frame.
+        assertEquals(2, ring.read(into))
+        assertEquals(listOf(1f, 2f), into.take(2))
+        ring.write(floatArrayOf(5f, 6f, 7f, 8f, 9f, 10f), 3) // round the end
+        val all = FloatArray(16)
+        assertEquals(8, ring.read(all))
+        assertEquals(listOf(3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f), all.take(8))
+        assertEquals(0, ring.read(all))
+    }
+
+    @Test
+    fun `the master goes to the encoder as 16-bit samples, clipped`() {
+        val bytes = ByteArray(8)
+        toPcm16(floatArrayOf(0f, 1f, -1f, 2f), 4, bytes)
+        assertEquals(0, bytes[0].toInt())
+        assertEquals(Short.MAX_VALUE.toInt(), (bytes[2].toInt() and 0xFF) or (bytes[3].toInt() shl 8))
+        assertEquals(-Short.MAX_VALUE.toInt(), (bytes[4].toInt() and 0xFF) or (bytes[5].toInt() shl 8))
+        assertEquals(Short.MAX_VALUE.toInt(), (bytes[6].toInt() and 0xFF) or (bytes[7].toInt() shl 8))
+    }
+
+    @Test
     fun `sync matches tempos, also at double or half, within the range`() {
         val mine = Grid(bpm = 125.0, downbeatMs = 0.0)
         assertEquals(128.0 / 125 - 1, DjEngine.matchingPitch(mine, Grid(128.0, 0.0), 0.0, 0.06)!!, 1e-9)
