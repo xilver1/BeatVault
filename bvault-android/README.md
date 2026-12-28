@@ -3,16 +3,18 @@
 Cliente Android nativo de BeatVault. Diseño: [`docs/android/technical-design.md`](../docs/android/technical-design.md).
 Hitos y criterios de aceptación: [`docs/android/milestones.md`](../docs/android/milestones.md).
 
-**Hoy funcionan** la biblioteca, las playlists, el reproductor y las descargas de YouTube, probados en
-el emulador contra el clúster real por HTTPS. Falta la exportación al USB: [estado actual](../docs/android/milestones.md#estado-actual-2026-12-12).
+**Hoy funcionan**, contra el clúster real por HTTPS: la biblioteca y las playlists, el reproductor, las
+descargas de YouTube y Soulseek, importar playlists de Spotify, poner cues y ajustar el beatgrid, la
+exportación al USB para los CDJ y el modo «Pinchar» (dos decks en el móvil, con o sin la DDJ-200).
+Lo que falta probar en el móvil: [estado actual](../docs/android/milestones.md#estado-actual).
 
 ## Módulos
 
 | Módulo | Tipo | Contenido |
 |--------|------|-----------|
 | `:engine` | Kotlin/JVM | Hash de contenido (compatible con `bvault-hash`), `state.json`, fusión y planificador del export al USB |
-| `:core` | Android library | Red (OkHttp + Retrofit), errores, sesión cifrada (Tink + Keystore + DataStore), autenticación, biblioteca y playlists con caché (Room), descargas de YouTube |
-| `:app` | Android app | UI Compose + Material 3, tema `BvTheme`, navegación, Hilt |
+| `:core` | Android library | Red (OkHttp + Retrofit), errores, sesión cifrada (Tink + Keystore + DataStore), autenticación, biblioteca y playlists con caché (Room), descargas de YouTube y Soulseek, importaciones de Spotify, marcas (cues y beatgrid), exports y subidas |
+| `:app` | Android app | UI Compose + Material 3, tema `BvTheme`, navegación, Hilt; reproductor, worker de export al USB y el modo Pinchar (`dj/`: motor de audio, MIDI de la DDJ-200, key lock y grabación) |
 
 ## Requisitos
 
@@ -54,7 +56,8 @@ compilarla **después** de la primera ejecución del script: es cuando se crea l
 confían las compilaciones de debug (nunca las de release). `--reset` empieza de cero.
 
 Con `--youtube` arranca además el servicio real de descargas y su sidecar, y la pestaña Añadir busca
-y descarga de YouTube de verdad desde la conexión de este PC.
+y descarga de YouTube de verdad desde la conexión de este PC. Con `--soulseek` arranca Soulseek con una
+red inventada; con `--soulseek real`, con la de verdad (necesita la cuenta en `dev/.local/soulseek.json`).
 
 ## Notas
 

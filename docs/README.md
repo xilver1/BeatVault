@@ -35,7 +35,9 @@ For maintainers and contributors working on the application:
 - **[SoundCloud research](android/soundcloud-research.md)** — whether it can be a source: what it offers
   with and without an account, quality, and the state of the tools (Spanish). Nothing built yet.
 - **[Bandcamp, Beatport, TIDAL and Spotify research](android/other-sources-research.md)** — what each one can
-  give: purchases, playlists or nothing (Spanish). Nothing built yet.
+  give: purchases, playlists or nothing (Spanish). Of these, Spotify playlist imports are built (M18).
+- **[DJing from the phone](dj/research.md)** — research, and the «Pinchar» mode built from it: two
+  decks on the phone, with or without a DDJ-200 (Spanish).
 - **[App README](../bvault-android/README.md)** — modules, build, and running it in the emulator
   against a local backend (Spanish).
 - **[API contract](../bvault-app/api/openapi.yaml)** — OpenAPI 3.1 spec of the gateway and

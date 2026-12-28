@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Estado** | Investigación. Nada construido ni decidido todavía |
-| **Actualizado** | 2026-12-26 |
+| **Estado** | Construido el modo «Pinchar» de la app (§10); lo que queda, en §10 |
+| **Actualizado** | 2026-12-28 |
 | **Idea** | Que BeatVault, además de gestionar la música, sea el programa con el que se pincha: móvil + controladora, sin ordenador |
 | **Equipo de prueba** | Pioneer DDJ-200 y Pixel 10a (USB-C 3.2, Tensor G4, 8 GB, Android 16) ✅ [11] |
 | **Decidido** | **Controladora por cable.** El sonido, por cable o, desde el 2026-12-17, también por un altavoz Bluetooth para pinchar con amigos sin cargar material (ver 2.3) |
@@ -383,12 +383,18 @@ refleje el estado de la mesa cuando está enchufada y que tenga lo de una mesa c
   hasta que llega a ese punto (*soft takeover*, como Traktor o Mixxx). Mientras, la pantalla marca en
   amarillo dónde está el de la mesa.
 - **Una vibración corta** al tocar cualquier botón.
+- **PLATO**, quinta pestaña de los pads: un plato de mentira. El centro hace scratch y el borde empuja,
+  como el de la mesa; en medio, el BPM y cuántos ms va por delante del otro deck.
+- **Tempo fino**: con el dedo quieto 0,7 s sobre el fader de tempo, se mueve diez veces menos y sale una
+  lupa con marcas cada 0,05 %.
+- **Key lock** en cada deck (KEY, puesto de serie): WSOLA, el tempo cambia sin cambiar el tono.
+- **Tonalidad**, calculada en el móvil al cargar el tema y guardada: en Camelot y por nombre, como suena
+  (sin key lock, un semitono por cada 6 % aprox.), y en verde si casa con la del otro deck.
+- **REC** arriba: graba lo que sale por el master en Música/BeatVault (AAC).
 
 ### Lo que queda
 
-- Key lock (que el tono no cambie con el tempo).
 - Sampler.
-- Grabar la sesión.
 - Dar el tempo con toques (Shift + Cue de cascos).
 - Que mantener Sync lo haga master.
 - Asignar el botón Transition FX: hay que ver qué mensaje manda.
@@ -449,8 +455,8 @@ de las páginas de cada marca, es decir, de su publicidad. Ninguna se ha probado
 |---|---|---|---|---|
 | Decks | 2 | 2 | 2 | 2 |
 | Sync | Tempo; de fase no dice [34] | Tempo y fase [35] | Sí; de fase no dice [37] | Tempo y fase, continuo |
-| Key lock | No dice | No dice | Sí, de serie [37] | ❌ |
-| Tonalidad | No dice | Análisis en la 5 [36] | Sí, Camelot [37] | ❌ |
+| Key lock | No dice | No dice | Sí, de serie [37] | Sí, por deck y de serie |
+| Tonalidad | No dice | Análisis en la 5 [36] | Sí, Camelot [37] | Sí, Camelot; calculada en el móvil y en verde si casa |
 | Editar rejilla | No dice | Sí (bajar el primer golpe) [35] | Sí, de 1 beat o 5 ms [37] | En el reproductor, no al pinchar |
 | Hot cues | Sí; cuántos no dice | Sí; cuántos no dice | En el motor, aún no en pantalla [37] | 8, cuantizados |
 | Bucles | De 1/64 a 128 beats [34] | Cuantizados [35] | ½ y ×2 [37] | ¼ a 32, y roll |
@@ -461,7 +467,7 @@ de las páginas de cada marca, es decir, de su publicidad. Ninguna se ha probado
 | Platos | Scratch [34] | Jog en cada deck [35] | No | Pestaña PLATO |
 | Cascos aparte | No dice | Split mono [35] | Salida USB de 4 canales a un mixer externo [37] | Estéreo / cascos izq. / dcha., y tarjeta USB |
 | Controladoras en Android | La DDJ-200, según Pioneer (2023) [38] | DDJ-SB, WeGO2/3 y U-Mix. La DDJ-200 no consta [39]. Las FLX2 y FLX4 solo en la 5, que en Android es beta [36] | No | DDJ-200 por cable, con luces |
-| Grabar la sesión | En HD, de pago [34] | Sí [35] | No dice | ❌ |
+| Grabar la sesión | En HD, de pago [34] | Sí [35] | No dice | Sí, AAC en Música/BeatVault |
 | Automix | Sí [34] | Sí [35] | No dice | ❌ |
 | Otros | — | Ableton Link [35] | Libre (GPL 3), sin pagos [37] | Ondas al ritmo que suenan, tempo fino |
 | Precio | Gratis; lo bueno, por suscripción | Gratis y Pro aparte | Gratis | — |
@@ -478,8 +484,8 @@ de las páginas de cada marca, es decir, de su publicidad. Ninguna se ha probado
 
 ### Lo que enseñan
 
-- Todas traen lo que a BeatVault le falta: **key lock, tonalidad, sampler, grabar y automix**. Las de
-  pago, también separar voces y batería.
+- Todas traen lo que a BeatVault le falta: **sampler y automix**. Las de pago, también separar voces y
+  batería. Key lock, tonalidad y grabar se añadieron el 2026-12-27.
 - Ninguna junta en Android la DDJ-200 por cable con sus luces, la misma pantalla con o sin mesa y la
   rejilla de rekordbox. edjing es la única que dice admitir la DDJ-200.
 - SideDeck es la más cercana en espíritu: libre, rejillas de rekordbox y salida a un mixer por USB.

@@ -18,6 +18,7 @@ BeatVault's core logic is split into a series of highly-focused Rust crates, ens
 - **Beat detection:** Identifies BPM and the first beat to generate a constant-tempo `BeatGrid`.
 - **Waveform generation:** Computes the three waveform granularities required by CDJs, as the track is decoded, so a long one needs no more memory than a short one. `REVISION` marks analyses worth redoing.
 - **Quality:** From the same samples, the spectrum averaged over the whole track and the highest cliff in it: where a lossy encoder cut the treble. It gives what the sound is worth (`sounds_like`: lossless, or the MP3 bitrate whose cut it matches) next to what the file says (`claims`), never better: a 320 kbps MP3 or a FLAC made from a 128 kbps one sounds like the 128. Also from the samples: hi-res made from a CD (nothing above 24.5 kHz), bits padded with zeros, both channels the same, and flat runs at full scale in lossless files. `Opus` when a 48 kHz file has Opus's wall at 20 kHz: converted from Opus, worse than a 320 whatever it says. `Unknown` when the track is too short or dark to tell. `cargo run --release -p bvault-analysis --example quality -- FILE...` measures files on their own.
+- **No key detection** yet: `TrackAnalysis.key` stays empty. The Android DJ mode finds keys on the phone.
 - **Stateless:** It operates entirely on in-memory buffers or streams and returns a `TrackAnalysis` struct. It doesn't write to the database or know about playlists. Identity is strictly the content hash.
 
 ## `bvault-hash`
@@ -72,7 +73,7 @@ BeatVault's core logic is split into a series of highly-focused Rust crates, ens
 **Responsibility:** The PostgreSQL-backed job queue for asynchronous work (analysis and ingestion).
 
 **Key Technical Details:**
-- Used to dispatch work from the `gateway` to the `analysis-worker` and `yt-dlp-ingest` services.
+- Used to dispatch work from the `gateway` to the `analysis-worker`, `yt-dlp-ingest` and `soulseek-ingest` services.
 - Employs a lease-based claim mechanism (`Queue::claim`) to prevent multiple workers from processing the same job. Includes heartbeat mechanics for long-running jobs.
 - A finished job can carry a JSON `result` (`Queue::complete_with`); YouTube downloads use it to record the track they produced.
 
@@ -83,3 +84,14 @@ BeatVault's core logic is split into a series of highly-focused Rust crates, ens
 - Uses `Argon2id` for password hashing with random per-password salts.
 - Uses 256-bit CSPRNG for session tokens. The tokens are hashed (`SHA-256`) before storage. Only the hash lives in the database to prevent session hijacking if the database is leaked.
 - Encrypts cookies via AES-256-GCM.
+
+## `bvault-telemetry`
+**Responsibility:** The one place every Rust service turns on logging and traces.
+
+**Key Technical Details:**
+- With no `OTEL_EXPORTER_OTLP_ENDPOINT`, only the `tracing_subscriber::fmt` logger: no exporter, no thread.
+- With one, spans go over OTLP/HTTP to Grafana Tempo. A broken collector only costs the traces, never the service.
+- Carries the W3C `traceparent` across HTTP calls and job rows, so one trace follows a request through the queue.
+
+## `bvault-cli`
+**Responsibility:** The `bvault` command-line client: sign in, ingest, playlists and USB export from a terminal, also in Termux on Android.

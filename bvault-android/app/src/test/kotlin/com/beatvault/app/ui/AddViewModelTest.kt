@@ -17,9 +17,7 @@ import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.youtube.DownloadSummary
 import com.beatvault.core.youtube.Video
-import com.beatvault.core.youtube.SpotifyTrack
 import com.beatvault.core.youtube.VideoList
-import com.beatvault.core.youtube.spotifyVideoId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch

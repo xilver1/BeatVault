@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.beatvault.app.R
 import com.beatvault.app.lab.LabLog
 import com.beatvault.app.lab.Tone
+import com.beatvault.app.ui.common.formatDuration
 import com.beatvault.app.ui.components.BvIconButton
 import com.beatvault.app.ui.theme.BvTheme
 
@@ -130,7 +131,7 @@ private fun Mono(text: String) {
 private fun Header(state: LabUiState, actions: LabActions) {
     Column(verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.s)) {
         Note(stringResource(R.string.lab_intro))
-        val time = "%d:%02d".format(state.seconds / 60, state.seconds % 60)
+        val time = formatDuration(state.seconds.toDouble())
         Mono(stringResource(R.string.lab_session, time, state.file ?: "—"))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.m)) {
             Button(onClick = actions.onMark) { Text(stringResource(R.string.lab_mark)) }

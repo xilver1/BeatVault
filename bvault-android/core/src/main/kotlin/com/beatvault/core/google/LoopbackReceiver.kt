@@ -49,7 +49,9 @@ internal class LoopbackReceiver private constructor(private val socket: ServerSo
         val lines = visitor.getInputStream().bufferedReader()
         val url = lines.readLine()?.split(' ')?.getOrNull(1)?.let { (redirectUri + it).toHttpUrlOrNull() }
         // All of it has to be read, or closing would cut the answer short.
-        while (!lines.readLine().isNullOrEmpty()) Unit
+        do {
+            val line = lines.readLine()
+        } while (!line.isNullOrEmpty())
         val accepted = url?.takeIf(isAnswer)
         val body = (if (accepted != null) page() else "").encodeToByteArray()
         visitor.getOutputStream().apply {

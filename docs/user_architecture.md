@@ -10,10 +10,11 @@ The BeatVault architecture consists of several interconnected components, separa
 graph TD
     %% User Interfaces
     User([User]) -.-> CLI[bvault CLI]
-    User -.-> App[Android app<br/>in development]
+    User -.-> App[Android app]
     CLI --> Gateway[Gateway Service]
     App --> Gateway
     CLI -.-> USB[(USB Drive)]
+    App -.-> USB
 
     %% Services
     subgraph Kubernetes Cluster
@@ -21,12 +22,15 @@ graph TD
         AnalysisWorker[Analysis Worker]
         ExportBuilder[Export Builder]
         YTDLP[yt-dlp Ingest]
+        Soulseek[Soulseek Ingest]
         
         Gateway -- Dispatches Jobs --> JobQueue[(PostgreSQL Jobs)]
         AnalysisWorker -- Consumes Jobs --> JobQueue
         YTDLP -- Consumes Jobs --> JobQueue
-        Gateway -- HTTP --> ExportBuilder
+        Soulseek -- Consumes Jobs --> JobQueue
     end
+    CLI -- /exports --> ExportBuilder
+    App -- /exports --> ExportBuilder
     
     %% Storage
     subgraph Storage
@@ -47,14 +51,15 @@ graph TD
 ```
 
 ### Components
-1. **bvault CLI:** Your main tool for interacting with BeatVault. You can search, ingest, build playlists, and export to USB directly from your terminal. A native **Android app** is in development: it already covers the library, playlists, playback and YouTube downloads, but not USB export yet ([status](android/milestones.md), Spanish).
+1. **Android app and bvault CLI:** How you use BeatVault. The **Android app** covers the library, playlists, playback, downloads, cue and grid editing, USB export and a DJ mode ([status](android/milestones.md), Spanish). The **CLI** does search, ingest, playlists and USB export from a terminal.
 2. **Gateway:** The brain of the operation. It handles your logins, saves your playlists, and orchestrates tasks.
 3. **PostgreSQL:** The database storing your user accounts, track metadata, and the queue of pending background jobs.
 4. **Music Store (PVC):** The persistent volume on your server where all your raw MP3/FLAC files and analyzed waveform data are saved.
 5. **Workers:** 
     - **Analysis Worker:** Constantly looks for new music, analyzes the BPM, beat grid, and waveforms, and saves that data to the Music Store.
-    - **yt-dlp Ingest:** Safely downloads tracks from external services (like YouTube) and passes them to the Gateway.
-6. **Export Builder:** When you request a USB export, this service quickly generates the proprietary Pioneer database (`.pdb`) and tells your CLI exactly which files to copy to your USB.
+    - **yt-dlp Ingest:** Downloads tracks from YouTube and passes them to the Gateway; also reads Spotify playlists and finds which video is each track.
+    - **Soulseek Ingest:** Searches the Soulseek network, in your own words through a language model or by exact words, and downloads what you pick, checking each file is what it claims to be.
+6. **Export Builder:** When you request a USB export, this service generates the proprietary Pioneer database (`.pdb`) and analysis files, and tells the app or CLI exactly which files to copy to your USB.
 
 ## The Ingestion Workflow
 
@@ -83,8 +88,8 @@ sequenceDiagram
     
     Worker->>DB: Claim Job
     Worker->>Store: Read Raw MP3
-    Worker->>Worker: Detect BPM & Waveforms
-    Worker->>Store: Save ANLZ Data (ArtifactStore)
+    Worker->>Worker: Detect BPM, grid, waveforms & quality
+    Worker->>Store: Save analysis.json (ArtifactStore)
 ```
 
 ## The Export Workflow
@@ -93,17 +98,15 @@ BeatVault's export process is unique. Instead of generating the entire USB on th
 
 ```mermaid
 sequenceDiagram
-    participant CLI
-    participant Gateway
+    participant CLI as App or CLI
     participant ExportBuilder
     participant Store as Music Store
     participant USB
 
-    CLI->>Gateway: Request Export (Playlist X)
-    Gateway->>ExportBuilder: Build Request
-    ExportBuilder->>Store: Read Waveforms & Meta
-    ExportBuilder->>ExportBuilder: Generate rekordbox PDB
-    ExportBuilder->>Store: Save PDB to Staging
+    CLI->>ExportBuilder: Request Export (Playlist X)
+    ExportBuilder->>Store: Read analyses & meta
+    ExportBuilder->>ExportBuilder: Generate rekordbox PDB & ANLZ
+    ExportBuilder->>Store: Save them to Staging
     ExportBuilder-->>CLI: Return Manifest (List of files)
     
     CLI->>CLI: Analyze USB contents
@@ -118,4 +121,4 @@ sequenceDiagram
     CLI->>USB: Write success!
 ```
 
-**Why this is great:** If you add 5 new songs to a 1,000-song playlist, the CLI will only download and transfer those 5 new songs to your USB, making exports lightning fast!
+If you add 5 new songs to a 1,000-song playlist, only those 5 and the updated database are copied to the USB.

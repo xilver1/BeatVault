@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.core.content.IntentCompat
-import androidx.core.net.toUri
 
 /** Which stick the user lets the app write to. Android remembers it, even unplugged. */
 interface UsbAccess {
@@ -53,8 +52,5 @@ class SafUsbAccess(private val context: Context) : UsbAccess {
             val id = DocumentsContract.getTreeDocumentId(tree)
             return id.endsWith(":") && id != "primary:"
         }
-
-        /** The volume's own name, `1A2B-3C4D`. */
-        fun volumeOf(usb: String): String = DocumentsContract.getTreeDocumentId(usb.toUri()).removeSuffix(":")
     }
 }

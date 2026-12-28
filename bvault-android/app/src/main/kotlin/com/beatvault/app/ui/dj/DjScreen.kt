@@ -71,6 +71,7 @@ import com.beatvault.app.dj.Routing
 import com.beatvault.app.dj.MusicalKey
 import com.beatvault.app.dj.SessionRecorder
 import com.beatvault.app.dj.heard
+import com.beatvault.app.ui.common.formatDuration
 import com.beatvault.app.ui.components.BvScrollingWaveform
 import com.beatvault.app.ui.components.BvWaveform
 import com.beatvault.app.ui.components.WaveJog
@@ -312,7 +313,7 @@ private fun Record(since: Long?, onRecord: () -> Unit) {
         Box(Modifier.size(8.dp).background(if (lit) DjColors.rec else Color.Transparent, CircleShape))
         Spacer(Modifier.width(5.dp))
         Text(
-            if (recording) clock((now - since!!).toDouble().coerceAtLeast(0.0)) else stringResource(R.string.dj_record),
+            if (recording) clock((now - since).toDouble().coerceAtLeast(0.0)) else stringResource(R.string.dj_record),
             color = if (recording) DjColors.text else DjColors.dim,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -1183,11 +1184,8 @@ private fun LibraryRow(track: Track, state: DjEngine.State, onLoad: (Int) -> Uni
     }
 }
 
-/** Minutes and seconds. */
-internal fun clock(ms: Double): String {
-    val s = (ms / 1000).toLong().coerceAtLeast(0)
-    return "%d:%02d".format(s / 60, s % 60)
-}
+/** Whole seconds gone by, as a player counts them: 0:59 until the minute is up. */
+internal fun clock(ms: Double): String = formatDuration(floor(ms / 1000).coerceAtLeast(0.0))
 
 /** Pixels per second the waves start at: some four bars at 128 BPM across the phone. */
 private const val DJ_ZOOM = 100f

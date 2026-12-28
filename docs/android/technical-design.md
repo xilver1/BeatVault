@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Estado** | En desarrollo. Qué está hecho y qué falta: [hitos](milestones.md#estado-actual-2026-12-12) |
+| **Estado** | En desarrollo. Qué está hecho y qué falta: [hitos](milestones.md#estado-actual) |
 | **Actualizado** | 2026-12-12 |
 | **Alcance** | App Android nativa (Kotlin) + cambios necesarios en backend e infraestructura |
 | **Contrato de API** | [`bvault-app/api/openapi.yaml`](../../bvault-app/api/openapi.yaml) |

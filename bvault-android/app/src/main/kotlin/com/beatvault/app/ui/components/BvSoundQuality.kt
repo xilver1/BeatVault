@@ -194,7 +194,7 @@ private fun claimLabel(sound: Sound, format: String?): String = when (sound) {
 
 /** 16 800 → «16,8»; 48 000 → «48». */
 internal fun khz(hz: Int): String =
-    if (hz % 1000 == 0) (hz / 1000).toString() else String.format(Locale("es", "ES"), "%.1f", hz / 1000.0)
+    if (hz % 1000 == 0) (hz / 1000).toString() else String.format(Locale.forLanguageTag("es-ES"), "%.1f", hz / 1000.0)
 
 private val previewFake = SoundQuality(
     soundsLike = Sound.Lossy("mp3", 128),

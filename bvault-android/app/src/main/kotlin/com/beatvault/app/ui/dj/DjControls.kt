@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -385,9 +383,6 @@ fun DjButton(
     }
 }
 
-@Composable
-fun DjSpacer() = Box(Modifier.size(4.dp))
-
 internal val KNOB_TRAVEL = 120.dp
 
 /** A finger still this long on a fader with fine travel: it goes fine. */
@@ -404,4 +399,3 @@ private val FINE_MARK_GAP = 7.dp
 /** The tempo fader's fine travel: a tenth as much. */
 const val FINE_TEMPO = 0.1f
 internal val THUMB = 18.dp
-internal val ColumnGap = Arrangement.spacedBy(4.dp)

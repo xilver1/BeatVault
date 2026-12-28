@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Actualizado** | 2026-12-13 |
+| **Actualizado** | 2026-12-28 |
 | **Relación** | Desglosa las fases del [documento técnico §18](technical-design.md#18-plan-de-implementación-por-fases) en hitos pequeños, cada uno con criterios de aceptación comprobables |
 
-## Estado actual (2026-12-13)
+## Estado actual
 
 **La app funciona de principio a fin contra el clúster real, por HTTPS**, desde el emulador de
 Android. En tu móvil ya funcionan tu cuenta de YouTube y el export a un USB que abre rekordbox; falta
@@ -29,10 +29,12 @@ Recorrido en vídeo e interactivo: [BeatVault en uso](https://claude.ai/artifact
 | Poner cue points, ajustar el beatgrid y llevarlos al USB | 🟡 Hecho (M19, M20); falta en tu móvil y abrir un USB en rekordbox |
 | Soulseek: describir lo que buscas, elegir entre los candidatos y descargar | 🟡 Contra el clúster, con la red real y la IA real (2026-12-13). Falta tu prueba con música que conoces (M15 y M16) |
 | Subir canciones del móvil o de Google Drive | 🟡 Del móvil, probado en el emulador; de Drive, falta en tu móvil. Con la app abierta y hasta 200 MB por archivo; lo demás es M11 |
-| Spotify | ⬜ Fase 5 |
+| Importar una playlist de Spotify: cada canción buscada en YouTube y Soulseek a la vez, y elegir de dónde | 🟡 Desplegado (M18); falta en tu móvil |
+| Pinchar desde el móvil, con o sin la DDJ-200: sync, cues, bucles, efectos, plato, key lock, tonalidad y grabar | 🟡 Probado en tu Pixel con la mesa durante el desarrollo ([investigación](../dj/research.md)) |
 
-Última verificación completa: app, 347 tests de 347; backend, 153 de 154. El que falla es un ejemplo
-de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual)).
+Última verificación completa (2026-12-28): app, 455 tests de 455; backend, 177 de 181. Fallan un ejemplo
+de documentación roto desde antes ([técnico §19.13](technical-design.md#19-hallazgos-colaterales-en-el-código-actual))
+y tres tests que comparan horas, cuando el reloj del Postgres de Docker va unos segundos por detrás del PC.
 
 **Falta para darla por terminada hasta aquí:** las comprobaciones manuales en tu móvil de M1, M2,
 M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (técnico §4.2) y la app lleva la raíz real.
