@@ -67,7 +67,7 @@ Tomadas por el propietario del proyecto; este documento no las reabre.
   descarga local de pistas o playlists.
 - Exportación diferencial a un USB conectado por OTG, con vista previa del plan, progreso fiel,
   reanudación tras cortes y limpieza opcional de huérfanos.
-- Sincronización de las cookies de YouTube (absorbe la app actual `bvault-android-connect`).
+- Sincronización de las cookies de YouTube (sustituye a `bvault-android-connect`, retirada el 2026-12-29).
 
 **No-objetivos (v1)**
 
@@ -141,7 +141,7 @@ hace falta Split DNS ni un dominio propio.
 | CA intermedia | Firmada por la raíz, validez de 5 años. Solo puede certificar `192.168.0.200.nip.io` y la red `192.168.0.0/24` (*name constraints*). Llega al clúster por External Secrets desde `/lab/compute/server-tls-intermediate-{chain,key}`. |
 | Emisor | `cert-manager` con el `ClusterIssuer` `beatvault-ca`. Manifiestos en `bvault-manifests/apps/cert-manager/` y `networking/cert-manager/`. |
 | Leaf | Lo piden las anotaciones del ingress del gateway, para `192.168.0.200.nip.io`. Validez de 90 días con renovación automática a los 60. |
-| Ingress | `tls:` con el Secret `gateway-tls`. **Sin redirección desde HTTP** mientras la CLI y BeatVault Connect usen HTTP. |
+| Ingress | `tls:` con el Secret `gateway-tls`. **Sin redirección desde HTTP** mientras la CLI use HTTP. |
 
 ✅ Montada el 2026-12-12. Es independiente de la "BeatVault Enterprise Root CA", que da al clúster
 acceso a AWS: ninguna puede firmar por la otra. El rol `lab-k8s-workload` lee los parámetros de SSM
@@ -209,7 +209,7 @@ invitarlos como miembros. Ver §17, decisión A2.
   la base de datos solo se guarda su SHA-256.
 - El TTL es fijo (`SESSION_TTL_SECONDS`, 30 días por defecto) y **no existe renovación**: el día
   31 la app tendría que volver a pedir la contraseña.
-- La app Connect actual guarda **usuario y contraseña en claro** en SharedPreferences.
+- La app Connect, ya retirada, guardaba **usuario y contraseña en claro** en SharedPreferences.
 
 ### 5.2 Diseño: expiración deslizante (*sliding expiration*)
 
@@ -1226,8 +1226,8 @@ almacenamiento: SAF y MediaStore cubren todo.
 ### 15.1 Repositorio y CI
 
 - **Nuevo submódulo `bvault-android`**, coherente con `bvault-app`, `bvault-infra` y
-  `bvault-manifests`. `bvault-android-connect/` se elimina cuando la app absorba la sincronización
-  de cookies (fase 3).
+  `bvault-manifests`. `bvault-android-connect/` se eliminó el 2026-12-29, con la sincronización
+  de cookies ya en la app.
 - GitHub Actions: `assembleRelease` + tests en cada PR. En los tags `v*`, APK firmado + `sha256`.
 - Clave de firma: keystore en un secreto de GitHub (base64) y contraseña en otro secreto. **Copia
   de seguridad offline obligatoria**: si se pierde la clave, los usuarios tienen que desinstalar
@@ -1355,7 +1355,7 @@ Lo marcado con ✅ está hecho; el detalle y las pruebas están en los [hitos](m
 - ✅ YouTube: búsqueda, URL, "Compartir" y lista de descargas.
 - ✅ YouTube: `/ytdlp/playlist`, `/ytdlp/my-playlists`, descarga por lotes.
 - ✅ Cookies: WebView mejorado, importar `cookies.txt`, borrar tras sincronizar y
-  `/auth/youtube/status`. **Retirar `bvault-android-connect`.**
+  `/auth/youtube/status`. ✅ `bvault-android-connect` retirada (2026-12-29).
 - Pantalla de actividad.
 
 ### Fase 4 — Distribución y pulido

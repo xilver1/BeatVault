@@ -545,8 +545,8 @@ Se divide en dos entregas, cada una útil por sí sola:
     al servidor, y solo con las cookies de YouTube.
   - `GET /auth/youtube/cookies` ya solo responde a los servicios internos (cierra técnico §19.6).
   - **Limitación**: las pistas entran en la playlist según terminan, no en el orden de YouTube.
-  - `bvault-android-connect/` es ahora la única forma de sacar esas cookies desde el móvil. Se decide si se
-    retira cuando se sepa si hacen falta.
+  - `bvault-android-connect/`, la app anterior que sacaba las cookies con un WebView, se retiró el
+    2026-12-29.
 
 Pruebas:
 

@@ -1,6 +1,5 @@
 # Android
 .gradle/
-bvault-android-connect/app/build/
 local.properties
 
 # Rust

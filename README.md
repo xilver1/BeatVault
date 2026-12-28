@@ -27,14 +27,12 @@ BeatVault is composed of three submodules, each a project in its own right.
 | **[bvault-infra](https://github.com/xilver1/bvault-infra)** | Infrastructure-as-Code — Terraform + Ansible that turn bare metal into an HA kubeadm cluster, driven from GitHub Actions with OIDC and zero static credentials. |
 | **[bvault-manifests](https://github.com/xilver1/bvault-manifests)** | The GitOps desired state — ArgoCD app-of-apps, External Secrets, and every workload manifest. |
 
-Two Android apps live in this repository:
+The Android app lives in this repository:
 
 - **`bvault-android/`** — the native BeatVault client (Kotlin, Compose). Library, playlists,
   playback, downloads from YouTube and Soulseek, Spotify playlist imports, cue and grid editing, and
   USB export for CDJs work against the real cluster over HTTPS; a DJ mode («Pinchar») mixes on the
   phone, with or without a DDJ-200. See the [current status](docs/android/milestones.md) (Spanish).
-- **`bvault-android-connect/`** — the older companion that synced YouTube cookies from a phone. The
-  native client does this itself now (M12b); it is due to be retired.
 
 ---
 
@@ -130,7 +128,6 @@ BeatVault/
 ├── bvault-infra/          # Terraform + Ansible IaC           (submodule)
 ├── bvault-manifests/      # ArgoCD GitOps manifests           (submodule)
 ├── bvault-android/        # Native Android client
-├── bvault-android-connect/# Old cookie-sync companion (to retire)
 ├── build_android.ps1      # cross-compile the CLI for Android
 └── docs/                  # architecture & technical docs
 ```
