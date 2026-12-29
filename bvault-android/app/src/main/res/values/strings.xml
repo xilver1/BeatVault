@@ -868,4 +868,49 @@
     <string name="dj_headphones_short">Cue %1$s</string>
     <string name="dj_headphones_description">Oír el deck %1$s por los cascos</string>
     <string name="dj_message_no_grid">Esta canción no tiene tempo: analízala para usar bucles y saltos</string>
+
+    <!-- SoundCloud (M25) -->
+    <string name="source_soundcloud">SoundCloud</string>
+    <string name="source_soundcloud_body">Tus me gusta, tus playlists y su buscador, con tu cuenta</string>
+    <string name="soundcloud_sign_in">Iniciar sesión en SoundCloud</string>
+    <string name="soundcloud_sign_in_body">Inicia sesión en SoundCloud con tu correo o con Google. BeatVault guarda la sesión cifrada en tu servidor, nada más.</string>
+    <string name="soundcloud_sign_in_expired">SoundCloud ha cerrado tu sesión. Vuelve a iniciarla con tu correo o con Google.</string>
+    <string name="soundcloud_sign_out">Cerrar la sesión de SoundCloud</string>
+    <string name="soundcloud_likes">Me gusta</string>
+    <string name="soundcloud_playlists">Playlists</string>
+    <string name="soundcloud_search_tab">Buscar</string>
+    <string name="soundcloud_search">Busca en SoundCloud o pega un enlace</string>
+    <string name="soundcloud_search_hint">Busca temas en todo SoundCloud. También puedes pegar el enlace de un tema o de una playlist.</string>
+    <string name="soundcloud_no_likes">Aún no te gusta nada</string>
+    <string name="soundcloud_no_likes_body">Los temas que marques con me gusta en SoundCloud aparecerán aquí.</string>
+    <string name="soundcloud_no_results_body">Prueba con otras palabras.</string>
+    <string name="soundcloud_no_playlists">No hay playlists</string>
+    <string name="soundcloud_no_playlists_body">Aquí salen las tuyas, las que te gustan y las que SoundCloud hace para ti.</string>
+    <string name="soundcloud_playlists_own">Tuyas</string>
+    <string name="soundcloud_playlists_liked">Te gustan</string>
+    <string name="soundcloud_playlists_for_you">Hechas para ti</string>
+    <string name="soundcloud_not_found">No se encuentra</string>
+    <string name="soundcloud_not_found_body">El enlace no lleva a nada que tu cuenta pueda ver. Puede que sea privado o que lo hayan borrado.</string>
+    <string name="soundcloud_more_failed">No se han podido traer más. Toca para reintentarlo.</string>
+    <string name="soundcloud_external_download">Descarga de su autor</string>
+    <string name="soundcloud_original">Original</string>
+    <string name="soundcloud_aac">AAC 160</string>
+    <string name="soundcloud_low">Baja calidad</string>
+    <string name="soundcloud_drm">Con DRM</string>
+    <string name="soundcloud_preview">Solo 30 s</string>
+    <string name="soundcloud_blocked">No disponible en tu país</string>
+    <plurals name="soundcloud_available">
+        <item quantity="one">%1$d se puede descargar</item>
+        <item quantity="many">%1$d se pueden descargar</item>
+        <item quantity="other">%1$d se pueden descargar</item>
+    </plurals>
+    <plurals name="soundcloud_originals">
+        <item quantity="one">%1$d original</item>
+        <item quantity="many">%1$d originales</item>
+        <item quantity="other">%1$d originales</item>
+    </plurals>
+    <string name="error_soundcloud_sign_in">SoundCloud pide iniciar sesión. Ábrelo desde Añadir.</string>
+    <string name="problem_soundcloud_sign_in">SoundCloud ha cerrado tu sesión. Vuelve a iniciarla y reinténtalo.</string>
+    <string name="problem_drm">Está cifrado (DRM): no se puede descargar.</string>
+    <string name="problem_preview">Es solo para Go+: sin suscripción, SoundCloud da 30 segundos.</string>
 </resources>

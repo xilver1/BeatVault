@@ -43,6 +43,27 @@ interface BeatVaultApi {
     suspend fun deleteYouTubeCookies()
 
     /** The user's library, newest first. */
+    @GET("auth/soundcloud")
+    suspend fun soundCloudStatus(): SoundCloudStatusDto
+
+    @PUT("auth/soundcloud")
+    suspend fun setSoundCloudSession(@Body session: SoundCloudSessionDto): retrofit2.Response<Unit>
+
+    @DELETE("auth/soundcloud")
+    suspend fun deleteSoundCloudSession()
+
+    @GET("soundcloud/likes")
+    suspend fun soundCloudLikes(@Query("next") next: String?): SoundCloudTracksDto
+
+    @GET("soundcloud/playlists")
+    suspend fun soundCloudPlaylists(): List<SoundCloudPlaylistSummaryDto>
+
+    @GET("soundcloud/playlist")
+    suspend fun soundCloudPlaylist(@Query("url") url: String): SoundCloudPlaylistDto
+
+    @GET("soundcloud/search")
+    suspend fun searchSoundCloud(@Query("q") query: String, @Query("next") next: String?): SoundCloudTracksDto
+
     @GET("tracks")
     suspend fun tracks(@Query("limit") limit: Int, @Query("offset") offset: Int): List<TrackDto>
 

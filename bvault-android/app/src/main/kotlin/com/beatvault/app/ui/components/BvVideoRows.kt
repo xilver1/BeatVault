@@ -88,6 +88,7 @@ fun BvDownloadRow(
     modifier: Modifier = Modifier,
     onOpen: (() -> Unit)? = null,
     onSearchSoulseek: (String) -> Unit = {},
+    onConnectSoundCloud: () -> Unit = {},
 ) {
     val context = LocalContext.current
     MediaRow(
@@ -113,12 +114,16 @@ fun BvDownloadRow(
                 if (problem == DownloadProblem.SignInRequired || problem == DownloadProblem.Private) {
                     TextButton(onClick = onConnect) { Text(stringResource(R.string.youtube_open)) }
                 }
+                if (problem == DownloadProblem.SoundCloudSignIn) {
+                    TextButton(onClick = onConnectSoundCloud) { Text(stringResource(R.string.soundcloud_sign_in)) }
+                }
                 if (problem == DownloadProblem.NotOnYouTube) {
                     // Searching again on YouTube would hear the same candidates.
                     TextButton(onClick = { onSearchSoulseek(download.title.orEmpty()) }) {
                         Text(stringResource(R.string.download_search_soulseek))
                     }
-                } else {
+                } else if (problem != DownloadProblem.Protected && problem != DownloadProblem.PreviewOnly) {
+                    // Those would fail the same way again.
                     TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
                 }
             }
@@ -129,10 +134,14 @@ fun BvDownloadRow(
 fun DownloadSource.label(): Int = when (this) {
     DownloadSource.YouTube -> R.string.source_youtube
     DownloadSource.Soulseek -> R.string.source_soulseek
+    DownloadSource.SoundCloud -> R.string.source_soundcloud
 }
 
 private fun DownloadProblem.explanation(): Int = when (this) {
     DownloadProblem.SignInRequired -> R.string.problem_sign_in
+    DownloadProblem.SoundCloudSignIn -> R.string.problem_soundcloud_sign_in
+    DownloadProblem.Protected -> R.string.problem_drm
+    DownloadProblem.PreviewOnly -> R.string.problem_preview
     DownloadProblem.Private -> R.string.problem_private
     DownloadProblem.Unavailable -> R.string.problem_unavailable
     DownloadProblem.SoulseekOffline -> R.string.problem_soulseek_offline

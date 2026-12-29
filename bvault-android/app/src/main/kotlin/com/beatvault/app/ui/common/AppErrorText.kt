@@ -13,6 +13,7 @@ fun AppError.message(): String = when (this) {
     AppError.Unauthorized -> stringResource(R.string.error_unauthorized)
     AppError.NotFound -> stringResource(R.string.error_not_found)
     AppError.YouTubeSignIn -> stringResource(R.string.error_youtube_sign_in)
+    AppError.SoundCloudSignIn -> stringResource(R.string.error_soundcloud_sign_in)
     AppError.GoogleDenied -> stringResource(R.string.error_google_denied)
     is AppError.GoogleUnreachable -> stringResource(R.string.error_google_unreachable, reason)
     is AppError.Google -> stringResource(R.string.error_google, listOf(code.toString(), detail).filter { it.isNotEmpty() }.joinToString(": "))

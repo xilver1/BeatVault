@@ -49,6 +49,8 @@ import com.beatvault.core.soulseek.Soulseek
 import com.beatvault.core.upload.ContentFiles
 import com.beatvault.core.upload.ServerUploads
 import com.beatvault.core.upload.Uploads
+import com.beatvault.core.soundcloud.ServerSoundCloud
+import com.beatvault.core.soundcloud.SoundCloud
 import com.beatvault.core.youtube.ServerYouTubeAccount
 import com.beatvault.core.youtube.ServerYouTubeRepository
 import com.beatvault.core.youtube.YouTubeAccount
@@ -158,6 +160,9 @@ object CoreModule {
 
     @Provides @Singleton
     fun soulseek(api: SessionApi): Soulseek = ServerSoulseek(api)
+
+    @Provides @Singleton
+    fun soundCloud(api: SessionApi): SoundCloud = ServerSoundCloud(api)
 
     @Provides @Singleton
     fun spotifyImports(api: SessionApi): SpotifyImports = ServerSpotifyImports(api)

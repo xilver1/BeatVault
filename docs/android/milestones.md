@@ -95,7 +95,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | **M16** | 5 | **Soulseek**: búsqueda con IA | M15 | 🟡 Funciona en la red real; falta medir el acierto con tus búsquedas |
 | **M17** | 5 | **Spotify**: investigación | — | ✅ Medido: el audio viene de YouTube, comprobado con el fragmento de Spotify |
 | **M18** | 5 | **Spotify**: importar playlists | M17 | 🟡 Pantalla de importación con YouTube y Soulseek a la vez; falta sincronizar y probarlo en tu móvil |
-| **M25** | 5 | **SoundCloud**: con tu cuenta, tus me gusta, tus playlists y su buscador, en la mejor calidad | M12a | ⬜ Investigado y medido con una cuenta gratuita (2026-12-29) |
+| **M25** | 5 | **SoundCloud**: con tu cuenta, tus me gusta, tus playlists y su buscador, en la mejor calidad | M12a | 🟨 Construido (2026-12-29); falta desplegarlo y probarlo en tu móvil con tu cuenta |
 
 **Orden**: M15, M16 y M22 se adelantaron el 2026-12-13, a petición tuya. Después van M19 y M20, y se intercala el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
@@ -781,7 +781,7 @@ Spotify»:
 
 ## M25 — SoundCloud: tu cuenta, tus me gusta y su buscador
 
-Decidido el 2026-12-29. **Siempre con la cuenta de cada usuario, nunca como invitado**, y sin la API oficial: la
+Decidido y construido el 2026-12-29. **Siempre con la cuenta de cada usuario, nunca como invitado**, y sin la API oficial: la
 música se saca de la web de SoundCloud con yt-dlp, en la mejor calidad que dé cada pista. Medido ese día con una
 cuenta gratuita: [investigación §9](soundcloud-research.md#9-con-cuenta-medido-el-2026-12-29).
 
@@ -794,29 +794,33 @@ ventana de inicio de sesión.
 - Una ventana integrada en la app abre la página de SoundCloud, con **correo** o con **Google**. Las otras opciones de
   esa página (Facebook, Apple) no se ofrecen ni se prueban.
 - En cuanto aparece la cookie `oauth_token` (en `m.soundcloud.com`), la app se queda solo con ella, la envía al
-  servidor y borra las cookies de la ventana. El servidor la escribe como un `cookies.txt` de una sola línea para
-  yt-dlp, que no necesita nada más y no admite usuario y contraseña.
+  servidor y borra las cookies de la ventana, antes de abrirla y al cerrarla. El servidor se la da a yt-dlp como
+  `username=oauth` y el token de contraseña, que es lo único que su cliente de SoundCloud acepta (no admite usuario y
+  contraseña de verdad); no hace falta un `cookies.txt`.
 - **Comprobado el 2026-12-29 en el emulador (Android 16) con tu cuenta**: Google no bloqueó la ventana. El botón de
   Google de SoundCloud abre su página en una ventana aparte; al terminar, vuelve sola a SoundCloud con la sesión
   iniciada. El token dura un año y yt-dlp lo acepta: es tu misma cuenta y lee tus me gusta. La ventana tiene que
   permitir abrir ventanas nuevas (`setSupportMultipleWindows` y `onCreateWindow`), porque Google se abre en una.
 - Google puede cambiar de criterio: desde 2021 dice bloquear estas ventanas, aunque hoy no lo hizo. Si un día
-  aparece «Este navegador o esta aplicación pueden no ser seguros», la ventana lo detecta y explica la salida: crear
-  una contraseña de SoundCloud con «¿Has olvidado tu contraseña?». No se esquiva haciendo pasar la ventana por un
-  navegador.
+  aparece «Este navegador o esta aplicación pueden no ser seguros», la salida es crear una contraseña de SoundCloud
+  con «¿Has olvidado tu contraseña?» y entrar con el correo. La ventana aún no lo detecta sola: Google no deja una
+  señal fiable en la dirección. No se esquiva haciendo pasar la ventana por un navegador.
 - La sesión va cifrada al servidor, igual que las cookies de YouTube: AES-256-GCM, columna nueva en `users`,
   migración 0019. Solo la leen los servicios internos. «Cerrar sesión de SoundCloud» la borra.
 - **Si SoundCloud deja de aceptarla**, yt-dlp sigue como invitado sin dar error ([incidencia
   17120](https://github.com/yt-dlp/yt-dlp/issues/17120)). El servicio lo comprueba antes de cada lectura y cada
-  descarga: si no vale, la marca como caducada, la descarga falla con «Tu sesión de SoundCloud ha caducado» y la
-  tarjeta vuelve a pedir entrar.
+  descarga: si no vale, la marca como caducada y responde 428. La pantalla vuelve a abrir la ventana («SoundCloud ha
+  cerrado tu sesión») y la descarga falla con ese motivo y un botón «Iniciar sesión en SoundCloud» en Descargas.
 
 **Pantalla SoundCloud** (nativa), con tres pestañas:
 
 - **Me gusta**: todas tus pistas con me gusta, de 200 en 200.
 - **Playlists**: las tuyas, las que te gustan y las que SoundCloud te prepara. Se abren como una playlist de YouTube:
   todo lo descargable ya elegido, y se baja a una playlist de BeatVault con el mismo nombre.
-- **Buscar**: el buscador de SoundCloud. También acepta un enlace pegado o compartido desde la app de SoundCloud.
+- **Buscar**: el buscador de SoundCloud. También acepta un enlace pegado de una pista o una playlist, también los
+  cortos `on.soundcloud.com`. Un enlace compartido desde la app de SoundCloud o pegado en el buscador de YouTube abre
+  esta pantalla en él.
+- Arriba de cada lista: cuántas se pueden descargar y cuántas son originales, y «Elegir todo».
 
 Cada pista lleva carátula, título, autor y duración, y una marca que dice qué se bajaría antes de elegirla:
 
@@ -830,44 +834,59 @@ Cada pista lleva carátula, título, autor y duración, y una marca que dice qu�
 | **Solo 30 s** | Es de Go+ | No |
 | **No disponible en tu país** | SoundCloud la bloquea | No |
 
-Si el autor la ofrece en otra web (Hypeddit, DropLoud…), la pista lleva además **Descarga en la web del autor**, que
-abre ese enlace en el navegador. Muchas veces ahí está el WAV o el 320. Lo tienen 78 de tus primeros 124 me gusta.
+Si el autor la ofrece en otra web (Hypeddit, DropLoud…), la pista lleva además **Descarga de su autor**, que abre ese
+enlace en el navegador. Muchas veces ahí está el WAV o el 320. Lo tienen 78 de tus primeros 124 me gusta.
 Esas webs no se automatizan: cada una pide algo distinto.
 
 **Servidor:**
 
 - **`yt-dlp-ingest`** lee con la sesión del usuario: `GET /soundcloud/likes`, `/soundcloud/playlists`,
-  `/soundcloud/playlist?url=` y `/soundcloud/search?q=`.
+  `/soundcloud/playlist?url=` y `/soundcloud/search?q=`. El gateway los ofrece igual a la app (y `GET`, `PUT` y
+  `DELETE /auth/soundcloud` para la sesión): ver `api/openapi.yaml`.
+  - Cada usuario tiene su propio cliente de yt-dlp con sus propias cabeceras: las de yt-dlp son de clase, compartidas
+    por todo el proceso, y mezclarían cuentas.
   - Usa el cliente de SoundCloud de yt-dlp, que ya resuelve el `client_id`, la cabecera de la sesión, la imitación de
     Chrome que pide DataDome, los reintentos y la paginación.
   - Pero la marca de cada pista sale del JSON de SoundCloud, no de las listas de yt-dlp. Sus listas no dicen si una
     pista se puede bajar (es lo que pide la incidencia 17120), y abrir cada pista con yt-dlp pide el enlace del
     original, que gasta el límite de abajo.
   - Ese cliente es interno de yt-dlp: la versión queda fijada y un test lo vigila al subirla.
-- **Descarga**: `POST /ingest/ytdlp` y `/ingest/ytdlp/batch` con el enlace de la pista y la fuente `soundcloud`.
-  - yt-dlp con la sesión (`username=oauth`) y el formato `download/bestaudio[format_id!*=preview]`: el original si lo
-    hay, si no el mejor AAC, y nunca el avance de 30 s.
+- **Descarga**: `POST /ingest/ytdlp` y `/ingest/ytdlp/batch` con el enlace de la pista; la fuente `soundcloud` sale
+  del enlace.
+  - yt-dlp con la sesión (`username=oauth`) y el formato `download[ext~=mp3|wav|aiff|flac|m4a…]/bestaudio`, sin el
+    original ni los avances en la segunda opción: el original si lo hay y es audio que la biblioteca lee, si no el
+    mejor AAC, y nunca el avance de 30 s.
   - **Sin convertir a MP3**: el M4A o el original tal cual.
   - El DRM y los avances son fallos definitivos con su motivo, no se reintentan.
 - **Ritmo de los originales**: medido, SoundCloud da 10 enlaces de original seguidos y luego responde 429 durante
   menos de un minuto. A 8 por minuto no corta nunca: 23 seguidos.
-  - El servicio pide como mucho 8 por minuto y cuenta.
-  - Un 429 no es un fallo: el trabajo vuelve a la cola un minuto después (`jobs.run_after`).
-  - Las pistas sin original no tienen este límite.
-- El gateway deja de aceptar cualquier dirección: solo YouTube, SoundCloud y Spotify (investigación §6).
-- El `client_id` de SoundCloud se guarda en el directorio de caché de yt-dlp, en un volumen compartido, en vez de
-  buscarlo cada pod al arrancar.
+  - Antes de pedir un original, el servicio reserva turno en el gateway (`POST /internal/soundcloud/original-turn`):
+    uno cada 7,5 s por cuenta, contado en Postgres, así que vale con varios pods a la vez.
+  - Si aun así llega un 429, yt-dlp reintenta tres veces, a 20 s.
+  - Las pistas sin original no piden turno.
+- El gateway deja de aceptar cualquier dirección: solo páginas de vídeo de YouTube y de pista de SoundCloud, más lo
+  elegido en una importación de Spotify (investigación §6).
+- Pendiente: guardar el `client_id` de SoundCloud en la caché de yt-dlp en un volumen compartido, en vez de buscarlo
+  cada pod al arrancar. Sin él funciona; solo tarda un poco más la primera lectura.
 - La pista guarda `soundcloud` como fuente, y su página como origen.
 
 **Fuera de este hito**: Go+ (sin suscripción no da nada más que 30 s), las pistas con DRM y las descargas de otras
 webs.
 
-Pruebas previstas:
+Pruebas:
 
-- **Emulador**: entrar con correo y con Google; una sesión caducada vuelve a pedir entrar.
-- **JVM**: la marca de cada pista sale de su JSON (casos reales anonimizados); solo se pueden elegir las
-  descargables; enlaces de SoundCloud pegados o compartidos.
-- **Rust (Postgres)**: la sesión entra cifrada y no sale hacia la app; cerrar sesión la borra; otro usuario no la ve.
-- **yt-dlp-ingest** (sin red): un original se pide antes que el AAC; el avance nunca se elige; un 429 vuelve a la cola;
-  una sesión que no vale falla sin bajar nada como invitado.
-- **Manual**: en tu móvil, con tu cuenta: tus me gusta, una playlist entera con originales y una búsqueda.
+- **Emulador** (antes de construir, 2026-12-29): entrar con Google en una ventana integrada da un token que yt-dlp
+  acepta.
+- **JVM** (app): el cliente de la API, el token sacado de las cookies, los enlaces pegados o compartidos (también los
+  cortos), los motivos de fallo; en la pantalla, solo se pueden elegir las descargables y que no tienes, una playlist
+  se abre con todo elegido y va entera a una de BeatVault, los me gusta llegan de página en página, una sesión que
+  SoundCloud cierra vuelve a la ventana, y la tarjeta de Añadir.
+- **Rust (Postgres)**: la sesión entra cifrada y no sale hacia la app; con ella se lee como el usuario hasta que
+  SoundCloud la rechaza; los turnos de original van espaciados; solo se descargan pistas de YouTube y SoundCloud.
+- **yt-dlp-ingest** (sin red): la marca de cada pista; el original antes que el AAC y nunca el avance; cada usuario con
+  su sesión, y una que no vale no lee como invitado; solo un original pide turno; lo que no se puede bajar ni se
+  intenta.
+- **Red real**, con tu cuenta, desde este PC: me gusta, playlists, una playlist, la búsqueda, un enlace a una pista, y
+  dos descargas (AAC 160 y un AIFF original, con un solo turno).
+- **Falta, manual**: en tu móvil, con tu cuenta: entrar, tus me gusta, una playlist entera con originales y una
+  búsqueda.

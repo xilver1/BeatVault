@@ -47,7 +47,11 @@ private fun DownloadDto.toModel(): Download {
     val track = track?.toEntity()?.toModel()
     return Download(
         jobId = jobId,
-        source = if (source == "soulseek") DownloadSource.Soulseek else DownloadSource.YouTube,
+        source = when (source) {
+            "soulseek" -> DownloadSource.Soulseek
+            "soundcloud" -> DownloadSource.SoundCloud
+            else -> DownloadSource.YouTube
+        },
         videoId = url?.let { videoIdOf(it) ?: spotifyIdOf(it) },
         title = track?.title ?: title,
         stage = when (status) {
@@ -68,5 +72,6 @@ private fun DownloadDto.toModel(): Download {
         waitingUntil = waitingUntil?.let { Instant.ofEpochMilli(epochMillis(it)) },
         attempts = attempts,
         chosenIn = import?.let { Download.ImportRef(it.id, it.position) },
+        url = url,
     )
 }

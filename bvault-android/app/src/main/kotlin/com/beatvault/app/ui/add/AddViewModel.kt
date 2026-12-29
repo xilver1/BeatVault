@@ -13,6 +13,7 @@ import com.beatvault.core.library.PlaylistRepository
 import com.beatvault.core.network.AppError
 import com.beatvault.core.network.Outcome
 import com.beatvault.core.network.map
+import com.beatvault.core.soundcloud.findSoundCloudLink
 import com.beatvault.core.upload.Uploads
 import com.beatvault.core.youtube.Video
 import com.beatvault.core.youtube.VideoList
@@ -92,6 +93,15 @@ class AddViewModel @Inject constructor(
     private val _spotifyImport = MutableStateFlow<String?>(null)
     val spotifyImport: StateFlow<String?> = _spotifyImport.asStateFlow()
 
+    /** A SoundCloud link to open, until its screen opens. */
+    private val _soundCloudLink = MutableStateFlow<String?>(null)
+    val soundCloudLink: StateFlow<String?> = _soundCloudLink.asStateFlow()
+
+    fun onSoundCloudOpened() {
+        _soundCloudLink.value = null
+        onLeaveSearch()
+    }
+
     fun onSpotifyImportOpened() {
         _spotifyImport.value = null
         onLeaveSearch()
@@ -133,6 +143,11 @@ class AddViewModel @Inject constructor(
         val text = _query.value.trim()
         if (text.isEmpty()) return
         leaveSearch()
+        // SoundCloud is read with the user's own account, on its own screen.
+        findSoundCloudLink(text)?.let {
+            _soundCloudLink.value = it
+            return
+        }
         // Its tracks are looked for on YouTube and Soulseek at once, on their own screen.
         val spotify = findSpotifyPlaylist(text)
         if (spotify != null) {
@@ -189,7 +204,7 @@ class AddViewModel @Inject constructor(
     /** Text from another app: a YouTube or Spotify link to download, or something to search for. */
     fun onShared(text: String) {
         onOpenYouTube()
-        if (findSpotifyPlaylist(text) != null) {
+        if (findSpotifyPlaylist(text) != null || findSoundCloudLink(text) != null) {
             _query.value = text
             return onSearch()
         }

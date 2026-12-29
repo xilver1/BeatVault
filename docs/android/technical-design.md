@@ -1104,22 +1104,27 @@ Servirá como origen de listas, no de audio. Está planteado en los hitos
 
 ### 12.7 SoundCloud
 
-Decidido, sin construir: [hito M25](milestones.md#m25--soundcloud-tu-cuenta-tus-me-gusta-y-su-buscador) e
+Construido el 2026-12-29: [hito M25](milestones.md#m25--soundcloud-tu-cuenta-tus-me-gusta-y-su-buscador) e
 [investigación §9](soundcloud-research.md#9-con-cuenta-medido-el-2026-12-29). Siempre con la cuenta del usuario.
 
 - **Sesión**: solo la cookie `oauth_token`. La app la toma de una ventana integrada (`WebView`) con la página de
   SoundCloud (correo o Google), en cuanto aparece en `m.soundcloud.com`. Necesita `setSupportMultipleWindows` y
-  `onCreateWindow`: Google se abre en otra ventana. Después borra las cookies de esa ventana y la envía al gateway, que la
-  guarda cifrada como las cookies de YouTube (`bvault_auth::encrypt_cookie`, migración 0019). Probado con Google en el
-  emulador el 2026-12-29: sin bloqueo, y el token dura un año.
-- **Lectura**: `yt-dlp-ingest` usa el cliente de SoundCloud de yt-dlp (`_call_api`, interno, con la versión fijada)
-  para las listas. Clasifica cada pista con su JSON: `policy` `BLOCK` (país) o `SNIP` (Go+);
+  `onCreateWindow`: Google se abre en otra ventana. Después borra las cookies de esa ventana y la envía al gateway
+  (`PUT /auth/soundcloud`, solo con sesión de usuario), que la guarda cifrada como las cookies de YouTube
+  (`bvault_auth::encrypt_cookie`, migración 0019). Solo `yt-dlp-ingest` la lee, con la clave interna. Probado con
+  Google en el emulador el 2026-12-29: sin bloqueo, y el token dura un año. App: `ui/soundcloud/SoundCloudSignIn.kt`.
+- **Lectura**: `yt-dlp-ingest` (`soundcloud.py`) usa el cliente de SoundCloud de yt-dlp (`_call_api`, interno) para
+  las listas, con un `YoutubeDL` por usuario y un diccionario de cabeceras propio en cada extractor (el de yt-dlp es
+  de clase y mezclaría cuentas). Clasifica cada pista con su JSON: `policy` `BLOCK` (país) o `SNIP` (Go+);
   `media.transcodings` todos `ctr-`/`cbc-` (DRM); `downloadable` y `has_downloads_left` (original); `preset` del mejor
   no cifrado (AAC 160, AAC 96, MP3 128). `purchase_url`: descarga en otra web.
-- **Descarga**: `username=oauth`, `format=download/bestaudio[format_id!*=preview]`, sin `FFmpegExtractAudio`. Se
-  comprueba que la sesión valió (`_HEADERS` con `Authorization`) antes de bajar nada.
-- **Límite**: como mucho 8 enlaces de original por minuto y por cuenta; un 429 devuelve el trabajo a la cola a un
-  minuto (`jobs.run_after`).
+- **Descarga**: `username=oauth`, `format=download[ext~='^(mp3|wav|aiff|aif|flac|m4a|aac)$']/bestaudio[format_id!=download][format_id!*=preview]`,
+  sin `FFmpegExtractAudio`. Se comprueba que la sesión valió (`_HEADERS` con `Authorization`) antes de bajar nada; si
+  no, `POST /internal/soundcloud/expired` y el gateway responde 428 a la app desde entonces. DRM, Go+ y bloqueadas
+  fallan sin intentarlo, como fallos definitivos.
+- **Límite**: como mucho un enlace de original cada 7,5 s por cuenta. El turno se reserva en Postgres
+  (`users.soundcloud_next_original`, `POST /internal/soundcloud/original-turn`), común a todos los pods; un 429 que
+  llegue igual lo reintenta yt-dlp (`extractor_retries` 3, a 20 s).
 
 ### 12.8 Bandcamp, Beatport y TIDAL
 

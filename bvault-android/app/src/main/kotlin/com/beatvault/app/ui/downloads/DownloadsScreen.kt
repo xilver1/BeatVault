@@ -79,6 +79,8 @@ class DownloadsActions(
     val onClearUploads: () -> Unit = {},
     /** The user's account, for what YouTube won't give without it. */
     val onOpenYouTubeAccount: () -> Unit = {},
+    /** SoundCloud, to sign in again when it ended the session. */
+    val onOpenSoundCloud: () -> Unit = {},
     val onAdd: () -> Unit = {},
     val onOpenGroup: (DownloadGroup, Boolean) -> Unit = { _, _ -> },
     /** Goes to the track, by its hash, in the library. */
@@ -96,6 +98,7 @@ class DownloadsActions(
 @Composable
 fun DownloadsRoute(
     onOpenYouTubeAccount: () -> Unit,
+    onOpenSoundCloud: () -> Unit,
     onAdd: () -> Unit,
     onOpenTrack: (String) -> Unit,
     onSearchSoulseek: (String) -> Unit,
@@ -123,13 +126,14 @@ fun DownloadsRoute(
     UiMessageEffect(message, snackbar, viewModel::onMessageShown)
     DownloadsScreen(
         state = state,
-        actions = remember(viewModel, onOpenYouTubeAccount, onAdd, onOpenTrack, onSearchSoulseek) {
+        actions = remember(viewModel, onOpenYouTubeAccount, onOpenSoundCloud, onAdd, onOpenTrack, onSearchSoulseek) {
             DownloadsActions(
                 onOrderChange = viewModel::onOrderChange,
                 onRetry = viewModel::onRetry,
                 onRefresh = viewModel::onRefresh,
                 onClearUploads = viewModel::onClearUploads,
                 onOpenYouTubeAccount = onOpenYouTubeAccount,
+                onOpenSoundCloud = onOpenSoundCloud,
                 onAdd = onAdd,
                 onOpenGroup = viewModel::onOpenGroup,
                 onOpenTrack = onOpenTrack,
@@ -249,6 +253,7 @@ private fun Transfers(state: DownloadsUiState, actions: DownloadsActions) {
                     onConnect = actions.onOpenYouTubeAccount,
                     onOpen = it.track?.let { track -> { actions.onOpenTrack(track.hash) } },
                     onSearchSoulseek = actions.onSearchSoulseek,
+                    onConnectSoundCloud = actions.onOpenSoundCloud,
                 )
             }
         }

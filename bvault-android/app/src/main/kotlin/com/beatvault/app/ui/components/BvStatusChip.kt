@@ -21,6 +21,7 @@ import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.downloads.DownloadStage
 import com.beatvault.core.library.AnalysisStatus
 import com.beatvault.core.soulseek.Confidence
+import com.beatvault.core.soundcloud.SoundCloudQuality
 import com.beatvault.core.upload.FileUpload
 
 @Composable
@@ -72,6 +73,17 @@ fun BvNotAsAskedChip(modifier: Modifier = Modifier) =
 @Composable
 fun BvQueueChip(modifier: Modifier = Modifier) =
     Chip(R.string.soulseek_queue, R.drawable.ic_schedule, BvTheme.colors.statusPending, modifier)
+
+/** What downloading a SoundCloud track would give, or why it can't be (milestone M25). */
+@Composable
+fun BvSoundCloudChip(quality: SoundCloudQuality, modifier: Modifier = Modifier) = when (quality) {
+    SoundCloudQuality.Original -> Chip(R.string.soundcloud_original, R.drawable.ic_check, BvTheme.colors.statusAnalyzed, modifier)
+    SoundCloudQuality.Aac160 -> Chip(R.string.soundcloud_aac, R.drawable.ic_download, BvTheme.colors.statusRunning, modifier)
+    SoundCloudQuality.Low -> Chip(R.string.soundcloud_low, R.drawable.ic_error, BvTheme.colors.statusPending, modifier)
+    SoundCloudQuality.Drm -> Chip(R.string.soundcloud_drm, R.drawable.ic_cloud_off, BvTheme.colors.statusFailed, modifier)
+    SoundCloudQuality.Preview -> Chip(R.string.soundcloud_preview, R.drawable.ic_cloud_off, BvTheme.colors.statusFailed, modifier)
+    SoundCloudQuality.Blocked -> Chip(R.string.soundcloud_blocked, R.drawable.ic_cloud_off, BvTheme.colors.statusFailed, modifier)
+}
 
 /** A state as icon + text; colour only reinforces it (visual design §4.1). */
 @Composable

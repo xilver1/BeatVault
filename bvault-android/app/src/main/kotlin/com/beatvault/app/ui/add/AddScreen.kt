@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -79,6 +78,7 @@ object AddTags {
     const val DRIVE = "add.drive"
     const val PHONE = "add.phone"
     const val SPOTIFY = "add.spotify"
+    const val SOUNDCLOUD = "add.soundcloud"
 }
 
 /** What the add screen can ask for. */
@@ -97,6 +97,8 @@ class AddActions(
     val onSoulseek: () -> Unit = {},
     /** Imports a playlist, choosing YouTube or Soulseek for each track. */
     val onSpotify: () -> Unit = {},
+    /** The user's likes, playlists and search, with their own account. */
+    val onSoundCloud: () -> Unit = {},
     val onDrive: () -> Unit = {},
     val onPhone: () -> Unit = {},
 )
@@ -117,11 +119,20 @@ fun AddRoute(
     onOpenSoulseek: () -> Unit,
     onImportSpotify: (String) -> Unit,
     onOpenSpotify: () -> Unit,
+    /** SoundCloud, open at a link if there is one. */
+    onOpenSoundCloud: (String) -> Unit,
     onOpenDownloads: () -> Unit,
     bottomBar: @Composable () -> Unit,
     accountMenu: @Composable () -> Unit,
     viewModel: AddViewModel = hiltViewModel(),
 ) {
+    val soundCloudLink by viewModel.soundCloudLink.collectAsStateWithLifecycle()
+    LaunchedEffect(soundCloudLink) {
+        soundCloudLink?.let {
+            onOpenSoundCloud(it)
+            viewModel.onSoundCloudOpened()
+        }
+    }
     val spotifyImport by viewModel.spotifyImport.collectAsStateWithLifecycle()
     LaunchedEffect(spotifyImport) {
         spotifyImport?.let {
@@ -151,7 +162,7 @@ fun AddRoute(
     AddScreen(
         state = state,
         query = query,
-        actions = remember(viewModel, onOpenYouTubeAccount, onOpenSoulseek, onOpenSpotify) {
+        actions = remember(viewModel, onOpenYouTubeAccount, onOpenSoulseek, onOpenSpotify, onOpenSoundCloud) {
             AddActions(
                 onQueryChange = viewModel::onQueryChange,
                 onSearch = viewModel::onSearch,
@@ -165,6 +176,7 @@ fun AddRoute(
                 onCloseYouTube = viewModel::onCloseYouTube,
                 onSoulseek = onOpenSoulseek,
                 onSpotify = onOpenSpotify,
+                onSoundCloud = { onOpenSoundCloud("") },
                 onDrive = {
                     try {
                         drive.launch(AUDIO)
@@ -370,7 +382,7 @@ private fun Sources(actions: AddActions, modifier: Modifier = Modifier) {
     }
 }
 
-/** Two by two, both as tall as the one that needs more; the last one, alone, across. */
+/** Two by two, each as tall as the other in its row. */
 @Composable
 private fun SourceCards(actions: AddActions) {
     Column(Modifier.padding(horizontal = BvTheme.spacing.l), verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.m)) {
@@ -408,13 +420,23 @@ private fun SourceCards(actions: AddActions) {
                 modifier = card.testTag(AddTags.DRIVE),
             )
         }
-        BvSourceCard(
-            icon = R.drawable.ic_smartphone,
-            name = stringResource(R.string.source_phone),
-            detail = stringResource(R.string.source_phone_body),
-            onClick = actions.onPhone,
-            modifier = Modifier.fillMaxWidth().testTag(AddTags.PHONE),
-        )
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(BvTheme.spacing.m)) {
+            val card = Modifier.weight(1f).fillMaxHeight()
+            BvSourceCard(
+                icon = R.drawable.ic_graphic_eq,
+                name = stringResource(R.string.source_soundcloud),
+                detail = stringResource(R.string.source_soundcloud_body),
+                onClick = actions.onSoundCloud,
+                modifier = card.testTag(AddTags.SOUNDCLOUD),
+            )
+            BvSourceCard(
+                icon = R.drawable.ic_smartphone,
+                name = stringResource(R.string.source_phone),
+                detail = stringResource(R.string.source_phone_body),
+                onClick = actions.onPhone,
+                modifier = card.testTag(AddTags.PHONE),
+            )
+        }
     }
 }
 

@@ -19,7 +19,7 @@ enum class DownloadStage {
     val isActive get() = this == Queued || this == Downloading || this == Analyzing
 }
 
-enum class DownloadSource { YouTube, Soulseek }
+enum class DownloadSource { YouTube, Soulseek, SoundCloud }
 
 data class Download(
     val jobId: Long,
@@ -40,6 +40,8 @@ data class Download(
     val attempts: Int = 0,
     /** The Spotify import it was chosen in, where another source can be chosen. */
     val chosenIn: ImportRef? = null,
+    /** The page it was downloaded from, for the sources that have one. */
+    val url: String? = null,
 ) {
     /** A playlist the track goes to. */
     data class Target(val id: String, val name: String)
@@ -51,6 +53,15 @@ data class Download(
 enum class DownloadProblem {
     /** YouTube wants a signed-in session: the cookies are missing or expired. */
     SignInRequired,
+
+    /** SoundCloud no longer accepts the user's session. */
+    SoundCloudSignIn,
+
+    /** Encrypted (DRM): no one can download it. */
+    Protected,
+
+    /** For Go+ subscribers only: without it, a 30-second preview. */
+    PreviewOnly,
     Private,
     Unavailable,
 
@@ -79,6 +90,9 @@ enum class DownloadProblem {
             error.startsWith("no_source") -> NoSource
             error.startsWith("bad_") -> NotWhatItClaimed
             error.startsWith("Not on YouTube") -> NotOnYouTube
+            error.startsWith("SoundCloud: sign in") -> SoundCloudSignIn
+            error.contains("DRM protected") -> Protected
+            error.contains("30-second preview") -> PreviewOnly
             error.contains("Private video", ignoreCase = true) -> Private
             error.contains("Sign in", ignoreCase = true) || error.contains("cookies", ignoreCase = true) -> SignInRequired
             error.contains("unavailable", ignoreCase = true) || error.contains("not available", ignoreCase = true) -> Unavailable

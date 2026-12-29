@@ -46,6 +46,7 @@ import com.beatvault.app.ui.player.PlayerRoute
 import com.beatvault.app.ui.playlists.PlaylistDetailRoute
 import com.beatvault.app.ui.playlists.PlaylistsRoute
 import com.beatvault.app.ui.soulseek.SoulseekRoute
+import com.beatvault.app.ui.soundcloud.SoundCloudRoute
 import com.beatvault.app.ui.start.StartDestination
 import com.beatvault.app.ui.start.StartViewModel
 import com.beatvault.app.ui.welcome.WelcomeRoute
@@ -70,6 +71,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object DjDestination
 /** [prompt] fills in what to look for: the soulseek screen keeps it under that name. */
 @Serializable data class SoulseekDestination(val prompt: String = "")
+/** The user's SoundCloud, open at [link] if there is one. The view model keeps it under that name. */
+@Serializable data class SoundCloudDestination(val link: String = "")
 /** A Spotify playlist to import from its [url], or the import [id], open at the track at [position]. */
 @Serializable data class ImportDestination(val url: String = "", val id: String = "", val position: Int = -1)
 
@@ -128,6 +131,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
     val openPlayer = { navController.navigate(PlayerDestination) { launchSingleTop = true } }
     val openYouTube = { navController.navigate(YouTubeDestination) { launchSingleTop = true } }
     val openDownloads = { navController.selectTab(BvTab.Downloads) }
+    val openSoundCloud = { link: String -> navController.navigate(SoundCloudDestination(link)) { launchSingleTop = true } }
     val accountMenu = @Composable {
         DjModeButton(onClick = { navController.navigate(DjDestination) { launchSingleTop = true } })
         AccountMenu(
@@ -186,6 +190,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
                 onOpenSoulseek = { navController.navigate(SoulseekDestination()) { launchSingleTop = true } },
                 onImportSpotify = { navController.navigate(ImportDestination(url = it)) },
                 onOpenSpotify = { navController.navigate(ImportDestination()) { launchSingleTop = true } },
+                onOpenSoundCloud = openSoundCloud,
                 onOpenDownloads = openDownloads,
                 bottomBar = { bottomBar(BvTab.Add) },
                 accountMenu = accountMenu,
@@ -194,6 +199,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
         composable<DownloadsDestination> {
             DownloadsRoute(
                 onOpenYouTubeAccount = openYouTube,
+                onOpenSoundCloud = { openSoundCloud("") },
                 onAdd = { navController.selectTab(BvTab.Add) },
                 onOpenTrack = {
                     ongoing.onSeeTrack(it)
@@ -228,6 +234,13 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
         composable<SoulseekDestination> {
             SoulseekRoute(
                 onBack = { navController.popBackStack<SoulseekDestination>(inclusive = true) },
+                onOpenDownloads = openDownloads,
+                bottomBar = player,
+            )
+        }
+        composable<SoundCloudDestination> {
+            SoundCloudRoute(
+                onBack = { navController.popBackStack<SoundCloudDestination>(inclusive = true) },
                 onOpenDownloads = openDownloads,
                 bottomBar = player,
             )

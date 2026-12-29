@@ -202,6 +202,20 @@ class AddViewModelTest {
     }
 
     @Test
+    fun aSoundCloudLinkOpensSoundCloudPastedOrShared() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        search(vm, "https://m.soundcloud.com/artist/a-track?si=1")
+        assertEquals("https://soundcloud.com/artist/a-track", vm.soundCloudLink.value)
+        assertEquals("not searched on YouTube", SearchState.None, vm.state.value.search)
+        vm.onSoundCloudOpened()
+        assertNull(vm.soundCloudLink.value)
+
+        vm.onShared("Escucha esto en SoundCloud https://on.soundcloud.com/AbC12")
+        runCurrent()
+        assertEquals("https://on.soundcloud.com/AbC12", vm.soundCloudLink.value)
+    }
+
+    @Test
     fun withoutAPlaylistToJoinOnlyTheChosenOnesAreAskedFor() = runTest(main.dispatcher) {
         aPlaylistOnYouTube()
         youTube.downloadedBefore = setOf(b)

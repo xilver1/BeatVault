@@ -356,3 +356,39 @@ data class SoulseekDownloadDto(
 
 @Serializable
 data class SoulseekQueuedDto(val queued: Int)
+
+// ---- SoundCloud (M25) ----
+
+@Serializable
+data class SoundCloudStatusDto(val status: String)
+
+@Serializable
+data class SoundCloudSessionDto(val token: String)
+
+@Serializable
+data class SoundCloudTrackDto(
+    val url: String,
+    val title: String,
+    val artist: String? = null,
+    @SerialName("duration_seconds") val durationSeconds: Double? = null,
+    @SerialName("artwork_url") val artworkUrl: String? = null,
+    /** `original`, `aac_160`, `low`, `drm`, `preview` or `blocked`. */
+    val quality: String,
+    @SerialName("external_download") val externalDownload: String? = null,
+)
+
+@Serializable
+data class SoundCloudTracksDto(val tracks: List<SoundCloudTrackDto>, val next: String? = null)
+
+@Serializable
+data class SoundCloudPlaylistSummaryDto(
+    val title: String,
+    val url: String,
+    /** `own`, `liked` or `for_you`. */
+    val kind: String,
+    @SerialName("track_count") val trackCount: Int? = null,
+    @SerialName("artwork_url") val artworkUrl: String? = null,
+)
+
+@Serializable
+data class SoundCloudPlaylistDto(val title: String, val url: String, val tracks: List<SoundCloudTrackDto>)

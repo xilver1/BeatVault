@@ -21,6 +21,9 @@ sealed interface AppError {
     /** YouTube doesn't recognise the user: not connected, or no longer. */
     data object YouTubeSignIn : AppError
 
+    /** The server holds no SoundCloud session of the user's, or SoundCloud refused it. */
+    data object SoundCloudSignIn : AppError
+
     /** The user closed Google's page, or didn't allow reading their playlists. */
     data object GoogleDenied : AppError
 
