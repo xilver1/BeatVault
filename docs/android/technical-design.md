@@ -1108,9 +1108,10 @@ Decidido, sin construir: [hito M25](milestones.md#m25--soundcloud-tu-cuenta-tus-
 [investigación §9](soundcloud-research.md#9-con-cuenta-medido-el-2026-12-29). Siempre con la cuenta del usuario.
 
 - **Sesión**: solo la cookie `oauth_token`. La app la toma de una ventana integrada (`WebView`) con la página de
-  SoundCloud, en cuanto aparece. Después borra las cookies de esa ventana y la envía al gateway, que la guarda cifrada
-  como las cookies de YouTube (`bvault_auth::encrypt_cookie`, migración 0019). Google no permite entrar en ventanas
-  integradas: sus usuarios crean una contraseña de SoundCloud o importan un `cookies.txt`.
+  SoundCloud (correo o Google), en cuanto aparece en `m.soundcloud.com`. Necesita `setSupportMultipleWindows` y
+  `onCreateWindow`: Google se abre en otra ventana. Después borra las cookies de esa ventana y la envía al gateway, que la
+  guarda cifrada como las cookies de YouTube (`bvault_auth::encrypt_cookie`, migración 0019). Probado con Google en el
+  emulador el 2026-12-29: sin bloqueo, y el token dura un año.
 - **Lectura**: `yt-dlp-ingest` usa el cliente de SoundCloud de yt-dlp (`_call_api`, interno, con la versión fijada)
   para las listas. Clasifica cada pista con su JSON: `policy` `BLOCK` (país) o `SNIP` (Go+);
   `media.transcodings` todos `ctr-`/`cbc-` (DRM); `downloadable` y `has_downloads_left` (original); `preset` del mejor

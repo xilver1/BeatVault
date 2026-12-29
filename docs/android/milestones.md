@@ -789,18 +789,21 @@ cuenta gratuita: [investigación §9](soundcloud-research.md#9-con-cuenta-medido
 guarda una sesión válida de ese usuario: si la hay, abre la pantalla de SoundCloud; si no la hay o caducó, abre la
 ventana de inicio de sesión.
 
-**Inicio de sesión** (técnico §12.7):
+**Inicio de sesión** (técnico §12.7). El usuario solo inicia sesión, como en la web, y no exporta ni importa nada:
 
-- **Correo y contraseña**, en una ventana integrada en la app con la página de SoundCloud. En cuanto aparece la cookie
-  `oauth_token`, la app se queda solo con ella, la envía al servidor y borra las cookies de esa ventana. yt-dlp no
-  necesita nada más, y no admite usuario y contraseña.
-- **Google** no deja iniciar sesión dentro de ventanas integradas en otras apps desde 2021: lo rechaza con
-  `disallowed_useragent`. No se esquiva haciendo pasar la ventana por un navegador. Lo primero de este hito es
-  probar en el emulador qué hace exactamente el botón de Google de SoundCloud en esa ventana. Si Google lo
-  rechaza, como se espera, la ventana lo dice y ofrece dos salidas:
-  - **Crear una contraseña de SoundCloud**: «¿Has olvidado tu contraseña?» con el correo de Google, una sola vez.
-    Después se entra con el correo, y la cuenta sigue pudiendo entrar con Google en la web.
-  - **Importar un `cookies.txt`** de un navegador donde ya hayas entrado, como con YouTube.
+- Una ventana integrada en la app abre la página de SoundCloud, con **correo** o con **Google**. Las otras opciones de
+  esa página (Facebook, Apple) no se ofrecen ni se prueban.
+- En cuanto aparece la cookie `oauth_token` (en `m.soundcloud.com`), la app se queda solo con ella, la envía al
+  servidor y borra las cookies de la ventana. El servidor la escribe como un `cookies.txt` de una sola línea para
+  yt-dlp, que no necesita nada más y no admite usuario y contraseña.
+- **Comprobado el 2026-12-29 en el emulador (Android 16) con tu cuenta**: Google no bloqueó la ventana. El botón de
+  Google de SoundCloud abre su página en una ventana aparte; al terminar, vuelve sola a SoundCloud con la sesión
+  iniciada. El token dura un año y yt-dlp lo acepta: es tu misma cuenta y lee tus me gusta. La ventana tiene que
+  permitir abrir ventanas nuevas (`setSupportMultipleWindows` y `onCreateWindow`), porque Google se abre en una.
+- Google puede cambiar de criterio: desde 2021 dice bloquear estas ventanas, aunque hoy no lo hizo. Si un día
+  aparece «Este navegador o esta aplicación pueden no ser seguros», la ventana lo detecta y explica la salida: crear
+  una contraseña de SoundCloud con «¿Has olvidado tu contraseña?». No se esquiva haciendo pasar la ventana por un
+  navegador.
 - La sesión va cifrada al servidor, igual que las cookies de YouTube: AES-256-GCM, columna nueva en `users`,
   migración 0019. Solo la leen los servicios internos. «Cerrar sesión de SoundCloud» la borra.
 - **Si SoundCloud deja de aceptarla**, yt-dlp sigue como invitado sin dar error ([incidencia
@@ -861,7 +864,7 @@ webs.
 
 Pruebas previstas:
 
-- **Emulador**: entrar con correo; qué hace el botón de Google; una sesión caducada vuelve a pedir entrar.
+- **Emulador**: entrar con correo y con Google; una sesión caducada vuelve a pedir entrar.
 - **JVM**: la marca de cada pista sale de su JSON (casos reales anonimizados); solo se pueden elegir las
   descargables; enlaces de SoundCloud pegados o compartidos.
 - **Rust (Postgres)**: la sesión entra cifrada y no sale hacia la app; cerrar sesión la borra; otro usuario no la ve.

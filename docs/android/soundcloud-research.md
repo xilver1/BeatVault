@@ -208,33 +208,10 @@ A 8 por minuto no cortó nunca (23 seguidos). No se sabe si cuenta por cuenta o 
 - Si la sesión no vale, sigue como invitado sin error. Hay que comprobarlo antes.
 
 **Inicio de sesión.** yt-dlp solo acepta la cookie `oauth_token`; la entrada con usuario y contraseña está
-desactivada en su código. Con correo basta la página de SoundCloud en una ventana integrada. Google rechaza iniciar
-sesión en esas ventanas desde 2021 ([Google](https://developers.googleblog.com/2021/06/upcoming-security-changes-to-googles-oauth-2.0-authorization-endpoint.html)).
-Las salidas son crear una contraseña de SoundCloud con «¿Has olvidado tu contraseña?», o importar un `cookies.txt`.
-SoundCloud permite tener las dos formas de entrar a la vez
-([SoundCloud](https://help.soundcloud.com/hc/en-us/articles/115003447847)).
-
-## Cómo se midió
-
-- yt-dlp `2026.12.12` (rama principal) en un PC, como invitado y sin caché, y la versión desplegada en el clúster con la
-  cuenta de demostración.
-- Las 696 pistas se clasificaron leyendo su ficha, sin bajar el audio. De 25 "disponibles", tomando una de cada siete,
-  las 25 daban un formato completo; de 6 de Go+, las 6 solo el avance; de 6 con DRM, las 6 dieron error.
-- Solo se bajaron tres pistas, con licencia Creative Commons o sin derechos reservados según su ficha.
-
-## Fuentes
-
-1. [High Quality Streaming](https://help.soundcloud.com/hc/en-us/articles/360051838074) — ayuda de SoundCloud
-2. [Audio Streaming Formats](https://help.soundcloud.com/hc/en-us/articles/53385714099611-Audio-Streaming-Formats) — ayuda de SoundCloud
-3. [Introducing AAC HLS on SoundCloud APIs](https://developers.soundcloud.com/blog/api-streaming-urls) — blog de desarrollo, 2025
-4. [SoundCloud downloads are changing](https://ra.co/news/86182) — Resident Advisor, octubre de 2026
-5. [Go+ no siempre encuentra el de 256 kbps](https://github.com/yt-dlp/yt-dlp/issues/17948) — yt-dlp, abierta
-6. [Límite de peticiones con token](https://github.com/scdl-org/scdl/issues/566) — scdl, abierta
-7. [Límite con los archivos originales](https://github.com/yt-dlp/yt-dlp/issues/15093) — yt-dlp, abierta
-8. [Avisar del fallo de inicio de sesión](https://github.com/yt-dlp/yt-dlp/issues/17120) — yt-dlp, abierta
-9. [DRM en scdl](https://github.com/scdl-org/scdl/issues/593) — scdl, abierta
-10. [Claves de la API en autoservicio](https://developers.soundcloud.com/blog/vibe-coding-ai-agent-docs-self-serve-api-keys) — blog de desarrollo
-11. [Condiciones de la API](https://developers.soundcloud.com/docs/api/terms-of-use)
-12. [No se encuentra el `client_id`](https://github.com/yt-dlp/yt-dlp/issues/16742) — yt-dlp, abierta
-13. [Petición de admitir los formatos cifrados](https://github.com/yt-dlp/yt-dlp/issues/17335) — yt-dlp, rechazada
-14. [Condiciones de uso](https://soundcloud.com/terms-of-use)
+desactivada en su código. **Probado en el emulador con tu cuenta de Google** (Android 16): la página de SoundCloud en
+una ventana integrada de la app deja entrar con Google sin bloqueo. Google se abre en una ventana aparte y vuelve sola.
+Queda `oauth_token` en `m.soundcloud.com`, válido un año, más un `oauth_refresh_token` de seis meses. yt-dlp lo acepta.
+Google dice bloquear estas ventanas desde 2021
+([Google](https://developers.googleblog.com/2021/06/upcoming-security-changes-to-googles-oauth-2.0-authorization-endpoint.html)),
+así que puede cambiar. La salida, entonces, es crear una contraseña de SoundCloud: SoundCloud permite las dos formas de
+entrar a la vez ([SoundCloud](https://help.soundcloud.com/hc/en-us/articles/115003447847)).
