@@ -51,6 +51,13 @@ tales (antes el análisis los saltaba).
 
 ## Criterio
 
+> **Desde el 2026-12-29 la app ya no dice «suena a»** (ver hito M23, «Solo lo medido»): dice qué es el archivo
+> y hasta dónde llegan sus agudos, «AAC 160 · agudos hasta 16,5 kHz, como un MP3 128». El servidor sigue
+> calculando `sounds_like` y `reaches_320` como se describe aquí, pero la app solo usa de ellos lo que no es
+> deducción: si no se puede saber y si pasó por Opus. Motivo: el AAC 160 antiguo de SoundCloud corta en
+> 16,6 kHz y salía «suena a 128», cuando por debajo del corte un AAC suena más limpio que un MP3 128; eso no se
+> mide, así que no se dice.
+
 Solo cuenta el sonido, no de dónde viene el archivo: la misma canción, venga de donde venga, se juzga igual.
 Y se dice en la escala que el DJ ya conoce, sin adjetivos: **a qué suena**.
 

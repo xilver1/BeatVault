@@ -458,6 +458,14 @@ el archivo. Se dice a qué suena, en la escala que ya conoce: 128, 320, FLAC.
 - **Opus convertido** (2026-12-16, a raíz de una descarga de YouTube que decía «Suena a 320»): «Suena peor que
   320», revisión 5. ✅ Rust con un corte sintético y calibrado (§11.2); ✅ Robolectric, la frase y la tarjeta.
 - **Manual**: en el móvil, una descarga de Soulseek que se sepa falsa, y ver la frase al analizarse.
+- **Solo lo medido** (2026-12-29, a petición del usuario, tras ver «AAC 160, pero suena a 128» en SoundCloud):
+  la app ya no dice «suena a» ni «no llega a 320», que eran deducciones. Dice qué es el archivo y hasta dónde
+  llegan sus agudos: «AAC 160 · agudos hasta 16,5 kHz, como un MP3 128», «MP3 320 · agudos hasta 20,5 kHz»,
+  «WAV · agudos completos», «MP3 320 · pasó por Opus». «Como un MP3 N» compara solo el corte con la tabla de
+  LAME, y no se pone cuando el archivo ya es ese MP3. ⚠ y rojo cuando los agudos acaban antes que los de un 320
+  de LAME (19,9 kHz) o pasó por Opus. Cambio solo de la app: el corte ya estaba medido y guardado en cada tema,
+  así que no hace falta volver a analizar nada. Medido ese día: la calidad cuesta 0,05–0,25 s de un análisis
+  de ~1 s por tema de 6 min en el PC; en el servidor, un tema de 5,8 min tardó 0,8 s entero.
 
 ## M24 — Editar cualquier USB
 

@@ -35,34 +35,59 @@ object QualityTags {
 }
 
 /**
- * One line on what the sound is really worth: «Suena a 320», or «FLAC, pero suena a
- * 128 · no llega a 320» when the file says more than it holds. Tapping it opens the card.
+ * One line with only what was measured: what the file is, and how high its treble
+ * reaches, «AAC 160 · agudos hasta 16,5 kHz, como un MP3 128». Nothing about how it
+ * sounds beyond that: the cut is measured, the rest would be a guess. Tapping it
+ * opens the card.
  */
 @Composable
 fun BvQualityLine(quality: SoundQuality, format: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val below = quality.reaches320 == false
-    val text = when {
-        quality.soundsLike == Sound.Unknown -> stringResource(R.string.quality_unknown)
-        // Says it all, and below 320 already: no ⚠ besides.
-        quality.soundsLike == Sound.Opus -> when (quality.claims) {
-            Sound.Lossless -> stringResource(R.string.quality_but_worse_than_320, claimLabel(quality.claims, format))
-            else -> stringResource(R.string.quality_worse_than_320)
-        }
-        quality.soundsLike == quality.claims -> stringResource(R.string.quality_sounds_like, soundLabel(quality.soundsLike))
-        else -> stringResource(
-            R.string.quality_but_sounds_like,
-            claimLabel(quality.claims, format),
-            soundLabel(quality.soundsLike),
-        )
-    }
+    val warn = quality.shortOfTreble()
+    val text = summary(quality, format)
     Text(
-        if (below && quality.soundsLike != Sound.Opus) "$text · ⚠ ${stringResource(R.string.quality_below_320)}" else text,
+        if (warn) "⚠ $text" else text,
         style = MaterialTheme.typography.labelMedium,
-        color = if (below) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
             .testTag(QualityTags.LINE)
             .clickable(role = Role.Button, onClick = onClick),
     )
+}
+
+/** Where LAME's MP3 at that many kbps cuts the treble, measured on its own encodes. */
+private val LAME_CUTS = listOf(12_000 to 64, 15_000 to 96, 16_500 to 112, 17_300 to 128, 18_100 to 160, 19_100 to 192, 19_900 to 256, 21_001 to 320)
+
+/** The MP3 by LAME that cuts the treble at [hz]; null above where any of them does. */
+internal fun lameKbps(hz: Int): Int? = LAME_CUTS.firstOrNull { hz < it.first }?.second
+
+/** The usual MP3 rates, to tell one step apart: encoders and VBR averages differ by that much. */
+private val RATES = listOf(64, 96, 112, 128, 160, 192, 224, 256, 320)
+
+/** Below where a 320 by LAME reaches, or through Opus: less treble than the best MP3. */
+private fun SoundQuality.shortOfTreble() =
+    soundsLike == Sound.Opus || cutoffHz?.let { it < 19_900 } == true
+
+@Composable
+private fun summary(quality: SoundQuality, format: String?): String {
+    val file = claimLabel(quality.claims, format)
+    val cut = quality.cutoffHz
+    return when {
+        quality.soundsLike == Sound.Unknown -> stringResource(R.string.quality_unknown)
+        quality.soundsLike == Sound.Opus -> stringResource(R.string.quality_opus, file)
+        cut == null -> stringResource(R.string.quality_full, file)
+        else -> {
+            val like = lameKbps(cut)
+            val claims = quality.claims
+            // An MP3 cut where its own rate cuts needs no comparison with itself.
+            val asItSays = like == null || claims is Sound.Lossy && claims.codec == "mp3" &&
+                RATES.indexOf(like).let { it >= 0 && it >= RATES.indexOf(claims.kbps) - 1 }
+            if (asItSays) {
+                stringResource(R.string.quality_cut, file, khz(cut))
+            } else {
+                stringResource(R.string.quality_cut_like, file, khz(cut), like!!)
+            }
+        }
+    }
 }
 
 /** All that was measured, in words a DJ knows. */
@@ -93,24 +118,25 @@ private fun QualityCard(title: String, quality: SoundQuality, format: String?) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(title, style = MaterialTheme.typography.titleMedium)
-        val below = quality.reaches320 == false
+        val warn = quality.shortOfTreble()
         Text(
-            when (quality.soundsLike) {
-                Sound.Unknown -> stringResource(R.string.quality_unknown)
-                Sound.Opus -> stringResource(R.string.quality_worse_than_320)
-                else -> stringResource(R.string.quality_sounds_like, soundLabel(quality.soundsLike))
-            },
+            summary(quality, format),
             style = MaterialTheme.typography.headlineSmall,
-            color = if (below) MaterialTheme.colorScheme.error else Color.Unspecified,
+            color = if (warn) MaterialTheme.colorScheme.error else Color.Unspecified,
         )
         Text(
             stringResource(R.string.quality_file_says, claimLabel(quality.claims, format)),
             style = MaterialTheme.typography.bodyMedium,
         )
+        val cut = quality.cutoffHz
         when {
             quality.soundsLike == Sound.Unknown -> Note(stringResource(R.string.quality_unknown_note))
             quality.soundsLike == Sound.Opus -> Note(stringResource(R.string.quality_opus_note))
-            below -> Note(stringResource(R.string.quality_below_320_note))
+            cut != null && warn -> Note(stringResource(R.string.quality_cut_note, khz(cut)))
+        }
+        val claims = quality.claims
+        if (claims is Sound.Lossy && claims.codec == "aac" && cut != null && quality.soundsLike != Sound.Opus) {
+            Note(stringResource(R.string.quality_aac_note))
         }
         HorizontalDivider()
         Fact(
@@ -172,15 +198,6 @@ private fun Fact(label: String, value: String, warn: Boolean = false, note: Stri
 @Composable
 private fun Note(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** «FLAC», «320», «AAC 256»: the sound as a DJ names it. */
-@Composable
-private fun soundLabel(sound: Sound): String = when (sound) {
-    Sound.Lossless -> stringResource(R.string.sound_lossless)
-    is Sound.Lossy -> if (sound.codec == "mp3") sound.kbps.toString() else "${sound.codec.uppercase()} ${sound.kbps}"
-    Sound.Opus -> "Opus"
-    Sound.Unknown -> stringResource(R.string.quality_unknown_short)
 }
 
 /** What the file says: its format, «MP3 320», «WAV». */

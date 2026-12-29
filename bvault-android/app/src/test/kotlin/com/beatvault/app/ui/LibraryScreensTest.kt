@@ -11,7 +11,9 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -77,7 +79,7 @@ class LibraryScreensTest {
     }
 
     @Test
-    fun rowsSayWhatTheSoundIsWorth() {
+    fun rowsSayOnlyWhatWasMeasured() {
         val mp3 = { kbps: Int -> Sound.Lossy("mp3", kbps) }
         library(
             LibraryUiState(
@@ -90,8 +92,29 @@ class LibraryScreensTest {
                 ),
             ),
         )
-        seen("MP3 320, pero suena a 128 · ⚠ no llega a 320")
-        seen("FLAC, pero suena a 192 · ⚠ no llega a 320")
+        seen("⚠ MP3 320 · agudos hasta 16,8 kHz, como un MP3 128")
+        seen("⚠ FLAC · agudos hasta 18,9 kHz, como un MP3 192")
+        compose.onAllNodesWithText("suena", substring = true, ignoreCase = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun anAacIsComparedOnlyByWhereItsTrebleStops() {
+        val mp3 = { kbps: Int -> Sound.Lossy("mp3", kbps) }
+        library(
+            LibraryUiState(
+                listOf(
+                    // SoundCloud's older AAC: cut where an MP3 128 is, which is all that can be said.
+                    track("c").copy(quality = SoundQuality(mp3(128), Sound.Lossy("aac", 160), cutoffHz = 16_521, reaches320 = false)),
+                    // An MP3 cut where its own rate cuts is not compared with itself.
+                    track("d").copy(quality = SoundQuality(mp3(192), mp3(192), cutoffHz = 19_000, reaches320 = false)),
+                ),
+            ),
+        )
+        seen("⚠ AAC 160 · agudos hasta 16,5 kHz, como un MP3 128")
+        seen("⚠ MP3 192 · agudos hasta 19 kHz")
+        compose.onNodeWithText("19 kHz, como", substring = true).assertDoesNotExist()
+        compose.onAllNodesWithTag(QualityTags.LINE)[0].performClick()
+        seen("un AAC suele sonar más limpio")
     }
 
     @Test
@@ -100,17 +123,24 @@ class LibraryScreensTest {
             LibraryUiState(
                 listOf(
                     track("c").copy(format = "wav", quality = SoundQuality(Sound.Lossless, Sound.Lossless, reaches320 = true)),
-                    track("e").copy(quality = SoundQuality(Sound.Unknown, Sound.Lossy("mp3", 320))),
+                    track("f").copy(quality = SoundQuality(Sound.Lossy("mp3", 320), Sound.Lossy("mp3", 320), cutoffHz = 20_480, reaches320 = true)),
                 ),
             ),
         )
-        seen("Suena a FLAC")
+        seen("WAV · agudos completos")
+        seen("MP3 320 · agudos hasta 20,5 kHz")
+        compose.onNodeWithText("⚠", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun whatCantBeMeasuredIsNotGuessed() {
+        library(LibraryUiState(listOf(track("e").copy(quality = SoundQuality(Sound.Unknown, Sound.Lossy("mp3", 320))))))
         seen("Calidad: no se puede saber")
         compose.onNodeWithText("⚠", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun opusConvertedSaysItSoundsWorseThan320() {
+    fun opusConvertedSaysSo() {
         library(
             LibraryUiState(
                 listOf(
@@ -124,11 +154,10 @@ class LibraryScreensTest {
                 ),
             ),
         )
-        seen("Suena peor que 320")
-        seen("FLAC, pero suena peor que 320")
-        compose.onNodeWithText("⚠", substring = true).assertDoesNotExist()
+        seen("⚠ MP3 320 · pasó por Opus")
+        seen("⚠ FLAC · pasó por Opus")
         compose.onAllNodesWithTag(QualityTags.LINE)[0].performClick()
-        seen("Pasó por Opus")
+        seen("Tiene la huella de Opus")
     }
 
     @Test
@@ -157,6 +186,7 @@ class LibraryScreensTest {
         compose.onNodeWithTag(QualityTags.SHEET).assertExists()
         seen("El archivo dice: FLAC")
         seen("Hasta 16,8 kHz")
+        seen("Por encima de 16,8 kHz no hay nada")
         seen("96 kHz, pero no tiene nada más de lo que cabe en 44,1")
         seen("24, pero usa 16")
         seen("1 momento aplanado")
