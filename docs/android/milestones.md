@@ -95,7 +95,7 @@ M4, M5 y M12, incluido iniciar sesión en YouTube. La PKI ya está montada (téc
 | **M16** | 5 | **Soulseek**: búsqueda con IA | M15 | 🟡 Funciona en la red real; falta medir el acierto con tus búsquedas |
 | **M17** | 5 | **Spotify**: investigación | — | ✅ Medido: el audio viene de YouTube, comprobado con el fragmento de Spotify |
 | **M18** | 5 | **Spotify**: importar playlists | M17 | 🟡 Pantalla de importación con YouTube y Soulseek a la vez; falta sincronizar y probarlo en tu móvil |
-| **M25** | 5 | **SoundCloud**: con tu cuenta, tus me gusta, tus playlists y su buscador, en la mejor calidad | M12a | 🟨 Construido (2026-12-29); falta desplegarlo y probarlo en tu móvil con tu cuenta |
+| **M25** | 5 | **SoundCloud**: con tu cuenta, tus me gusta, tus playlists y su buscador, en la mejor calidad | M12a | 🟨 Desplegado (2026-12-29, gateway y yt-dlp-ingest `a76f993`); falta probarlo en tu móvil con tu cuenta |
 
 **Orden**: M15, M16 y M22 se adelantaron el 2026-12-13, a petición tuya. Después van M19 y M20, y se intercala el
 resto. YouTube se adelanta porque ya no depende del tiempo real (M10). El orden dentro de la fase
