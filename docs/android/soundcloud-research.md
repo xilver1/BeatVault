@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Estado** | Investigación. Nada construido ni decidido todavía |
-| **Actualizado** | 2026-12-13 |
+| **Estado** | Decidido: se hará con cuenta, en el [hito M25](milestones.md#m25--soundcloud-tu-cuenta-tus-me-gusta-y-su-buscador). Sin construir |
+| **Actualizado** | 2026-12-29 |
 | **Idea** | SoundCloud como una fuente más en Añadir, junto a YouTube, Soulseek, Google Drive y Este móvil |
 
 **Cómo leerlo.** ✅ comprobado midiendo o en una fuente primaria · 🟡 contado por terceros o deducido · ❓ sin comprobar.
@@ -21,8 +21,8 @@ que baja de YouTube bajó y analizó una pista de SoundCloud en el clúster en 4
 - Para **breaks, edits y bootlegs** es muy buena fuente: en esas búsquedas casi todo está disponible. Para éxitos
   comerciales, mala.
 
-**Recomendación:** hacerlo en dos pasos. Primero sin cuenta, que es poco trabajo. La cuenta, solo si después
-echas de menos los originales.
+**Decidido el 2026-12-29:** siempre con la cuenta de cada usuario, nunca como invitado, y sin la API oficial. Lo medido
+con una cuenta gratuita está en el [§9](#9-con-cuenta-medido-el-2026-12-29).
 
 ## 2. Qué se puede bajar
 
@@ -128,6 +128,8 @@ Pegar un enlace por la CLI ya funciona, pero con fallos que hay que arreglar ant
 | La pista aparece como descargada de "YouTube" | ✅ | Añadir `soundcloud` como fuente |
 | El gateway acepta **cualquier** dirección y yt-dlp la abre desde dentro del clúster | Leído en el código | Aceptar solo enlaces de YouTube y SoundCloud |
 
+*El plan en dos pasos que sigue quedó superado el 2026-12-29: se hace solo con cuenta (M25).*
+
 **Paso 1, sin cuenta (unos 2–3 días).** Tarjeta de SoundCloud en Añadir; buscar, pegar un enlace o usar Compartir
 desde su app; playlists y "me gusta" públicos. Cada resultado dice si está disponible, si es de Go+ o si tiene DRM
 **antes** de elegirlo, y enseña el enlace de "free download" del autor si lo hay.
@@ -150,9 +152,67 @@ su botón de descarga, si el autor lo permite**, y también eludir la protecció
 
 ## 8. Decisiones tuyas
 
-1. ¿Lo hacemos? ¿Antes o después de M19 (cue points)?
-2. ¿Basta con empezar sin cuenta?
-3. ¿Tienes Go+? Si es así, se puede comprobar qué da de verdad.
+Tomadas el 2026-12-29: se hace (M25), siempre con cuenta, con inicio de sesión por correo o con Google, y sin Go+.
+
+## 9. Con cuenta: medido el 2026-12-29
+
+Con una cuenta gratuita, yt-dlp `2026.12.22` en el PC y tu red ✅.
+
+**Qué cambia con la cuenta.** Solo los originales: antes 0 de 12, ahora salen. Las pistas normales dan lo mismo que
+sin cuenta (AAC 160 o 96), las de Go+ siguen siendo 30 s y las de DRM siguen fallando.
+
+**Qué se bajaría de tus me gusta** (los 124 primeros):
+
+| Pistas | Calidad |
+|---|---|
+| 12 (10 %) | **Original** |
+| 106 (85 %) | AAC 160 kbps |
+| 3 | Baja calidad: AAC 96 o MP3 128 |
+| 3 | Con DRM: imposible |
+| 0 | De Go+ |
+
+Además, **78 de esos 124 llevan un enlace a otra web** para descargarlos (Hypeddit y similares). En una búsqueda de
+«nu skool breaks», 17 de 50 tenían original.
+
+**Cómo son los originales.** De 11 bajados o comprobados, 8 eran MP3 de unos 320 kbps, 1 MP3 de 128, 1 WAV y 1 AIFF
+de 16 bits a 44,1 kHz (33 MB). Es lo que subió el autor: puede ser peor que el AAC.
+
+**De qué depende la calidad**, sin suscripción:
+
+1. **Si el autor permite descargar** y le quedan descargas: el archivo que subió, tal cual.
+2. **Si no**: el AAC que SoundCloud saca de ese archivo, de 160 kbps casi siempre, de 96 si el archivo era malo.
+3. **Si es de un sello con acuerdos**: DRM o Go+, y no se puede.
+
+No depende de nada nuestro. **No se convierte a MP3**: un M4A de AAC 96 se guardó tal cual (2,6 MB) y el AIFF también.
+
+**Límite de los originales.** Pedir el enlace de un original da 10 seguidos y luego un 429 que dura menos de un minuto.
+A 8 por minuto no cortó nunca (23 seguidos). No se sabe si cuenta por cuenta o por dirección, y yt-dlp tampoco lo sabe
+([incidencia 15093](https://github.com/yt-dlp/yt-dlp/issues/15093)). Las pistas normales no tienen este límite.
+
+**De dónde sale cada lista**, todo de la API interna que usa la web, la misma que usa yt-dlp:
+
+| Lista | Dónde |
+|---|---|
+| Me gusta | `users/{id}/track_likes`, de 200 en 200 |
+| Playlists que te gustan y las que te prepara SoundCloud | `me/library/all` |
+| Tus playlists | `users/{id}/playlists_without_albums` |
+| Búsqueda | `search/tracks` |
+
+**Qué aporta yt-dlp y qué no:**
+
+- **Sí**: encontrar el `client_id`, validar la sesión, imitar a Chrome frente a DataDome, paginar, reintentar, elegir
+  el original o el mejor AAC, marcar los avances, detectar el DRM, y bajar y montar el HLS.
+- **No**: sus listas solo traen el enlace y el título de cada pista, no si se puede bajar
+  ([incidencia 17120](https://github.com/yt-dlp/yt-dlp/issues/17120), abierta). Para marcarlas se lee el JSON que ya
+  devuelve su cliente. Abrir cada pista con yt-dlp no sirve: pide el enlace del original y gasta el límite.
+- Si la sesión no vale, sigue como invitado sin error. Hay que comprobarlo antes.
+
+**Inicio de sesión.** yt-dlp solo acepta la cookie `oauth_token`; la entrada con usuario y contraseña está
+desactivada en su código. Con correo basta la página de SoundCloud en una ventana integrada. Google rechaza iniciar
+sesión en esas ventanas desde 2021 ([Google](https://developers.googleblog.com/2021/06/upcoming-security-changes-to-googles-oauth-2.0-authorization-endpoint.html)).
+Las salidas son crear una contraseña de SoundCloud con «¿Has olvidado tu contraseña?», o importar un `cookies.txt`.
+SoundCloud permite tener las dos formas de entrar a la vez
+([SoundCloud](https://help.soundcloud.com/hc/en-us/articles/115003447847)).
 
 ## Cómo se midió
 

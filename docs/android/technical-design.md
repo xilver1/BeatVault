@@ -1104,8 +1104,21 @@ Servirá como origen de listas, no de audio. Está planteado en los hitos
 
 ### 12.7 SoundCloud
 
-Investigado, sin construir: [investigación](soundcloud-research.md). `yt-dlp-ingest` ya baja sus enlaces sin cuenta, en AAC
-de 160 kbps, pero antes de ofrecerlo en la app hay que rechazar los avances de 30 s y dejar de convertir a MP3.
+Decidido, sin construir: [hito M25](milestones.md#m25--soundcloud-tu-cuenta-tus-me-gusta-y-su-buscador) e
+[investigación §9](soundcloud-research.md#9-con-cuenta-medido-el-2026-12-29). Siempre con la cuenta del usuario.
+
+- **Sesión**: solo la cookie `oauth_token`. La app la toma de una ventana integrada (`WebView`) con la página de
+  SoundCloud, en cuanto aparece. Después borra las cookies de esa ventana y la envía al gateway, que la guarda cifrada
+  como las cookies de YouTube (`bvault_auth::encrypt_cookie`, migración 0019). Google no permite entrar en ventanas
+  integradas: sus usuarios crean una contraseña de SoundCloud o importan un `cookies.txt`.
+- **Lectura**: `yt-dlp-ingest` usa el cliente de SoundCloud de yt-dlp (`_call_api`, interno, con la versión fijada)
+  para las listas. Clasifica cada pista con su JSON: `policy` `BLOCK` (país) o `SNIP` (Go+);
+  `media.transcodings` todos `ctr-`/`cbc-` (DRM); `downloadable` y `has_downloads_left` (original); `preset` del mejor
+  no cifrado (AAC 160, AAC 96, MP3 128). `purchase_url`: descarga en otra web.
+- **Descarga**: `username=oauth`, `format=download/bestaudio[format_id!*=preview]`, sin `FFmpegExtractAudio`. Se
+  comprueba que la sesión valió (`_HEADERS` con `Authorization`) antes de bajar nada.
+- **Límite**: como mucho 8 enlaces de original por minuto y por cuenta; un 429 devuelve el trabajo a la cola a un
+  minuto (`jobs.run_after`).
 
 ### 12.8 Bandcamp, Beatport y TIDAL
 
