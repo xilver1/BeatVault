@@ -361,8 +361,11 @@ refleje el estado de la mesa cuando está enchufada y que tenga lo de una mesa c
 - **Los modos de pad se eligen en pantalla**, como en rekordbox: Cues, Bucle, Salto y FX. Los pads de la
   mesa hacen lo que diga la pantalla, y sus luces muestran el modo: los hot cues puestos, el bucle que
   suena y los pads que se tocan.
-  - **Cues**: tocar un pad vacío pone el hot cue en el beat; uno puesto salta a él en el beat siguiente;
-    Shift lo borra.
+  - **Cues**: tocar un pad vacío pone el hot cue en el beat; uno puesto salta a él al momento; Shift lo
+    borra. Con Q y el tema sonando, el salto es de beats enteros, el número más cercano al cue, así el beat
+    sigue en su sitio: pulsado al principio de un beat cae un poco después del cue; al final, un poco antes,
+    y el cue suena en el beat siguiente. Hasta el 2026-12-29 esperaba al beat siguiente para saltar, y se
+    notaba como un retraso de hasta medio segundo.
   - **Bucle**: los tamaños de rekordbox, de ¼ a 32 beats. Empieza en el último beat, así lo que suena no
     salta. Otro tamaño cambia la longitud y mantiene el inicio. Shift + pad hace un roll mientras se toca.
   - **Salto**: atrás y adelante por parejas, 1, 4, 16 y 32 beats (un beat, un compás, cuatro y ocho). Si

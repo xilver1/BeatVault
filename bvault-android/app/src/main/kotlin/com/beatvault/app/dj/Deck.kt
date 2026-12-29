@@ -33,9 +33,6 @@ class Deck(private val outRate: Int) {
         /** Somewhere else; a loop the deck leaves behind is left. */
         class Jump(val frame: Double, val play: Boolean) : Order
 
-        /** The same, but when the deck gets to [at]: rekordbox's quantize, on the next beat. */
-        class JumpAt(val at: Double, val to: Double) : Order
-
         /** Some beats on or back, and the loop with it: beat jump. */
         class Move(val frames: Double) : Order
 
@@ -124,8 +121,6 @@ class Deck(private val outRate: Int) {
 
     /** Where the track would be without the roll or the brake. */
     private var slip = 0.0
-    private var pendingAt = Double.NaN
-    private var pendingTo = 0.0
 
     /** Adds this deck's sound to nothing: writes [frames] frames of left and right into [out]. */
     fun render(out: FloatArray, frames: Int) {
@@ -201,11 +196,6 @@ class Deck(private val outRate: Int) {
             if (slipping && moving) slip += motor
             if (position < 0) position = 0.0
             wrap()
-            if (!pendingAt.isNaN() && position >= pendingAt) {
-                val to = pendingTo
-                pendingAt = Double.NaN
-                jump(to, playing)
-            }
             if (position >= end) {
                 position = end.toDouble()
                 playing = false
@@ -244,7 +234,6 @@ class Deck(private val outRate: Int) {
                 clearLoops()
             }
             Order.Play -> {
-                pendingAt = Double.NaN
                 if (previewing) previewing = false else playing = !playing
                 if (!playing) endSlip()
             }
@@ -265,12 +254,6 @@ class Deck(private val outRate: Int) {
                 jump(cue, play = false)
             }
             is Order.Jump -> jump(order.frame, order.play)
-            is Order.JumpAt -> if (playing && order.at > position) {
-                pendingAt = order.at
-                pendingTo = order.to
-            } else {
-                jump(order.to, playing)
-            }
             is Order.Move -> {
                 position = (position + order.frames).coerceAtLeast(0.0)
                 if (!loopStart.isNaN()) {
@@ -278,7 +261,6 @@ class Deck(private val outRate: Int) {
                     loopEnd += order.frames
                 }
                 if (!rollStart.isNaN() || braking) slip += order.frames
-                pendingAt = Double.NaN
                 fade = 0f
             }
             is Order.Loop -> if (order.end > order.start) {
@@ -331,7 +313,6 @@ class Deck(private val outRate: Int) {
         loopStart = Double.NaN
         loopEnd = Double.NaN
         endSlip()
-        pendingAt = Double.NaN
     }
 
     private fun jump(frame: Double, play: Boolean, keepLoop: Boolean = false) {
@@ -340,7 +321,6 @@ class Deck(private val outRate: Int) {
         playing = play
         previewing = false
         phaseToCatch = 0.0
-        pendingAt = Double.NaN
         if (!keepLoop && !loopStart.isNaN() && (position < loopStart || position >= loopEnd)) {
             loopStart = Double.NaN
             loopEnd = Double.NaN

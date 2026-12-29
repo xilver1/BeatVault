@@ -476,27 +476,24 @@ class DjTest {
     }
 
     @Test
-    fun `a quantized jump waits for its beat`() {
-        val deck = Deck(48_000)
-        deck.send(Deck.Order.Load(Ramp(), 0.0))
-        deck.send(Deck.Order.Play)
-        deck.send(Deck.Order.JumpAt(24_000.0, 200_000.0))
-        deck.run(50) // 12 000 frames: not there yet
-        assertTrue(deck.shownPosition < 24_000)
-        deck.run(100)
-        assertTrue(deck.shownPosition in 200_000.0..230_000.0)
-    }
-
-    @Test
-    fun `loops start on the beat, or on the quarter for short ones, and hot cues jump on the next`() {
+    fun `loops start on the beat, or on the quarter for short ones, and hot cues jump at once by whole beats`() {
         val grid = Grid(bpm = 120.0, downbeatMs = 100.0) // a beat each 500 ms
         assertEquals(1_100.0, DjEngine.loopStartMs(1_420.0, grid, 4.0, 500.0, quantize = true), 1e-9)
         assertEquals(1_350.0, DjEngine.loopStartMs(1_420.0, grid, 0.25, 500.0, quantize = true), 1e-9)
         assertEquals(1_420.0, DjEngine.loopStartMs(1_420.0, grid, 4.0, 500.0, quantize = false), 1e-9)
         assertEquals(1_420.0, DjEngine.loopStartMs(1_420.0, null, 4.0, 500.0, quantize = true), 1e-9)
-        assertEquals(1_600.0, DjEngine.nextBeatMs(grid, 1_420.0), 1e-9)
-        // On a beat, the next one.
-        assertEquals(2_100.0, DjEngine.nextBeatMs(grid, 1_600.0), 1e-9)
+        // A cue on the beat at 10 100, pressed early in a beat (1 280, 0.36 of it): just after the cue.
+        assertEquals(10_280.0, DjEngine.quantizedJumpMs(grid, 1_280.0, 10_100.0), 1e-9)
+        // Late in a beat (1 520, 0.84 of it): just before, and the cue comes on the next beat.
+        assertEquals(10_020.0, DjEngine.quantizedJumpMs(grid, 1_520.0, 10_100.0), 1e-9)
+        // Backwards too, and on a beat it is the cue itself.
+        assertEquals(600.0, DjEngine.quantizedJumpMs(grid, 5_100.0, 600.0), 1e-9)
+        // Whole beats: the phase is the same before and after.
+        for (now in listOf(1_280.0, 1_520.0, 7_777.0)) {
+            val to = DjEngine.quantizedJumpMs(grid, now, 10_100.0)
+            val beats = grid.beatAt(to) - grid.beatAt(now)
+            assertEquals(Math.rint(beats), beats, 1e-9)
+        }
     }
 
     @Test

@@ -39,7 +39,6 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
 
@@ -531,14 +530,13 @@ class DjEngine @Inject constructor(
         when {
             shift -> if (cue != null) editMarks(track.hash) { it.marks.without(slot) }
             cue != null -> {
-                val to = frameOf(deck, cue.timeMs) ?: return
                 val grid = marks.grid
-                val now = timeOf(deck, me.shownPosition)
-                if (me.shownPlaying && _state.value.quantize && grid != null) {
-                    me.send(Deck.Order.JumpAt(frameOf(deck, nextBeatMs(grid, now)) ?: return, to))
+                val at = if (me.shownPlaying && _state.value.quantize && grid != null) {
+                    quantizedJumpMs(grid, timeOf(deck, me.shownPosition), cue.timeMs)
                 } else {
-                    me.send(Deck.Order.Jump(to, play = true))
+                    cue.timeMs
                 }
+                me.send(Deck.Order.Jump(frameOf(deck, at) ?: return, play = true))
             }
             else -> {
                 val now = timeOf(deck, me.shownPosition)
@@ -847,11 +845,14 @@ class DjEngine @Inject constructor(
             return diff - (diff).roundToLong()
         }
 
-        /** The next beat after [nowMs]: where a quantized hot cue jumps from. */
-        fun nextBeatMs(grid: Grid, nowMs: Double): Double {
-            val beat = ceil(grid.beatAt(nowMs) + 1e-6)
-            return grid.downbeatMs + beat * grid.beatMs
-        }
+        /**
+         * Where a quantized hot cue lands when pressed at [nowMs], at once: a whole number of
+         * beats from where the deck is, the nearest to [cueMs], so the beat goes on where it was.
+         * Pressed early in a beat it lands that much after the cue; late, just before it, and the
+         * cue comes on the next beat.
+         */
+        fun quantizedJumpMs(grid: Grid, nowMs: Double, cueMs: Double): Double =
+            nowMs + ((cueMs - nowMs) / grid.beatMs).roundToLong() * grid.beatMs
 
         /**
          * Where a loop of [beats] starts if made at [nowMs]: quantized, on the last beat, or the
