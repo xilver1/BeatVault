@@ -26,8 +26,8 @@ fun DjModeButton(onClick: () -> Unit) {
         onClick = onClick,
         contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
         colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
         modifier = Modifier.semantics { contentDescription = description }.testTag(DJ_MODE_BUTTON),
     ) {

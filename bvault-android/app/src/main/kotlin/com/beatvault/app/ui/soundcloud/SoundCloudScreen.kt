@@ -364,7 +364,7 @@ private fun Playlists(state: SoundCloudUiState, actions: SoundCloudActions) {
                 Text(
                     stringResource(kind.label()),
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier
                         .padding(horizontal = BvTheme.spacing.l, vertical = BvTheme.spacing.s)
                         .semantics { heading() },

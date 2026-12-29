@@ -215,6 +215,9 @@ la onda ampliada, los cue points y la rejilla.
 **Primera versión de D1 y D2, el 2026-12-26** (sin probar aún con la mesa): modo «Pinchar» aparte, con el
 botón del mismo nombre arriba en cada pestaña; en horizontal, a pantalla completa y con sus colores (negro,
 magenta para el deck A y violeta para el B). El resto de la app pasa también a negro con magenta y violeta.
+Desde el 2026-12-29, a petición del usuario, toda la app y el modo Pinchar van en negro con azul eléctrico
+(`#4D7CFF`, primario: lo que actúa y lo elegido; deck A) y rosa (`#FF4FA3`, secundario: lo que marca y distingue;
+deck B). Los colores de la onda siguen siendo los medidos en rekordbox.
 
 - **Motor en Kotlin** sobre el `AudioTrack` de baja latencia (`app/.../dj/`): dos decks, EQ de 3 bandas con
   corte total, filtro de un solo mando, faders, crossfader, limitador, y salida «Estéreo», «Cascos izq.» o

@@ -60,16 +60,16 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The DJ mode's own colours: black, with magenta for deck A and violet for deck B. */
+/** The DJ mode's own colours: black, with the app's blue for deck A and its pink for deck B. */
 object DjColors {
-    val background = Color(0xFF050407)
-    val panel = Color(0xFF110E16)
-    val raised = Color(0xFF1C1724)
-    val line = Color(0xFF3A3346)
-    val text = Color(0xFFEDE7F3)
-    val dim = Color(0xFF9A90A6)
-    val deckA = Color(0xFFE040FB)
-    val deckB = Color(0xFF8C6CFF)
+    val background = Color(0xFF050507)
+    val panel = Color(0xFF0F1015)
+    val raised = Color(0xFF1A1C23)
+    val line = Color(0xFF363945)
+    val text = Color(0xFFE8EAF1)
+    val dim = Color(0xFF959AA8)
+    val deckA = Color(0xFF4D7CFF)
+    val deckB = Color(0xFFFF4FA3)
     val play = Color(0xFF3DDC84)
     val cue = Color(0xFFFFB74D)
 

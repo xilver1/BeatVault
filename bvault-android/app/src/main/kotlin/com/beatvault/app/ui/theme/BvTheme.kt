@@ -85,34 +85,42 @@ data class BvTypeExtras(
     val mono: TextStyle,
 )
 
-/** Magenta over black, with violet next to it (chosen by the user on 2026-12-26). */
-private val Accent = Color(0xFFE040FB)
+/**
+ * Electric blue first and pink second, over black (chosen by the user on 2026-12-29,
+ * for the whole app and the DJ mode). Primary is for what acts and what is chosen:
+ * buttons, selections, what plays. Secondary is for what marks and tells apart:
+ * the icons of sources and playlists, section titles, what needs a look.
+ */
+private val Blue = Color(0xFF4D7CFF)
+private val Pink = Color(0xFFFF4FA3)
 
 private val DarkScheme = darkColorScheme(
-    primary = Accent,
-    onPrimary = Color(0xFF2B0033),
-    primaryContainer = Color(0xFF5A1470),
-    onPrimaryContainer = Color(0xFFFBD7FF),
-    secondary = Color(0xFFB39DFF),
-    onSecondary = Color(0xFF24124F),
-    secondaryContainer = Color(0xFF3A2470),
-    onSecondaryContainer = Color(0xFFE6DEFF),
-    background = Color(0xFF0B0A0F),
-    onBackground = Color(0xFFECE6F0),
-    surface = Color(0xFF0B0A0F),
-    onSurface = Color(0xFFECE6F0),
-    surfaceVariant = Color(0xFF2A2630),
-    onSurfaceVariant = Color(0xFFCEC6D6),
-    surfaceContainerLowest = Color(0xFF08070B),
-    surfaceContainerLow = Color(0xFF131118),
-    surfaceContainer = Color(0xFF18161E),
-    surfaceContainerHigh = Color(0xFF221F29),
-    surfaceContainerHighest = Color(0xFF2C2934),
-    inverseSurface = Color(0xFFECE6F0),
-    inverseOnSurface = Color(0xFF2A2630),
-    inversePrimary = Color(0xFF8E24AA),
-    outline = Color(0xFF968E9F),
-    outlineVariant = Color(0xFF4A4452),
+    primary = Blue,
+    onPrimary = Color(0xFF000F2E),
+    primaryContainer = Color(0xFF1A2F6B),
+    onPrimaryContainer = Color(0xFFDCE3FF),
+    secondary = Pink,
+    onSecondary = Color(0xFF3D0021),
+    secondaryContainer = Color(0xFF6B1446),
+    onSecondaryContainer = Color(0xFFFFD9E8),
+    tertiary = Pink,
+    onTertiary = Color(0xFF3D0021),
+    background = Color(0xFF0B0B0E),
+    onBackground = Color(0xFFE6E8EF),
+    surface = Color(0xFF0B0B0E),
+    onSurface = Color(0xFFE6E8EF),
+    surfaceVariant = Color(0xFF2A2C33),
+    onSurfaceVariant = Color(0xFFC5C8D3),
+    surfaceContainerLowest = Color(0xFF07070A),
+    surfaceContainerLow = Color(0xFF131419),
+    surfaceContainer = Color(0xFF181A20),
+    surfaceContainerHigh = Color(0xFF22242B),
+    surfaceContainerHighest = Color(0xFF2C2E36),
+    inverseSurface = Color(0xFFE6E8EF),
+    inverseOnSurface = Color(0xFF2A2C33),
+    inversePrimary = Color(0xFF2F5BD9),
+    outline = Color(0xFF8E919C),
+    outlineVariant = Color(0xFF444750),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
 )

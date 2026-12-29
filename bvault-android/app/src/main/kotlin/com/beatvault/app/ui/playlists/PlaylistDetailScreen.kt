@@ -222,7 +222,7 @@ private fun Summary(state: PlaylistDetailUiState) {
             Text(
                 pluralStringResource(R.plurals.unanalyzed_count, unanalyzed, unanalyzed),
                 style = BvTheme.type.numeric,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.secondary,
             )
         }
     }

@@ -29,7 +29,7 @@ fun BvSourceCard(@DrawableRes icon: Int, name: String, detail: String, onClick: 
             Icon(
                 painterResource(icon),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.padding(bottom = BvTheme.spacing.s).size(BvTheme.spacing.xxl),
             )
             Text(name, style = MaterialTheme.typography.titleMedium)

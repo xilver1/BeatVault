@@ -172,7 +172,7 @@ private fun DeviceRow(device: Device, onSignOut: () -> Unit) {
                     DateUtils.getRelativeTimeSpanString(device.lastSeen.toEpochMilli()).toString()
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (device.current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (device.current) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         // Leaving this one is "log out", in the account menu.

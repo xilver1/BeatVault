@@ -52,7 +52,7 @@ fun BvPlaylistCard(
     ) {
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Box(Modifier.size(BvTheme.spacing.touchTarget), contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
             }
         }
         Column {
