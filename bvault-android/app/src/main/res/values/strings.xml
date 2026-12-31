@@ -561,6 +561,33 @@
         <item quantity="other">Ver las %1$d nuevas</item>
     </plurals>
     <string name="ongoing_count">%1$d/%2$d</string>
+
+    <!-- Exporting the tracks' own files: shared or saved in a folder -->
+    <string name="files_export">Compartir los archivos</string>
+    <string name="files_export_playlist">Compartir los archivos de la playlist</string>
+    <string name="files_share">Compartir…</string>
+    <string name="files_save">Guardar en el móvil</string>
+    <string name="files_preparing">Preparando los archivos</string>
+    <string name="files_channel">Archivos guardados</string>
+    <string name="files_saving">Guardando los archivos</string>
+    <string name="files_waiting">Esperando al servidor para seguir guardando</string>
+    <string name="files_folder_gone">Se cortó: la carpeta ya no está, está llena o se cerró la app. Vuelve a guardarlos; lo ya guardado no se repite.</string>
+    <plurals name="files_saved">
+        <item quantity="one">%1$d archivo guardado</item>
+        <item quantity="many">%1$d archivos guardados</item>
+        <item quantity="other">%1$d archivos guardados</item>
+    </plurals>
+    <plurals name="files_failed">
+        <item quantity="one">%1$d archivo no se pudo guardar</item>
+        <item quantity="many">%1$d archivos no se pudieron guardar</item>
+        <item quantity="other">%1$d archivos no se pudieron guardar</item>
+    </plurals>
+    <plurals name="message_files_saving">
+        <item quantity="one">Guardando %1$d archivo en «%2$s»</item>
+        <item quantity="many">Guardando %1$d archivos en «%2$s»</item>
+        <item quantity="other">Guardando %1$d archivos en «%2$s»</item>
+    </plurals>
+    <string name="message_no_room_to_share">No caben en el móvil para compartirlos. Guárdalos en una carpeta, o comparte menos.</string>
     <string name="ongoing_percent">%1$d %%</string>
     <!-- Spotify imports (M18) -->
     <string name="action_close">Cerrar</string>

@@ -24,6 +24,13 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
+import com.beatvault.app.files.FileCopyRunner
+import com.beatvault.core.files.FileCopies
+import com.beatvault.core.files.FileCopyJob
+import com.beatvault.core.files.FileCopyJobs
+import com.beatvault.core.files.FileCopyStatus
+import com.beatvault.core.files.FileToCopy
+import com.beatvault.core.files.FolderGoneException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -42,6 +49,41 @@ class OngoingViewModelTest {
         override suspend fun discard() = Unit
     }
 
+    private class Jobs(var saved: List<FileCopyJob> = emptyList()) : FileCopyJobs {
+        override fun load() = saved
+        override fun save(jobs: List<FileCopyJob>) {
+            saved = jobs
+        }
+    }
+
+    private val copies = FileCopies(Jobs(), { null }, { error("no folder") })
+    private var copyStarts = 0
+    private val copyRunner = FileCopyRunner { copyStarts++ }
+
+    @Test
+    fun savingFilesLeftHalfwayGoesOnAndHowItEndedIsToldForAWhile() = runTest(main.dispatcher) {
+        val left = FileCopies(
+            Jobs(listOf(FileCopyJob("tree", null, listOf(FileToCopy("a", "Uno.mp3"))))),
+            { null },
+            { throw FolderGoneException("unplugged") },
+            main.dispatcher,
+        )
+        val vm = OngoingViewModel(
+            monitor(FakeDownloads(), FakeUploads(), testTimeSource), object : TransfersRunner { override fun start() {} }, FakeLibraryRepository(), LibraryFocus(),
+            sessionManager(scope = backgroundScope), exports, left, copyRunner,
+        )
+        backgroundScope.launch { vm.state.collect {} }
+        backgroundScope.launch { vm.follow() }
+        runCurrent()
+        assertEquals("left when the app was closed", 1, copyStarts)
+        assertEquals(FileCopyStatus.Copying(0, 1), vm.state.value.files)
+        left.runPending()
+        runCurrent()
+        assertEquals(FileCopyStatus.Done(0, listOf("Uno.mp3"), folderGone = true), vm.state.value.files)
+        advanceTimeBy(11_000)
+        assertEquals(FileCopyStatus.Idle, vm.state.value.files)
+    }
+
     @Test
     fun followsThemOnlyWithASessionAndSaysHowTheyEndedForAWhile() = runTest(main.dispatcher) {
         val downloads = FakeDownloads()
@@ -52,7 +94,7 @@ class OngoingViewModelTest {
             override fun start() { started++ }
         }
         val vm = OngoingViewModel(
-            monitor(downloads, FakeUploads(), testTimeSource), runner, library, LibraryFocus(), sessions, exports,
+            monitor(downloads, FakeUploads(), testTimeSource), runner, library, LibraryFocus(), sessions, exports, copies, copyRunner,
         )
         backgroundScope.launch { vm.state.collect {} }
         backgroundScope.launch { vm.follow() }

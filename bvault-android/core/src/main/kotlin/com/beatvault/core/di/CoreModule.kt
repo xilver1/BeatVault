@@ -21,6 +21,11 @@ import com.beatvault.core.export.Exports
 import com.beatvault.core.export.FileExportJobStore
 import com.beatvault.core.export.SafUsbFileSystem
 import com.beatvault.core.export.UsbExports
+import com.beatvault.core.files.FileCopies
+import com.beatvault.core.files.SafCopyFolder
+import com.beatvault.core.files.ServerTrackFiles
+import com.beatvault.core.files.StoredFileCopyJobs
+import com.beatvault.core.files.TrackShares
 import com.beatvault.core.google.BrowserGoogleAccount
 import com.beatvault.core.google.GoogleAccount
 import com.beatvault.core.google.GoogleClient
@@ -227,6 +232,18 @@ object CoreModule {
 
     @Provides
     fun exports(exports: UsbExports): Exports = exports
+
+    @Provides @Singleton
+    fun fileCopies(@ApplicationContext context: Context, api: SessionApi): FileCopies = FileCopies(
+        jobs = StoredFileCopyJobs(context.filesDir.resolve("file_copies.json")),
+        files = ServerTrackFiles(api),
+        folderAt = { SafCopyFolder.at(context.contentResolver, it.toUri()) },
+    )
+
+    @Provides @Singleton
+    fun trackShares(@ApplicationContext context: Context, api: SessionApi): TrackShares =
+        TrackShares(ServerTrackFiles(api), context.cacheDir.resolve("shared"))
+
 
     @Provides @Singleton
     fun libraryCache(@ApplicationContext context: Context): LibraryCache =

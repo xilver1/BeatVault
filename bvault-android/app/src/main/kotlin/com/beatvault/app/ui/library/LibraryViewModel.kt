@@ -14,6 +14,10 @@ import com.beatvault.core.library.Track
 import com.beatvault.core.library.TrackFilter
 import com.beatvault.core.library.TrackSort
 import com.beatvault.core.network.Outcome
+import com.beatvault.app.ui.files.ExportFilesController
+import com.beatvault.app.ui.files.ExportFilesState
+import com.beatvault.app.ui.files.FileExport
+import kotlinx.coroutines.flow.first
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +56,7 @@ class LibraryViewModel @Inject constructor(
     private val playlists: PlaylistRepository,
     private val player: MusicPlayer,
     private val focus: LibraryFocus,
+    export: FileExport,
 ) : ViewModel() {
 
     private val syncer = Syncer(viewModelScope) {
@@ -138,4 +143,34 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun onMessageShown() { _message.value = null }
+
+    private val files = ExportFilesController(viewModelScope, export, subfolder = { null }) { _message.value = it }
+
+    /** Sharing or saving the selected tracks' own files. */
+    val exportFiles: StateFlow<ExportFilesState> = files.state
+
+    fun onShareSelection() {
+        viewModelScope.launch { files.share(selected()) }
+    }
+
+    fun onShared() {
+        files.onShared()
+        selection.value = emptySet()
+    }
+
+    fun onCancelShare() = files.cancelShare()
+
+    fun onSaveSelection(picked: String) {
+        viewModelScope.launch {
+            val tracks = selected()
+            files.save(tracks, picked)
+            selection.update { it - tracks.mapTo(HashSet()) { t -> t.hash } }
+        }
+    }
+
+    /** Also those selected under another search. */
+    private suspend fun selected(): List<Track> {
+        val hashes = selection.value
+        return library.tracks(TrackFilter()).first().filter { it.hash in hashes }
+    }
 }

@@ -1,12 +1,14 @@
 package com.beatvault.app.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.beatvault.app.FakeFileExport
 import com.beatvault.app.FakeMusicPlayer
 import com.beatvault.app.FakePlaylistRepository
 import com.beatvault.app.MainDispatcherRule
 import com.beatvault.app.track
 import com.beatvault.app.ui.common.UiMessage
 import com.beatvault.app.ui.playlists.PlaylistDetailViewModel
+import com.beatvault.app.ui.files.PickedFolder
 import com.beatvault.core.library.AnalysisStatus
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.network.AppError
@@ -28,6 +30,7 @@ class PlaylistDetailViewModelTest {
     @get:Rule val main = MainDispatcherRule()
 
     private val player = FakeMusicPlayer()
+    private val files = FakeFileExport()
     private val repository = FakePlaylistRepository(
         mapOf(
             Playlist("p", "Techno", 3) to listOf(
@@ -40,10 +43,35 @@ class PlaylistDetailViewModelTest {
     )
 
     private fun TestScope.viewModel() =
-        PlaylistDetailViewModel(SavedStateHandle(mapOf("id" to "p")), repository, player).also {
+        PlaylistDetailViewModel(SavedStateHandle(mapOf("id" to "p")), repository, player, files).also {
             backgroundScope.launch { it.state.collect {} }
             advanceUntilIdle()
         }
+
+    @Test
+    fun aWholePlaylistsFilesGoInAFolderWithItsName() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        vm.onSaveFiles("content://tree/Música")
+        assertEquals(PickedFolder("content://tree/Música", "Música"), files.saved.single().first)
+        assertEquals("Techno", files.saved.single().second)
+        assertEquals("analyzed or not", listOf("a", "b", "c"), files.saved.single().third)
+        assertEquals(UiMessage.FilesSaving(3, "Música"), vm.message.value)
+    }
+
+    @Test
+    fun onlyTheSelectedAreShared() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        vm.onToggle("c")
+        advanceUntilIdle()
+        vm.onShareFiles()
+        advanceUntilIdle()
+        assertEquals(listOf(listOf("c")), files.shared)
+        assertEquals(1, vm.exportFiles.value.ready?.size)
+        vm.onShared()
+        advanceUntilIdle()
+        assertNull(vm.exportFiles.value.ready)
+        assertTrue(vm.state.value.selection.isEmpty())
+    }
 
     @Test
     fun summarisesTheSet() = runTest(main.dispatcher) {

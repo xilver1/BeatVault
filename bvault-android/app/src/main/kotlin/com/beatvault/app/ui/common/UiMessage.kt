@@ -23,6 +23,8 @@ sealed interface UiMessage {
     data object NoBrowser : UiMessage
     data class Failed(val error: AppError) : UiMessage
     data object PlaylistNameTaken : UiMessage
+    data class FilesSaving(val count: Int, val folder: String) : UiMessage
+    data object NoRoomToShare : UiMessage
 }
 
 @Composable
@@ -37,6 +39,8 @@ private fun UiMessage.text(): String = when (this) {
     UiMessage.NotYouTubeCookies -> stringResource(R.string.message_not_youtube_cookies)
     is UiMessage.Failed -> error.message()
     UiMessage.PlaylistNameTaken -> stringResource(R.string.playlist_name_taken)
+    is UiMessage.FilesSaving -> pluralStringResource(R.plurals.message_files_saving, count, count, folder)
+    UiMessage.NoRoomToShare -> stringResource(R.string.message_no_room_to_share)
 }
 
 @Composable

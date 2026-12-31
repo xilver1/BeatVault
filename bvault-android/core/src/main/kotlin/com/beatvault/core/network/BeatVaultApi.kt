@@ -167,6 +167,11 @@ interface BeatVaultApi {
     @GET("exports/{id}")
     suspend fun exportStatus(@Path("id") id: String): ExportStatusDto
 
+    /** The track's own file, as it was uploaded or downloaded. */
+    @Streaming
+    @GET("tracks/{hash}/raw")
+    suspend fun trackFile(@Path("hash") hash: String): ResponseBody
+
     /** [path] as the manifest gives it, slashes included. */
     @Streaming
     @GET("exports/{id}/files/{path}")

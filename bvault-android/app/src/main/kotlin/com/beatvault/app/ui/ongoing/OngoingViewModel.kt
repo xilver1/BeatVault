@@ -8,6 +8,9 @@ import com.beatvault.core.downloads.DownloadMonitor
 import com.beatvault.core.downloads.Transfers
 import com.beatvault.core.export.ExportStatus
 import com.beatvault.core.export.Exports
+import com.beatvault.core.files.FileCopies
+import com.beatvault.core.files.FileCopyStatus
+import com.beatvault.app.files.FileCopyRunner
 import com.beatvault.core.library.LibraryRepository
 import com.beatvault.core.session.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,6 +33,8 @@ data class Ongoing(
     /** Null if there are none; once all have ended, for a moment, how they did. */
     val transfers: Transfers? = null,
     val export: ExportStatus = ExportStatus.Idle,
+    /** The tracks' files being saved in a folder of the phone. */
+    val files: FileCopyStatus = FileCopyStatus.Idle,
 )
 
 @HiltViewModel
@@ -40,13 +45,25 @@ class OngoingViewModel @Inject constructor(
     private val focus: LibraryFocus,
     private val sessions: SessionManager,
     exports: Exports,
+    private val copies: FileCopies,
+    private val copyRunner: FileCopyRunner,
 ) : ViewModel() {
 
-    val state: StateFlow<Ongoing> = combine(monitor.transfers, exports.status, ::Ongoing)
+    val state: StateFlow<Ongoing> = combine(monitor.transfers, exports.status, copies.status, ::Ongoing)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Ongoing())
 
     /** Keeps it up to date until cancelled, which is when the app goes out of sight. */
     suspend fun follow() = coroutineScope {
+        // Left halfway when the app was closed, if WorkManager hasn't taken it up again already.
+        if (copies.status.value.let { it is FileCopyStatus.Copying || it is FileCopyStatus.Waiting }) copyRunner.start()
+        launch {
+            copies.status.collectLatest {
+                if (it is FileCopyStatus.Done) {
+                    delay(TELL_FOR)
+                    copies.dismiss()
+                }
+            }
+        }
         launch {
             sessions.session.map { it?.isAuthenticated == true }.distinctUntilChanged()
                 .collectLatest { signedIn -> if (signedIn) monitor.follow() }
@@ -76,6 +93,9 @@ class OngoingViewModel @Inject constructor(
         focus.on(LibraryFocus.Target.Recent)
         monitor.dismiss()
     }
+
+    /** The user has seen how saving the files ended. */
+    fun onFilesSeen() = copies.dismiss()
 
     /** The user goes to see one track. */
     fun onSeeTrack(hash: String) = focus.on(LibraryFocus.Target.OneTrack(hash))

@@ -29,6 +29,9 @@ import com.beatvault.app.ui.common.formatBpm
 import com.beatvault.app.ui.common.formatDuration
 import com.beatvault.app.ui.components.DialogTags
 import com.beatvault.app.ui.components.QualityTags
+import com.beatvault.app.ui.files.ExportFilesActions
+import com.beatvault.app.ui.files.ExportFilesState
+import com.beatvault.app.ui.files.ExportFilesTags
 import com.beatvault.app.ui.library.LibraryActions
 import com.beatvault.app.ui.library.LibraryScreen
 import com.beatvault.app.ui.library.LibraryTags
@@ -300,6 +303,43 @@ class LibraryScreensTest {
         compose.onNodeWithTag(DialogTags.NAME).performTextReplacement(" House ")
         compose.onNodeWithText("Crear").assertIsEnabled().performClick()
         assertEquals("House", chosen)
+    }
+
+    @Test
+    fun selectedTracksCanBeSharedOrSaved() {
+        var shared = 0
+        library(
+            LibraryUiState(listOf(track("a"), track("b")), selection = setOf("a")),
+            actions = LibraryActions(
+                export = ExportFilesActions(onShare = { shared++ }),
+            ),
+        )
+        compose.onNodeWithContentDescription("Compartir los archivos").performClick()
+        compose.onNodeWithTag(ExportFilesTags.SHARE).performClick()
+        assertEquals(1, shared)
+        compose.onNodeWithContentDescription("Compartir los archivos").performClick()
+        // It opens Android's folder picker, which is not the app's to test.
+        compose.onNodeWithTag(ExportFilesTags.SAVE).assertIsDisplayed()
+        shows("Guardar en el móvil")
+    }
+
+    @Test
+    fun aWholePlaylistCanBeSharedWithoutSelectingAndWhileItIsPreparedItSaysSo() {
+        var cancelled = false
+        compose.setContent {
+            BvTheme {
+                PlaylistDetailScreen(
+                    PlaylistDetailUiState(loaded = true, playlist = techno, tracks = listOf(track("a"), track("b"))),
+                    PlaylistDetailActions(export = ExportFilesActions(onCancelShare = { cancelled = true })),
+                    exportFiles = ExportFilesState(preparing = 1 to 2),
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Compartir los archivos de la playlist").assertIsDisplayed()
+        shows("Preparando los archivos")
+        shows("1/2")
+        compose.onNodeWithText("Cancelar").performClick()
+        assertEquals(true, cancelled)
     }
 
     @Test

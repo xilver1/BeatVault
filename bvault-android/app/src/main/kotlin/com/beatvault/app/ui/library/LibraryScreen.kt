@@ -49,6 +49,9 @@ import com.beatvault.app.ui.components.BvLoading
 import com.beatvault.app.ui.components.BvPlaylistSheet
 import com.beatvault.app.ui.components.BvSearchField
 import com.beatvault.app.ui.components.BvSelectionBar
+import com.beatvault.app.ui.files.BvExportFilesButton
+import com.beatvault.app.ui.files.ExportFilesActions
+import com.beatvault.app.ui.files.ExportFilesState
 import com.beatvault.app.ui.components.BvSortChip
 import com.beatvault.app.ui.components.BvStaleBanner
 import com.beatvault.app.ui.components.BvTrackRow
@@ -81,6 +84,7 @@ class LibraryActions(
     val onToggle: (String) -> Unit = {},
     val onClearSelection: () -> Unit = {},
     val onAddSelectionTo: (String) -> Unit = {},
+    val export: ExportFilesActions = ExportFilesActions(),
 )
 
 @Composable
@@ -92,6 +96,7 @@ fun LibraryRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val exportFiles by viewModel.exportFiles.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LifecycleStartEffect(viewModel) {
         viewModel.onVisible()
@@ -113,8 +118,15 @@ fun LibraryRoute(
                 onToggle = viewModel::onToggle,
                 onClearSelection = viewModel::onClearSelection,
                 onAddSelectionTo = viewModel::onAddSelectionTo,
+                export = ExportFilesActions(
+                    onShare = viewModel::onShareSelection,
+                    onSave = viewModel::onSaveSelection,
+                    onCancelShare = viewModel::onCancelShare,
+                    onShared = viewModel::onShared,
+                ),
             )
         },
+        exportFiles = exportFiles,
         snackbar = snackbar,
         bottomBar = bottomBar,
         accountMenu = accountMenu,
@@ -130,6 +142,7 @@ fun LibraryScreen(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     bottomBar: @Composable () -> Unit = {},
     accountMenu: @Composable () -> Unit = {},
+    exportFiles: ExportFilesState = ExportFilesState(),
 ) {
     var choosingPlaylist by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -141,6 +154,7 @@ fun LibraryScreen(
                     BvIconButton(R.drawable.ic_playlist_add, stringResource(R.string.action_add_to_playlist)) {
                         choosingPlaylist = true
                     }
+                    BvExportFilesButton(state.selection.size, exportFiles, actions.export)
                 }
             }
         },

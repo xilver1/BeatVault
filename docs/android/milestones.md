@@ -467,6 +467,27 @@ el archivo. Se dice a qué suena, en la escala que ya conoce: 128, 320, FLAC.
   así que no hace falta volver a analizar nada. Medido ese día: la calidad cuesta 0,05–0,25 s de un análisis
   de ~1 s por tema de 6 min en el PC; en el servidor, un tema de 5,8 min tardó 0,8 s entero.
 
+## M26 — Compartir y guardar los archivos
+
+Pedido el 2026-12-31: sacar del móvil el archivo de cualquier canción, o de una playlist entera o parte, para
+mandarlo por WhatsApp o tenerlo en local. Analizado o no, tal cual se subió y con su título como nombre. No
+tiene nada que ver con la exportación a USB para pinchar, que no cambia.
+
+- **Dónde**: pulsación larga en canciones de la biblioteca o de una playlist → botón de compartir arriba a la
+  derecha. En una playlist, el mismo botón sin seleccionar nada la exporta entera.
+- **Compartir…**: la app baja los archivos a su caché y abre el menú de Android (WhatsApp, correo, Drive…).
+  Solo se guardan los últimos compartidos; si no caben en el móvil, lo dice.
+- **Guardar en el móvil**: el selector de carpetas de Android, cada vez (no se guarda un permiso para siempre,
+  para no mezclarse con la carpeta del USB). Se copia en segundo plano, con notificación y la píldora de abajo
+  a la derecha; una playlist va en una carpeta con su nombre. Lo que ya está con el mismo tamaño no se repite,
+  y otro archivo con el mismo nombre nunca se sobrescribe: el nuevo se llama «… (2)».
+- **Nombre**: el título de la biblioteca (en lo subido desde archivos, su nombre original) y su extensión.
+- **Servidor**: nada nuevo; usa `GET /tracks/{hash}/raw`.
+- ✅ **Pruebas**: core (nombres, copia, ya estaba, no sobrescribe, sin red, pista borrada, carpeta perdida,
+  seguir tras cerrar la app, compartir y falta de espacio) y app (las dos pantallas, el botón, la píldora).
+  Todo junto, 492 pruebas el 2026-12-31.
+- **Manual**: en tu móvil, compartir por WhatsApp y guardar en una carpeta.
+
 ## M24 — Editar cualquier USB
 
 Pedido el 2026-12-16: un USB exportado con rekordbox decía «La música de este USB no la puso BeatVault» y no

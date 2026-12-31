@@ -28,6 +28,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -51,14 +52,23 @@ import com.beatvault.app.ui.theme.BvTheme
 import com.beatvault.core.downloads.Transfers
 import com.beatvault.core.export.ExportProblem
 import com.beatvault.core.export.ExportStatus
+import com.beatvault.core.files.FileCopyStatus
+import com.beatvault.app.files.doneText
 
 object OngoingTags {
     const val TRANSFERS = "ongoing.transfers"
     const val EXPORT = "ongoing.export"
+    const val FILES = "ongoing.files"
 }
 
 /** What goes on in the app, for the bottom right corner of whatever screen is open. */
-class Corner(val state: Ongoing = Ongoing(), val onOpenExport: () -> Unit = {}, val onOpenDownloads: () -> Unit = {}, val onSeeRecent: () -> Unit = {})
+class Corner(
+    val state: Ongoing = Ongoing(),
+    val onOpenExport: () -> Unit = {},
+    val onOpenDownloads: () -> Unit = {},
+    val onSeeRecent: () -> Unit = {},
+    val onFilesSeen: () -> Unit = {},
+)
 
 val LocalCorner = compositionLocalOf { Corner() }
 
@@ -71,6 +81,7 @@ fun BvFloating(showing: Showing = Showing.Nothing, button: @Composable () -> Uni
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(BvTheme.spacing.m)) {
         val corner = LocalCorner.current
         if (corner.state.hasExport(showing)) ExportPill(corner.state.export, corner.onOpenExport)
+        if (corner.state.files != FileCopyStatus.Idle) FilesPill(corner.state.files, corner.onFilesSeen)
         corner.state.transfersToTell(showing)?.let { TransfersPill(it, corner.onOpenDownloads, corner.onSeeRecent) }
         button()
     }
@@ -80,7 +91,7 @@ fun BvFloating(showing: Showing = Showing.Nothing, button: @Composable () -> Uni
 @Composable
 fun belowFloating(showing: Showing = Showing.Nothing, button: Boolean = false): PaddingValues {
     val state = LocalCorner.current.state
-    val pills = listOf(state.hasExport(showing), state.transfersToTell(showing) != null).count { it }
+    val pills = listOf(state.hasExport(showing), state.files != FileCopyStatus.Idle, state.transfersToTell(showing) != null).count { it }
     val spacing = BvTheme.spacing
     return PaddingValues(
         bottom = spacing.l + (spacing.touchTarget + spacing.m) * pills + if (button) spacing.touchTargetLarge + spacing.l else 0.dp,
@@ -168,6 +179,30 @@ private fun ExportPill(status: ExportStatus, onOpen: () -> Unit) {
         is ExportStatus.Done -> {
             val text = stringResource(R.string.export_done)
             Pill(R.drawable.ic_check, text, text, Progress.Ended, onOpen, OngoingTags.EXPORT)
+        }
+    }
+}
+
+@Composable
+private fun FilesPill(status: FileCopyStatus, onSeen: () -> Unit) {
+    when (status) {
+        FileCopyStatus.Idle -> Unit
+        is FileCopyStatus.Copying -> Pill(
+            icon = R.drawable.ic_download,
+            text = stringResource(R.string.ongoing_count, status.done, status.total),
+            description = listOf(stringResource(R.string.files_saving), stringResource(R.string.ongoing_count, status.done, status.total)).joinToString(": "),
+            progress = if (status.done == 0) Progress.Unknown else Progress.Of(status.done.toFloat() / status.total),
+            onClick = {},
+            tag = OngoingTags.FILES,
+        )
+        is FileCopyStatus.Waiting -> {
+            val text = stringResource(R.string.files_waiting)
+            Pill(R.drawable.ic_download, text, text, Progress.Ended, {}, OngoingTags.FILES, wrong = true)
+        }
+        is FileCopyStatus.Done -> {
+            val wrong = status.folderGone || status.failed.isNotEmpty()
+            val text = doneText(LocalContext.current, status)
+            Pill(if (wrong) R.drawable.ic_error else R.drawable.ic_check, text, text, Progress.Ended, onSeen, OngoingTags.FILES, wrong = wrong)
         }
     }
 }

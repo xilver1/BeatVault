@@ -150,7 +150,7 @@ fun BeatVaultNavHost(startViewModel: StartViewModel = hiltViewModel(), ongoing: 
         }
     }
 
-    val corner = Corner(if (insideApp) goingOn else Ongoing(), openExport, openDownloads, seeRecent)
+    val corner = Corner(if (insideApp) goingOn else Ongoing(), openExport, openDownloads, seeRecent, ongoing::onFilesSeen)
     CompositionLocalProvider(LocalCorner provides corner) { NavHost(
         navController = navController,
         startDestination = when (initial) {

@@ -41,6 +41,9 @@ import com.beatvault.app.ui.components.BvIconButton
 import com.beatvault.app.ui.components.BvLoading
 import com.beatvault.app.ui.components.BvPlaylistNameDialog
 import com.beatvault.app.ui.components.BvSelectionBar
+import com.beatvault.app.ui.files.BvExportFilesButton
+import com.beatvault.app.ui.files.ExportFilesActions
+import com.beatvault.app.ui.files.ExportFilesState
 import com.beatvault.app.ui.components.BvStaleBanner
 import com.beatvault.app.ui.components.BvTrackRow
 import com.beatvault.app.ui.components.previewTracks
@@ -60,6 +63,7 @@ class PlaylistDetailActions(
     val onRemoveSelection: () -> Unit = {},
     val onRename: (String) -> Unit = {},
     val onDelete: () -> Unit = {},
+    val export: ExportFilesActions = ExportFilesActions(),
 )
 
 @Composable
@@ -71,6 +75,7 @@ fun PlaylistDetailRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val exportFiles by viewModel.exportFiles.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LifecycleStartEffect(viewModel) {
         viewModel.onVisible()
@@ -92,8 +97,15 @@ fun PlaylistDetailRoute(
                 onRemoveSelection = viewModel::onRemoveSelection,
                 onRename = viewModel::onRename,
                 onDelete = viewModel::onDelete,
+                export = ExportFilesActions(
+                    onShare = viewModel::onShareFiles,
+                    onSave = viewModel::onSaveFiles,
+                    onCancelShare = viewModel::onCancelShare,
+                    onShared = viewModel::onShared,
+                ),
             )
         },
+        exportFiles = exportFiles,
         snackbar = snackbar,
         bottomBar = bottomBar,
     )
@@ -108,6 +120,7 @@ fun PlaylistDetailScreen(
     actions: PlaylistDetailActions,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     bottomBar: @Composable () -> Unit = {},
+    exportFiles: ExportFilesState = ExportFilesState(),
 ) {
     var dialog by rememberSaveable { mutableStateOf<OpenDialog?>(null) }
     val playlist = state.playlist
@@ -121,6 +134,14 @@ fun PlaylistDetailScreen(
                     },
                     actions = {
                         if (playlist != null) {
+                            if (state.tracks.isNotEmpty()) {
+                                BvExportFilesButton(
+                                    state.tracks.size,
+                                    exportFiles,
+                                    actions.export,
+                                    description = stringResource(R.string.files_export_playlist),
+                                )
+                            }
                             BvIconButton(R.drawable.ic_edit, stringResource(R.string.action_rename)) {
                                 dialog = OpenDialog.Rename
                             }
@@ -137,6 +158,7 @@ fun PlaylistDetailScreen(
                         stringResource(R.string.action_remove_from_playlist),
                         actions.onRemoveSelection,
                     )
+                    BvExportFilesButton(state.selection.size, exportFiles, actions.export)
                 }
             }
         },

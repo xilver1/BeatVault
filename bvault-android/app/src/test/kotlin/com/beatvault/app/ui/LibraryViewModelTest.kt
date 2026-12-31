@@ -1,6 +1,7 @@
 package com.beatvault.app.ui
 
 import com.beatvault.app.FakeLibraryRepository
+import com.beatvault.app.FakeFileExport
 import com.beatvault.app.FakeMusicPlayer
 import com.beatvault.app.FakePlaylistRepository
 import com.beatvault.app.LibraryFocus
@@ -37,8 +38,26 @@ class LibraryViewModelTest {
     )
     private val playlists = FakePlaylistRepository()
     private val player = FakeMusicPlayer()
+    private val files = FakeFileExport()
 
     private val focus = LibraryFocus()
+
+    @Test
+    fun theSelectedFilesAreSavedAlsoThoseOutOfTheSearch() = runTest {
+        val vm = viewModel()
+        vm.onToggle("a")
+        vm.onToggle("c")
+        vm.onQueryChange("Alpha")
+        runCurrent()
+        vm.onSaveSelection("content://tree/Descargas")
+        runCurrent()
+        val (folder, subfolder, hashes) = files.saved.single()
+        assertEquals("Descargas", folder.name)
+        assertNull("library tracks go straight in", subfolder)
+        assertEquals(listOf("a", "c"), hashes)
+        assertTrue(vm.state.value.selection.isEmpty())
+        assertEquals(UiMessage.FilesSaving(2, "Descargas"), vm.message.value)
+    }
 
     @Test
     fun whatWasJustDownloadedCanBeSeen() = runTest {
@@ -58,7 +77,7 @@ class LibraryViewModelTest {
         assertNull(vm.state.value.highlighted)
     }
 
-    private fun TestScope.viewModel() = LibraryViewModel(library, playlists, player, focus).also {
+    private fun TestScope.viewModel() = LibraryViewModel(library, playlists, player, focus, files).also {
         backgroundScope.launch { it.state.collect {} }
         advanceUntilIdle()
     }

@@ -7,6 +7,9 @@ import com.beatvault.app.playback.MusicPlayer
 import com.beatvault.app.ui.common.SyncState
 import com.beatvault.app.ui.common.Syncer
 import com.beatvault.app.ui.common.UiMessage
+import com.beatvault.app.ui.files.ExportFilesController
+import com.beatvault.app.ui.files.ExportFilesState
+import com.beatvault.app.ui.files.FileExport
 import com.beatvault.core.library.AnalysisStatus
 import com.beatvault.core.library.Playlist
 import com.beatvault.core.library.PlaylistRepository
@@ -49,6 +52,7 @@ class PlaylistDetailViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val repository: PlaylistRepository,
     private val player: MusicPlayer,
+    export: FileExport,
 ) : ViewModel() {
 
     private val id: String = checkNotNull(savedState["id"])
@@ -115,6 +119,33 @@ class PlaylistDetailViewModel @Inject constructor(
     }
 
     fun onMessageShown() { _message.value = null }
+
+    // A playlist's files go in a folder with its name.
+    private val files = ExportFilesController(viewModelScope, export, subfolder = { state.value.playlist?.name }) { _message.value = it }
+
+    /** Sharing or saving the tracks' own files: the selected ones, or else all. */
+    val exportFiles: StateFlow<ExportFilesState> = files.state
+
+    fun onShareFiles() = files.share(chosen())
+
+    fun onShared() {
+        files.onShared()
+        selection.value = emptySet()
+    }
+
+    fun onCancelShare() = files.cancelShare()
+
+    fun onSaveFiles(picked: String) {
+        val tracks = chosen()
+        files.save(tracks, picked)
+        selection.update { it - tracks.mapTo(HashSet()) { t -> t.hash } }
+    }
+
+    /** The selected tracks, or, with none selected, the whole playlist. */
+    private fun chosen(): List<Track> {
+        val state = state.value
+        return if (state.selection.isEmpty()) state.tracks else state.tracks.filter { it.hash in state.selection }
+    }
 
     private fun change(action: suspend () -> Outcome<Unit>) {
         viewModelScope.launch {
